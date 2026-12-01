@@ -44,6 +44,46 @@ public sealed class JobsTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Start_after_save_and_continue_opens_the_execution_tab_and_runs_the_saved_folder()
+    {
+        var viewModel = ViewModel();
+        viewModel.AskUnsaved = () => Task.FromResult(UnsavedChoice.SaveAndContinue);
+        var job = viewModel.SelectedJob!;
+        job.SetupFolder = screens.Folder("release-45", ("10_new.sql", "select 1"));
+
+        await job.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(MainViewModel.ExecutionTab, viewModel.JobTab);
+        Assert.Equal(["10_new.sql"], job.Scripts.Select(s => s.Path));
+        Assert.False(job.IsDirty);
+    }
+
+    [AvaloniaFact]
+    public void Closing_the_window_with_unsaved_changes_asks_and_cancel_keeps_it_open()
+    {
+        var window = screens.MainWindow(ViewModel());
+        var viewModel = (MainViewModel)window.DataContext!;
+        var asked = 0;
+        viewModel.AskUnsaved = () =>
+        {
+            asked++;
+            return Task.FromResult(asked == 1 ? UnsavedChoice.Cancel : UnsavedChoice.DiscardChanges);
+        };
+        viewModel.SelectedJob!.SetupName = "Release 45";
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, asked);
+        Assert.True(window.IsVisible);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, asked);
+        Assert.False(window.IsVisible);
+    }
+
+    [AvaloniaFact]
     public async Task When_the_connection_fails_at_start_no_script_runs_and_the_user_sees_the_reason()
     {
         screens.Target.ConnectError = _ => "Login failed for user 'deploy_svc'.";
