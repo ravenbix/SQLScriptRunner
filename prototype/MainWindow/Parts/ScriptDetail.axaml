@@ -1,0 +1,41 @@
+<!-- Shared part. DataContext: MainViewModel. Selected Script: live messages and every Attempt. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SqlScriptRunner.Prototype.ScriptDetail">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" DataContext="{Binding SelectedScript}" Margin="10">
+    <StackPanel Spacing="4">
+      <TextBlock Text="{Binding Path, FallbackValue='Select a Script'}" FontWeight="SemiBold" TextWrapping="Wrap"
+                 FontFamily="Cascadia Mono,Consolas,Menlo,monospace" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Border Classes="chip" Background="{Binding StatusBrush}"><TextBlock Text="{Binding StatusLabel}" /></Border>
+        <TextBlock Text="{Binding TimeText}" VerticalAlignment="Center" />
+      </StackPanel>
+    </StackPanel>
+    <Border Grid.Row="1" Classes="notice error" Margin="0,6,0,0" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <SelectableTextBlock Text="{Binding Error}" TextWrapping="Wrap" />
+    </Border>
+    <DockPanel Grid.Row="2" Margin="0,8,0,0">
+      <TextBlock DockPanel.Dock="Top" Classes="colhead" Text="MESSAGES" Margin="0,0,0,2" />
+      <Border BorderBrush="#D0D7DE" BorderThickness="1" Background="#F6F8FA">
+        <ScrollViewer x:Name="MessagesScroll">
+          <SelectableTextBlock Text="{Binding Messages}" Margin="6" TextWrapping="Wrap"
+                               FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" />
+        </ScrollViewer>
+      </Border>
+    </DockPanel>
+    <TextBlock Grid.Row="3" Classes="colhead" Text="ATTEMPTS" Margin="0,8,0,2" />
+    <ItemsControl Grid.Row="4" ItemsSource="{Binding Attempts}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Grid ColumnDefinitions="60,90,70,50,*" Margin="0,1">
+            <TextBlock Text="{Binding PassText}" />
+            <Border Grid.Column="1" Classes="chip" Background="{Binding StatusBrush}"><TextBlock Text="{Binding Status}" /></Border>
+            <TextBlock Grid.Column="2" Classes="muted" Text="{Binding StartedText}" />
+            <TextBlock Grid.Column="3" Text="{Binding TimeText}" />
+            <TextBlock Grid.Column="4" Classes="muted" Text="{Binding Error}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Error}" />
+          </Grid>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </Grid>
+</UserControl>

@@ -1,0 +1,60 @@
+<!-- Variant B (Execution panel): job list on the left; one scrolling job page; the Execution docked in a panel at the bottom. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.Prototype"
+             x:Class="SqlScriptRunner.Prototype.VariantB">
+  <Grid ColumnDefinitions="270,*">
+    <Border Classes="pane" BorderThickness="0,0,1,0" Background="#F6F8FA">
+      <local:JobList />
+    </Border>
+    <Grid Grid.Column="1" RowDefinitions="*,5,470">
+      <!-- The job page -->
+      <ScrollViewer>
+        <StackPanel Margin="16,10" Spacing="12">
+          <local:Notices />
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock Classes="h1" Text="{Binding SelectedJob.Name}" />
+              <TextBlock Classes="muted" Text="{Binding SelectedJob.ConnectionText}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button Content="Validate" Command="{Binding ValidateCommand}" />
+              <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="h2" Text="Setup" />
+          <local:SetupForm Height="520" />
+          <Expander Header="Validation" HorizontalAlignment="Stretch">
+            <local:ValidationView Height="320" />
+          </Expander>
+          <Expander Header="History: every Execution and Pass" HorizontalAlignment="Stretch">
+            <local:HistoryView Height="320" />
+          </Expander>
+        </StackPanel>
+      </ScrollViewer>
+
+      <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="#D0D7DE" />
+
+      <!-- The Execution panel -->
+      <DockPanel Grid.Row="2" Background="#F6F8FA">
+        <StackPanel DockPanel.Dock="Top" Margin="12,8" Spacing="6">
+          <Grid ColumnDefinitions="*,Auto">
+            <local:TargetBar HorizontalAlignment="Left" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Button Content="Resume" Command="{Binding ResumeCommand}" />
+              <Button Content="Rerun selected" Command="{Binding RerunSelectedCommand}" />
+              <Button Content="Cancel" Command="{Binding CancelCommand}" />
+              <Button Content="Force stop" Classes="danger" Command="{Binding ForceStopCommand}" />
+            </StackPanel>
+          </Grid>
+          <local:Counters />
+        </StackPanel>
+        <Grid ColumnDefinitions="*,5,420" Margin="12,0,12,10">
+          <Border Classes="pane" BorderThickness="1" Background="White"><local:ScriptList /></Border>
+          <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+          <Border Grid.Column="2" Classes="pane" BorderThickness="1" Background="White"><local:ScriptDetail /></Border>
+        </Grid>
+      </DockPanel>
+    </Grid>
+  </Grid>
+</UserControl>

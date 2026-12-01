@@ -1,0 +1,34 @@
+<!-- Shared part. DataContext: MainViewModel. Progress bar, counters, Active pass and elapsed time. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SqlScriptRunner.Prototype.Counters">
+  <StackPanel Spacing="6" DataContext="{Binding Execution}">
+    <Grid ColumnDefinitions="Auto,*,Auto">
+      <Border Classes="chip" Background="{Binding ResultBrush}" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Result}" />
+      </Border>
+      <TextBlock Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
+        <Run Text="{Binding Title}" FontWeight="SemiBold" />
+        <Run Text="·" />
+        <Run Text="{Binding ActivePass.Title, FallbackValue='No Active pass'}" />
+        <Run Text="·" />
+        <Run Text="Elapsed" />
+        <Run Text="{Binding Passes[0].DurationText}" FontWeight="SemiBold" />
+        <Run Text="· Execution" />
+        <Run Text="{Binding DurationText}" />
+      </TextBlock>
+      <TextBlock Grid.Column="2" Text="{Binding ProgressText}" VerticalAlignment="Center" />
+    </Grid>
+    <ProgressBar Value="{Binding Progress}" Maximum="100" Height="8" MinHeight="8" />
+    <StackPanel Orientation="Horizontal" Spacing="14">
+      <StackPanel Orientation="Horizontal" Spacing="4"><Ellipse Width="9" Height="9" Fill="#1F6FEB" /><TextBlock Text="Running" /><TextBlock Text="{Binding Running}" FontWeight="Bold" /></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="4"><Ellipse Width="9" Height="9" Fill="#8A8F98" /><TextBlock Text="Queued" /><TextBlock Text="{Binding Queued}" FontWeight="Bold" /></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="4"><Ellipse Width="9" Height="9" Fill="#1A7F37" /><TextBlock Text="Succeeded" /><TextBlock Text="{Binding Succeeded}" FontWeight="Bold" /></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="4"><Ellipse Width="9" Height="9" Fill="#CF222E" /><TextBlock Text="Failed" /><TextBlock Text="{Binding Failed}" FontWeight="Bold" /></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="4"><Ellipse Width="9" Height="9" Fill="#9A6700" /><TextBlock Text="Cancelled" /><TextBlock Text="{Binding Cancelled}" FontWeight="Bold" /></StackPanel>
+    </StackPanel>
+    <Border Classes="notice warn" IsVisible="{Binding StoppingNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <TextBlock Text="{Binding StoppingNotice}" TextWrapping="Wrap" />
+    </Border>
+  </StackPanel>
+</UserControl>

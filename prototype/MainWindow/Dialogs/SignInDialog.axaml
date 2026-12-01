@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SqlScriptRunner.Prototype.SignInDialog"
+        Title="Sign in" Width="440" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="10">
+    <TextBlock TextWrapping="Wrap">
+      <Run Text="Sign in to" />
+      <Run Text="{Binding Name}" FontWeight="SemiBold" />
+      <Run Text="{Binding Server, StringFormat='({0})'}" />
+      <Run Text="to start the Pass." />
+    </TextBlock>
+    <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+      <TextBlock Text="Login" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" Text="{Binding Login, Mode=OneWay}" IsReadOnly="True" />
+      <TextBlock Grid.Row="1" Text="Password" VerticalAlignment="Center" />
+      <TextBox Grid.Row="1" Grid.Column="1" x:Name="Password" PasswordChar="•" />
+    </Grid>
+    <CheckBox Content="Remember password" />
+    <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" Text="A remembered password is encrypted. The operating system holds the key. Ticking Remember takes effect at once." />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="Sign in" Classes="primary" IsDefault="True" Click="OnSignIn" />
+      <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+    </StackPanel>
+  </StackPanel>
+</Window>

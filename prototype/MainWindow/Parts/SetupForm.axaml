@@ -1,0 +1,103 @@
+<!-- Shared part. DataContext: MainViewModel. The selected Job's Setup: fields, setting sources, notices, Save and Discard. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.Prototype"
+             x:Class="SqlScriptRunner.Prototype.SetupForm">
+  <UserControl.Styles>
+    <Style Selector="Grid.form > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Spacing="10" DataContext="{Binding SelectedJob}">
+      <!-- Save state -->
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Ellipse Width="8" Height="8" Fill="#9A6700" IsVisible="{Binding IsDirty}" />
+          <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
+        </StackPanel>
+        <Button Grid.Column="1" Content="Save" Classes="primary" Command="{Binding SaveCommand}" IsEnabled="{Binding IsDirty}" />
+        <Button Grid.Column="2" Content="Discard" Command="{Binding DiscardCommand}" IsEnabled="{Binding IsDirty}" />
+      </Grid>
+
+      <Grid Classes="form" ColumnDefinitions="150,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+        <TextBlock Text="Name" />
+        <TextBox Grid.Column="1" Text="{Binding Name}" />
+
+        <TextBlock Grid.Row="1" Text="Connection" />
+        <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                  ItemsSource="{x:Static local:MainViewModel.AllConnections}" SelectedItem="{Binding Connection}" />
+        <Button Grid.Row="1" Grid.Column="2" Content="Edit connection…" Command="{Binding $parent[UserControl].DataContext.EditConnectionCommand}" />
+
+        <TextBlock Grid.Row="2" Grid.Column="1" Classes="muted" FontSize="11" Text="{Binding ConnectionText}" />
+
+        <TextBlock Grid.Row="3" Text="Database" />
+        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Database}" />
+
+        <TextBlock Grid.Row="4" Text="Folder" />
+        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Folder}" />
+        <StackPanel Grid.Row="4" Grid.Column="2" Orientation="Horizontal" Spacing="4">
+          <Button Content="Browse…" />
+          <Button Content="Refresh" Command="{Binding $parent[UserControl].DataContext.RefreshCommand}" />
+        </StackPanel>
+
+        <TextBlock Grid.Row="5" Text="File pattern" />
+        <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Pattern}" />
+
+        <TextBlock Grid.Row="6" Text="Include subfolders" />
+        <CheckBox Grid.Row="6" Grid.Column="1" IsChecked="{Binding IncludeSubfolders}" />
+      </Grid>
+
+      <!-- Notices -->
+      <Border Classes="notice error" IsVisible="{Binding FolderMissing}">
+        <TextBlock TextWrapping="Wrap" Text="Folder not found. Validate and Start are unavailable until you change the folder." />
+      </Border>
+      <Border Classes="notice warn" IsVisible="{Binding PatternFolderNotice}">
+        <TextBlock TextWrapping="Wrap" Text="This pattern names a folder, but Include subfolders is off. It matches nothing." />
+      </Border>
+      <Border Classes="notice info" IsVisible="{Binding PatternChangedNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock TextWrapping="Wrap" Text="{Binding PatternChangedNotice}" />
+      </Border>
+
+      <!-- Settings with sources (US-11) -->
+      <Grid Classes="form" ColumnDefinitions="150,120,120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+        <TextBlock Grid.ColumnSpan="2" Classes="h2" Text="Settings" />
+        <Button Grid.Column="3" Classes="link" HorizontalAlignment="Right" Content="Remove all overrides" Command="{Binding RemoveAllOverridesCommand}" />
+
+        <TextBlock Grid.Row="1" Text="Threads" />
+        <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="32" Value="{Binding Threads}" FormatString="0" />
+        <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="{Binding ThreadsSource}" />
+        <Button Grid.Row="1" Grid.Column="3" Content="{Binding ThreadsFallback}" Command="{Binding ResetThreadsCommand}" IsVisible="{Binding ThreadsOverridden}" />
+
+        <TextBlock Grid.Row="2" Text="Stop on first failure" />
+        <ToggleSwitch Grid.Row="2" Grid.Column="1" IsChecked="{Binding Stop}" OnContent="On" OffContent="Off" />
+        <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted" Text="{Binding StopSource}" />
+        <Button Grid.Row="2" Grid.Column="3" Content="{Binding StopFallback}" Command="{Binding ResetStopCommand}" IsVisible="{Binding StopOverridden}" />
+
+        <TextBlock Grid.Row="3" Text="Validate before running" />
+        <ToggleSwitch Grid.Row="3" Grid.Column="1" IsChecked="{Binding Validate}" OnContent="On" OffContent="Off" />
+        <TextBlock Grid.Row="3" Grid.Column="2" Classes="muted" Text="{Binding ValidateSource}" />
+        <Button Grid.Row="3" Grid.Column="3" Content="{Binding ValidateFallback}" Command="{Binding ResetValidateCommand}" IsVisible="{Binding ValidateOverridden}" />
+      </Grid>
+
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Classes="h2" Text="Scripts in the folder now" />
+        <TextBlock Text="{Binding FileCountText}" Classes="muted" />
+        <TextBlock Classes="new" Text="{Binding NewCountText}" />
+      </StackPanel>
+    </StackPanel>
+
+    <ListBox Classes="dense" ItemsSource="{Binding SelectedJob.SetupFiles}" MinHeight="160" Margin="0,4,0,0">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <CheckBox IsChecked="{Binding !IsExcluded, Mode=OneWay}" ToolTip.Tip="Clear to exclude" MinHeight="0" Padding="0" />
+            <TextBlock Text="{Binding Path}" VerticalAlignment="Center" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" />
+            <TextBlock Classes="new" Text="NEW" IsVisible="{Binding IsNew}" VerticalAlignment="Center" />
+            <TextBlock Classes="muted" Text="excluded" IsVisible="{Binding IsExcluded}" VerticalAlignment="Center" />
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

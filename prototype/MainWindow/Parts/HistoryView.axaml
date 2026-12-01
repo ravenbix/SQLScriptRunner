@@ -1,0 +1,45 @@
+<!-- Shared part. DataContext: MainViewModel. Executions newest first, and every Pass of the selected one. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SqlScriptRunner.Prototype.HistoryView">
+  <Grid ColumnDefinitions="300,*" ColumnSpacing="12">
+    <DockPanel>
+      <TextBlock DockPanel.Dock="Top" Classes="colhead" Text="EXECUTIONS" Margin="0,0,0,4" />
+      <ListBox Classes="dense" ItemsSource="{Binding SelectedJob.Executions}" SelectedItem="{Binding SelectedHistoryExecution}">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+              <Border Grid.Column="1" Classes="chip" Background="{Binding ResultBrush}"><TextBlock Text="{Binding Result}" /></Border>
+              <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted" FontSize="11">
+                <Run Text="{Binding StartedText}" /><Run Text=" · " /><Run Text="{Binding DurationText}" />
+              </TextBlock>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+    <DockPanel Grid.Column="1" DataContext="{Binding SelectedHistoryExecution}">
+      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+        <TextBlock Classes="colhead" Text="PASSES" VerticalAlignment="Center" />
+        <TextBlock Classes="muted" FontSize="11" Text="{Binding Target, StringFormat='Target {0}'}" VerticalAlignment="Center" />
+        <Button Classes="link" Content="Export CSV…" IsEnabled="False" ToolTip.Tip="Out of scope for the prototype" />
+        <Button Classes="link danger" Content="Delete…" IsEnabled="{Binding !InProgress}" />
+      </StackPanel>
+      <ItemsControl ItemsSource="{Binding Passes}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border BorderBrush="#D0D7DE" BorderThickness="0,0,0,1" Padding="0,6">
+              <Grid ColumnDefinitions="*,Auto,60" RowDefinitions="Auto,Auto">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <Border Grid.Column="1" Classes="chip" Background="{Binding OutcomeBrush}"><TextBlock Text="{Binding Outcome}" /></Border>
+                <TextBlock Grid.Column="2" Text="{Binding DurationText}" HorizontalAlignment="Right" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Classes="muted" FontSize="11" Text="{Binding Detail}" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </DockPanel>
+  </Grid>
+</UserControl>

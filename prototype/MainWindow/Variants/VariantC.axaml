@@ -1,0 +1,48 @@
+<!-- Variant C (Three panes): Jobs, then the Scripts of the Execution, then the selected Script's messages and Attempts. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.Prototype"
+             x:Class="SqlScriptRunner.Prototype.VariantC">
+  <Grid ColumnDefinitions="240,5,*,5,440">
+    <Border Classes="pane" BorderThickness="0,0,1,0" Background="#F6F8FA">
+      <local:JobList />
+    </Border>
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+
+    <!-- Pane 2: the Job and its Scripts -->
+    <DockPanel Grid.Column="2" Margin="8,10,8,10">
+      <StackPanel DockPanel.Dock="Top" Spacing="8">
+        <local:Notices />
+        <TextBlock Classes="h1" Text="{Binding SelectedJob.Name}" />
+        <local:TargetBar HorizontalAlignment="Left" />
+        <WrapPanel>
+          <Button Content="Validate" Command="{Binding ValidateCommand}" Margin="0,0,6,4" />
+          <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" Margin="0,0,6,4" />
+          <Button Content="Resume" Command="{Binding ResumeCommand}" Margin="0,0,6,4" />
+          <Button Content="Rerun selected" Command="{Binding RerunSelectedCommand}" Margin="0,0,6,4" />
+          <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,6,4" />
+          <Button Content="Force stop" Classes="danger" Command="{Binding ForceStopCommand}" Margin="0,0,6,4" />
+        </WrapPanel>
+        <Expander Header="Setup" HorizontalAlignment="Stretch">
+          <local:SetupForm Height="460" />
+        </Expander>
+        <Expander Header="Validation" HorizontalAlignment="Stretch">
+          <local:ValidationView Height="300" />
+        </Expander>
+        <Expander Header="History: every Execution and Pass" HorizontalAlignment="Stretch">
+          <local:HistoryView Height="300" />
+        </Expander>
+        <local:Counters />
+      </StackPanel>
+      <Border Classes="pane" BorderThickness="1" Margin="0,8,0,0"><local:ScriptList /></Border>
+    </DockPanel>
+
+    <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="#D0D7DE" />
+
+    <!-- Pane 3: the selected Script -->
+    <DockPanel Grid.Column="4" Background="#F6F8FA">
+      <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Script" Margin="10,10,10,0" />
+      <local:ScriptDetail />
+    </DockPanel>
+  </Grid>
+</UserControl>

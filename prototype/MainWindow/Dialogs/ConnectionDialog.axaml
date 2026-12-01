@@ -1,0 +1,63 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SqlScriptRunner.Prototype.ConnectionDialog"
+        Title="Connection" Width="680" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="12">
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Ellipse Width="8" Height="8" Fill="#9A6700" IsVisible="{Binding IsDirty}" />
+        <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
+      </StackPanel>
+      <Button Grid.Column="1" Content="Save" Classes="primary" IsEnabled="{Binding IsDirty}" Command="{Binding SaveCommand}" />
+      <Button Grid.Column="2" Content="Discard" IsEnabled="{Binding IsDirty}" Command="{Binding DiscardCommand}" />
+    </Grid>
+
+    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+      <TextBlock Text="Name" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" Text="{Binding Name}" />
+      <TextBlock Grid.Row="1" Text="Server" VerticalAlignment="Center" />
+      <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Server}" />
+      <TextBlock Grid.Row="2" Text="Sign-in method" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="2" Grid.Column="1" SelectedIndex="{Binding SignInIndex}" HorizontalAlignment="Stretch">
+        <ComboBoxItem>SQL login</ComboBoxItem>
+        <ComboBoxItem>Windows sign-in (only on Windows)</ComboBoxItem>
+      </ComboBox>
+      <TextBlock Grid.Row="3" Text="Login" VerticalAlignment="Center" />
+      <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Login}" IsEnabled="{Binding IsSqlLogin}" />
+      <TextBlock Grid.Row="4" Text="Password" VerticalAlignment="Center" />
+      <TextBox Grid.Row="4" Grid.Column="1" PasswordChar="•" Text="{Binding Password}" IsEnabled="{Binding IsSqlLogin}" />
+      <CheckBox Grid.Row="5" Grid.Column="1" Content="Remember password (encrypted; the operating system holds the key)" IsChecked="{Binding RememberPassword}" IsEnabled="{Binding IsSqlLogin}" />
+      <TextBlock Grid.Row="6" Text="Default database" VerticalAlignment="Center" />
+      <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding DefaultDatabase}" />
+      <CheckBox Grid.Row="7" Grid.Column="1" Content="Trust server certificate (for example a self-signed certificate on local Docker)" IsChecked="{Binding TrustServerCertificate}" />
+    </Grid>
+
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button Content="Test connection" Command="{Binding TestCommand}" />
+      <TextBlock Text="{Binding TestResult}" VerticalAlignment="Center" Foreground="#1A7F37" />
+    </StackPanel>
+
+    <TextBlock Classes="h2" Text="Settings for Jobs on this Connection" />
+    <Grid ColumnDefinitions="170,120,120,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+      <TextBlock Text="Threads" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" FormatString="0" Value="{Binding Threads}" />
+      <TextBlock Grid.Column="2" Classes="muted" Text="{Binding ThreadsSource}" VerticalAlignment="Center" />
+      <Button Grid.Column="3" Content="Use global default (4)" Command="{Binding ResetThreadsCommand}" IsVisible="{Binding ThreadsOverridden}" />
+      <TextBlock Grid.Row="1" Text="Stop on first failure" VerticalAlignment="Center" />
+      <ToggleSwitch Grid.Row="1" Grid.Column="1" IsChecked="{Binding Stop}" OnContent="On" OffContent="Off" />
+      <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="{Binding StopSource}" VerticalAlignment="Center" />
+      <Button Grid.Row="1" Grid.Column="3" Content="Use global default (On)" Command="{Binding ResetStopCommand}" IsVisible="{Binding StopOverridden}" />
+      <TextBlock Grid.Row="2" Text="Validate before running" VerticalAlignment="Center" />
+      <ToggleSwitch Grid.Row="2" Grid.Column="1" IsChecked="{Binding Validate}" OnContent="On" OffContent="Off" />
+      <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted" Text="{Binding ValidateSource}" VerticalAlignment="Center" />
+      <Button Grid.Row="2" Grid.Column="3" Content="Use global default (On)" Command="{Binding ResetValidateCommand}" IsVisible="{Binding ValidateOverridden}" />
+    </Grid>
+
+    <TextBlock Classes="muted" Text="{Binding JobsText}" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="Delete connection…" Classes="danger" IsEnabled="{Binding CanDelete}" ToolTip.Tip="A Connection that a Job uses cannot be deleted." />
+      <Button Content="Close" IsCancel="True" Click="OnClose" />
+    </StackPanel>
+  </StackPanel>
+</Window>

@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SqlScriptRunner.Prototype.UnsavedDialog"
+        Title="Unsaved changes" Width="440" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="12">
+    <TextBlock Text="There are unsaved changes. Save them before you continue?" TextWrapping="Wrap" />
+    <TextBlock Classes="muted" Text="Validate and every Pass use only saved values." TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="Save and continue" Classes="primary" Click="OnSave" />
+      <Button Content="Discard changes" Click="OnDiscard" />
+      <Button Content="Cancel" IsCancel="True" IsDefault="True" Click="OnCancel" />
+    </StackPanel>
+  </StackPanel>
+</Window>

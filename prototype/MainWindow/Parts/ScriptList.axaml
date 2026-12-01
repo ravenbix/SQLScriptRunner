@@ -1,0 +1,32 @@
+<!-- Shared part. DataContext: MainViewModel. Virtualized: 500 rows. Multi-select for Rerun selected. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SqlScriptRunner.Prototype.ScriptList">
+  <DockPanel>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="44,130,*,80,64" Margin="12,4,12,2">
+      <TextBlock Classes="colhead" Text="#" />
+      <TextBlock Grid.Column="1" Classes="colhead" Text="STATUS" />
+      <TextBlock Grid.Column="2" Classes="colhead" Text="SCRIPT" />
+      <TextBlock Grid.Column="3" Classes="colhead" Text="ATTEMPTS" />
+      <TextBlock Grid.Column="4" Classes="colhead" Text="TIME" HorizontalAlignment="Right" />
+    </Grid>
+    <ListBox x:Name="List" Classes="dense" SelectionMode="Multiple"
+             ItemsSource="{Binding Execution.Scripts}" SelectedItem="{Binding SelectedScript}">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <Grid ColumnDefinitions="44,130,*,80,64">
+            <TextBlock Classes="muted" Text="{Binding Number}" VerticalAlignment="Center" FontSize="11" />
+            <Border Grid.Column="1" Classes="chip" Background="{Binding StatusBrush}">
+              <TextBlock Text="{Binding StatusLabel}" />
+            </Border>
+            <TextBlock Grid.Column="2" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" />
+            <TextBlock Grid.Column="3" Classes="muted" Text="{Binding AttemptsText}" VerticalAlignment="Center" FontSize="11" />
+            <TextBlock Grid.Column="4" Text="{Binding TimeText}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                       FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

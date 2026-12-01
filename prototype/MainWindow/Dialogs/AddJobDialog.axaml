@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SqlScriptRunner.Prototype.AddJobDialog"
+        Title="Add job" Width="560" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="12">
+    <Grid ColumnDefinitions="140,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+      <TextBlock Text="Name" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" Grid.ColumnSpan="2" x:Name="JobName" Watermark="For example: Release 44 on SQL01" />
+      <TextBlock Grid.Row="1" Text="Connection" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ConnectionBox" HorizontalAlignment="Stretch" />
+      <Button Grid.Row="1" Grid.Column="2" Content="New connection…" Click="OnNewConnection" />
+      <TextBlock Grid.Row="2" Text="Database" VerticalAlignment="Center" />
+      <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="Database" />
+      <TextBlock Grid.Row="3" Text="Folder" VerticalAlignment="Center" />
+      <TextBox Grid.Row="3" Grid.Column="1" x:Name="Folder" />
+      <Button Grid.Row="3" Grid.Column="2" Content="Browse…" />
+      <TextBlock Grid.Row="4" Text="File pattern" VerticalAlignment="Center" />
+      <TextBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" x:Name="Pattern" Text="*.sql" />
+      <CheckBox Grid.Row="5" Grid.Column="1" x:Name="Subfolders" Content="Include subfolders" IsChecked="True" />
+    </Grid>
+    <TextBlock Classes="muted" TextWrapping="Wrap" Text="Settings come from the Connection or the Global defaults. Change them on the Job's Setup after you add it." />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="Add job" Classes="primary" IsDefault="True" Click="OnAdd" />
+      <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+    </StackPanel>
+  </StackPanel>
+</Window>

@@ -1,0 +1,15 @@
+<!-- Shared part. DataContext: MainViewModel. The Target, always visible during an Execution (US-1). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SqlScriptRunner.Prototype.TargetBar">
+  <Border Classes="target" IsVisible="{Binding Execution, Converter={x:Static ObjectConverters.IsNotNull}}">
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <TextBlock Text="TARGET" FontSize="11" FontWeight="Bold" Opacity="0.7" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding Execution.TargetServer}" FontWeight="Bold" VerticalAlignment="Center" />
+      <TextBlock Text="·" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding Execution.TargetDatabase}" FontWeight="Bold" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding SelectedJob.Connection.Name, StringFormat='via {0}'}" Opacity="0.7" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding SelectedJob.Connection.SignInText}" Opacity="0.7" VerticalAlignment="Center" />
+    </StackPanel>
+  </Border>
+</UserControl>

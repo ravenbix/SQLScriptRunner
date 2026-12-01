@@ -1,0 +1,52 @@
+<!-- Variant A (Tabs): job list on the left; the selected Job on the right with Setup, Validate, Execution and History tabs. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.Prototype"
+             x:Class="SqlScriptRunner.Prototype.VariantA">
+  <Grid ColumnDefinitions="270,*">
+    <Border Classes="pane" BorderThickness="0,0,1,0" Background="#F6F8FA">
+      <local:JobList />
+    </Border>
+    <DockPanel Grid.Column="1" Margin="14,10,14,10">
+      <StackPanel DockPanel.Dock="Top" Spacing="8">
+        <local:Notices />
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Classes="h1" Text="{Binding SelectedJob.Name}" />
+            <TextBlock Classes="muted" Text="{Binding SelectedJob.ConnectionText}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Content="Validate" Command="{Binding ValidateCommand}" />
+            <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" />
+            <Button Content="Resume" Command="{Binding ResumeCommand}" />
+            <Button Content="Rerun selected" Command="{Binding RerunSelectedCommand}" />
+            <Button Content="Cancel" Command="{Binding CancelCommand}" />
+            <Button Content="Force stop" Classes="danger" Command="{Binding ForceStopCommand}" />
+          </StackPanel>
+        </Grid>
+        <local:TargetBar />
+      </StackPanel>
+      <TabControl SelectedIndex="2" Margin="0,6,0,0">
+        <TabItem Header="Setup">
+          <local:SetupForm Margin="0,8,0,0" />
+        </TabItem>
+        <TabItem Header="Validate">
+          <local:ValidationView Margin="0,8,0,0" />
+        </TabItem>
+        <TabItem Header="Execution">
+          <DockPanel Margin="0,8,0,0">
+            <local:Counters DockPanel.Dock="Top" Margin="0,0,0,8" />
+            <Grid RowDefinitions="*,4,280">
+              <Border Classes="pane" BorderThickness="1"><local:ScriptList /></Border>
+              <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="Transparent" />
+              <Border Grid.Row="2" Classes="pane" BorderThickness="1"><local:ScriptDetail /></Border>
+            </Grid>
+          </DockPanel>
+        </TabItem>
+        <TabItem Header="History">
+          <local:HistoryView Margin="0,8,0,0" />
+        </TabItem>
+      </TabControl>
+    </DockPanel>
+  </Grid>
+</UserControl>

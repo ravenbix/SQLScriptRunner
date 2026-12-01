@@ -1,0 +1,79 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style Selector="Border.chip">
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.chip > TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border.notice">
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.warn">
+    <Setter Property="Background" Value="#FFF8E1" />
+    <Setter Property="BorderBrush" Value="#E3B341" />
+  </Style>
+  <Style Selector="Border.error">
+    <Setter Property="Background" Value="#FFEBE9" />
+    <Setter Property="BorderBrush" Value="#CF222E" />
+  </Style>
+  <Style Selector="Border.info">
+    <Setter Property="Background" Value="#DDF4FF" />
+    <Setter Property="BorderBrush" Value="#54AEFF" />
+  </Style>
+  <Style Selector="Border.target">
+    <Setter Property="Background" Value="#24292F" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector="Border.target TextBlock">
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="TextBlock.h1">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.h2">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="#57606A" />
+  </Style>
+  <Style Selector="TextBlock.colhead">
+    <Setter Property="Foreground" Value="#57606A" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.new">
+    <Setter Property="Foreground" Value="#8250DF" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+  <Style Selector="Button.danger">
+    <Setter Property="Foreground" Value="#CF222E" />
+  </Style>
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="#1F6FEB" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="Button.link">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="#0969DA" />
+    <Setter Property="Padding" Value="4,0" />
+  </Style>
+  <Style Selector="ListBox.dense ListBoxItem">
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Border.pane">
+    <Setter Property="BorderBrush" Value="#D0D7DE" />
+  </Style>
+</Styles>
