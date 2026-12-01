@@ -1,0 +1,339 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+
+namespace SqlScriptRunner.Core;
+
+/// <summary>The tool's local SQLite database.</summary>
+internal sealed class Store
+{
+    // Until version 1 ships, a schema change edits this one migration. After that, append new ones; never edit a shipped one.
+    // PRAGMA user_version holds how many have run.
+    private static readonly string[] Migrations =
+    [
+        """
+        -- Global defaults: one row. Appearance is System, Light or Dark.
+        create table settings (
+            id integer primary key check (id = 1),
+            threads integer not null default 4,
+            stop_on_failure integer not null default 1,
+            validate_before_running integer not null default 1,
+            appearance text not null default 'System');
+        insert into settings (id) values (1);
+
+        -- sign_in is SqlLogin or Windows; login is empty for Windows. protected_password is the remembered password,
+        -- encrypted by the ISecretStore; null when it is not remembered. A null Override follows the Global default.
+        create table connection (
+            id integer primary key,
+            name text not null,
+            server text not null,
+            sign_in text not null default 'SqlLogin',
+            login text not null,
+            default_database text not null,
+            protected_password blob,
+            trust_server_certificate integer not null default 0,
+            threads integer,
+            stop_on_failure integer,
+            validate_before_running integer);
+
+        -- file_pattern uses '/'. A null Override follows the Connection's, else the Global default.
+        -- last_error is the Pass error to review, kept until the user dismisses it. Jobs are listed by activity:
+        -- a counter bumped when a Job is added, edited or started.
+        create table job (
+            id integer primary key,
+            name text not null,
+            connection_id integer not null references connection(id),
+            database text not null,
+            folder text not null,
+            file_pattern text not null default '*.sql',
+            include_subfolders integer not null default 1,
+            threads integer,
+            stop_on_failure integer,
+            validate_before_running integer,
+            last_error text,
+            activity integer not null default 0);
+
+        -- A path relative to the Job's folder, with '/'.
+        create table exclusion (
+            job_id integer not null references job(id) on delete cascade,
+            path text not null,
+            primary key (job_id, path));
+
+        -- An Execution records the Connection, Job fields and resolved settings it started with, so Resume and Rerun selected
+        -- use them even after the Job or Connection changes. number counts the Job's Executions from 1. result is null while
+        -- a Pass is in progress. connection_id has no foreign key: the Connection can be deleted once no Job uses it.
+        create table execution (
+            id integer primary key,
+            job_id integer not null references job(id),
+            number integer not null,
+            connection_id integer not null,
+            connection_name text not null,
+            server text not null,
+            sign_in text not null,
+            login text not null,
+            trust_server_certificate integer not null,
+            database text not null,
+            folder text not null,
+            file_pattern text not null,
+            include_subfolders integer not null,
+            threads integer not null,
+            stop_on_failure integer not null,
+            validate_before_running integer not null,
+            result text,
+            unique (job_id, number));
+
+        -- The Execution's script list, fixed when it starts, in run order.
+        create table script (
+            execution_id integer not null references execution(id),
+            ordinal integer not null,
+            path text not null,
+            primary key (execution_id, ordinal));
+
+        -- kind is Start, Resume or RerunSelected. server_name and database_name are the Target: @@SERVERNAME and DB_NAME()
+        -- as the server reported them when the Pass connected.
+        create table pass (
+            execution_id integer not null references execution(id),
+            number integer not null,
+            kind text not null,
+            started_at text not null,
+            os_user text not null,
+            server_login text not null,
+            server_name text not null,
+            database_name text not null,
+            result text,
+            primary key (execution_id, number));
+
+        -- One try at a Script within a Pass. A Script's status is its latest Attempt's. messages holds at most 1 MB.
+        create table attempt (
+            execution_id integer not null,
+            ordinal integer not null,
+            pass integer not null,
+            status text not null,
+            error text,
+            started_at text,
+            duration_ticks integer,
+            messages text not null default '',
+            primary key (execution_id, ordinal, pass),
+            foreign key (execution_id, ordinal) references script(execution_id, ordinal),
+            foreign key (execution_id, pass) references pass(execution_id, number));
+        """,
+    ];
+
+    private readonly string connectionString;
+
+    public Store(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        // No pooling, so the file is not held open between calls.
+        connectionString = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false, ForeignKeys = true }.ToString();
+        Migrate();
+    }
+
+    private void Migrate()
+    {
+        using var db = Open();
+        var version = (long)Command(db, "pragma user_version").ExecuteScalar()!;
+        for (var i = (int)version; i < Migrations.Length; i++)
+        {
+            using var tx = db.BeginTransaction();
+            Command(db, Migrations[i]).ExecuteNonQuery();
+            Command(db, $"pragma user_version = {i + 1}").ExecuteNonQuery();
+            tx.Commit();
+        }
+    }
+
+    public Connection AddConnection(string name, string server, string login, string defaultDatabase, bool trustServerCertificate)
+    {
+        using var db = Open();
+        var id = Insert(db, "insert into connection (name, server, login, default_database, trust_server_certificate) values ($0, $1, $2, $3, $4)",
+            name, server, login, defaultDatabase, trustServerCertificate);
+        return new Connection(id, name, server, login, defaultDatabase, trustServerCertificate);
+    }
+
+    public List<Connection> Connections(long? id = null)
+    {
+        using var db = Open();
+        using var reader = Command(db, """
+            select id, name, server, login, default_database, trust_server_certificate
+            from connection where $0 is null or id = $0 order by name
+            """, id).ExecuteReader();
+        var list = new List<Connection>();
+        while (reader.Read())
+            list.Add(new Connection(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
+                reader.GetBoolean(5)));
+        return list;
+    }
+
+    public Job AddJob(string name, long connectionId, string database, string folder)
+    {
+        using var db = Open();
+        var id = Insert(db, $"insert into job (name, connection_id, database, folder, activity) values ($0, $1, $2, $3, {NextActivity})",
+            name, connectionId, database, folder);
+        return new Job(id, name, connectionId, database, folder);
+    }
+
+    public List<Job> Jobs(long? id = null)
+    {
+        using var db = Open();
+        using var reader = Command(db, """
+            select id, name, connection_id, database, folder from job where $0 is null or id = $0 order by activity desc, id desc
+            """, id).ExecuteReader();
+        var list = new List<Job>();
+        while (reader.Read())
+            list.Add(new Job(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.GetString(4)));
+        return list;
+    }
+
+    private const string NextActivity = "(select coalesce(max(activity), 0) + 1 from job)";
+
+    /// <summary>
+    /// Adds the Job's next Execution with its first Pass, every Script Queued. Records the Connection, the Job's fields and the
+    /// settings in effect.
+    /// </summary>
+    public Execution AddExecution(Job job, Connection connection, IReadOnlyList<string> paths, Settings settings, Pass pass)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        var id = Insert(db, """
+            insert into execution (job_id, number, connection_id, connection_name, server, sign_in, login, trust_server_certificate,
+                database, folder, file_pattern, include_subfolders, threads, stop_on_failure, validate_before_running)
+            select $0, coalesce(max(e.number), 0) + 1, $1, $2, $3, (select sign_in from connection where id = $1), $4, $5,
+                $6, $7, j.file_pattern, j.include_subfolders, $8, $9, $10
+            from job j left join execution e on e.job_id = j.id where j.id = $0
+            """,
+            job.Id, connection.Id, connection.Name, connection.Server, connection.Login, connection.TrustServerCertificate,
+            job.Database, job.Folder, settings.Threads, settings.StopOnFailure, settings.ValidateBeforeRunning);
+        var number = (long)Command(db, "select number from execution where id = $0", id).ExecuteScalar()!;
+        Command(db, $"update job set activity = {NextActivity} where id = $0", job.Id).ExecuteNonQuery();
+        for (var i = 0; i < paths.Count; i++)
+            Command(db, "insert into script (execution_id, ordinal, path) values ($0, $1, $2)", id, i, paths[i]).ExecuteNonQuery();
+        Command(db, """
+            insert into pass (execution_id, number, kind, started_at, os_user, server_login, server_name, database_name)
+            values ($0, $1, $2, $3, $4, $5, $6, $7)
+            """,
+            id, pass.Number, pass.Kind.ToString(), pass.StartedAt.ToString("O"), pass.OsUser, pass.ServerLogin, pass.ServerName, pass.DatabaseName)
+            .ExecuteNonQuery();
+        for (var i = 0; i < paths.Count; i++)
+            Command(db, "insert into attempt (execution_id, ordinal, pass, status) values ($0, $1, $2, $3)",
+                id, i, pass.Number, nameof(ScriptStatus.Queued)).ExecuteNonQuery();
+        tx.Commit();
+        return new Execution(id, job.Id, (int)number, connection.Name, connection.Server, job.Database,
+            paths.Select(path => new Script(path, ScriptStatus.Queued, Pass: pass.Number)).ToList(), [pass]);
+    }
+
+    /// <summary>Saves the Script's Attempt in the Pass that <see cref="Script.Pass"/> names.</summary>
+    public void UpdateScript(long executionId, int ordinal, Script script)
+    {
+        using var db = Open();
+        Command(db, """
+            update attempt set status = $3, error = $4, started_at = $5, duration_ticks = $6
+            where execution_id = $0 and ordinal = $1 and pass = $2
+            """,
+            executionId, ordinal, script.Pass, script.Status.ToString(), script.Error, script.StartedAt?.ToString("O"), script.Duration?.Ticks)
+            .ExecuteNonQuery();
+    }
+
+    public void FinishPass(long executionId, int pass, ExecutionResult passResult, ExecutionResult executionResult)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        Command(db, "update pass set result = $2 where execution_id = $0 and number = $1", executionId, pass, passResult.ToString()).ExecuteNonQuery();
+        Command(db, "update execution set result = $1 where id = $0", executionId, executionResult.ToString()).ExecuteNonQuery();
+        tx.Commit();
+    }
+
+    public long? LastExecutionId(long jobId)
+    {
+        using var db = Open();
+        return Command(db, "select max(id) from execution where job_id = $0", jobId).ExecuteScalar() as long?;
+    }
+
+    /// <summary>The Execution with each Script's latest Attempt and every Pass.</summary>
+    public Execution? GetExecution(long id)
+    {
+        using var db = Open();
+        Execution execution;
+        using (var reader = Command(db, "select job_id, number, connection_name, server, database, result from execution where id = $0", id)
+            .ExecuteReader())
+        {
+            if (!reader.Read()) return null;
+            execution = new Execution(id, reader.GetInt64(0), reader.GetInt32(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
+                [], [], Result(reader, 5));
+        }
+        var passes = new List<Pass>();
+        using (var reader = Command(db, """
+            select number, kind, started_at, os_user, server_login, server_name, database_name, result
+            from pass where execution_id = $0 order by number
+            """, id).ExecuteReader())
+        {
+            while (reader.Read())
+                passes.Add(new Pass(reader.GetInt32(0), Enum.Parse<PassKind>(reader.GetString(1)), Time(reader.GetString(2)), reader.GetString(3),
+                    reader.GetString(4), reader.GetString(5), reader.GetString(6), Result(reader, 7)));
+        }
+        var scripts = new List<Script>();
+        using (var reader = Command(db, """
+            select s.path, a.status, a.error, a.started_at, a.duration_ticks, a.pass
+            from script s join attempt a on a.execution_id = s.execution_id and a.ordinal = s.ordinal
+            where s.execution_id = $0
+                and a.pass = (select max(pass) from attempt where execution_id = s.execution_id and ordinal = s.ordinal)
+            order by s.ordinal
+            """, id).ExecuteReader())
+        {
+            while (reader.Read())
+                scripts.Add(new Script(reader.GetString(0), Enum.Parse<ScriptStatus>(reader.GetString(1)),
+                    reader.IsDBNull(2) ? null : reader.GetString(2),
+                    reader.IsDBNull(3) ? null : Time(reader.GetString(3)),
+                    reader.IsDBNull(4) ? null : TimeSpan.FromTicks(reader.GetInt64(4)),
+                    reader.GetInt32(5)));
+        }
+        return execution with { Scripts = scripts, Passes = passes };
+    }
+
+    private static ExecutionResult? Result(SqliteDataReader reader, int i) =>
+        reader.IsDBNull(i) ? null : Enum.Parse<ExecutionResult>(reader.GetString(i));
+
+    private SqliteConnection Open()
+    {
+        var db = new StoreConnection(connectionString);
+        db.Open();
+        return db;
+    }
+
+    /// <summary>
+    /// Keeps its commands alive until it closes, so closing finalizes their statements and releases the file at once.
+    /// A command collected earlier leaves its statements to the finalizer, and the file stays open until then.
+    /// </summary>
+    private sealed class StoreConnection(string connectionString) : SqliteConnection(connectionString)
+    {
+        private readonly List<SqliteCommand> commands = [];
+
+        public override SqliteCommand CreateCommand()
+        {
+            var command = base.CreateCommand();
+            commands.Add(command);
+            return command;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) foreach (var command in commands) command.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    private static long Insert(SqliteConnection db, string sql, params object?[] args)
+    {
+        Command(db, sql, args).ExecuteNonQuery();
+        return (long)Command(db, "select last_insert_rowid()").ExecuteScalar()!;
+    }
+
+    private static SqliteCommand Command(SqliteConnection db, string sql, params object?[] args)
+    {
+        var command = db.CreateCommand();
+        command.CommandText = sql;
+        for (var i = 0; i < args.Length; i++)
+            command.Parameters.AddWithValue($"${i}", args[i] ?? DBNull.Value);
+        return command;
+    }
+
+    private static DateTimeOffset Time(string text) => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture);
+}
