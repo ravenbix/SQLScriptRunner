@@ -37,7 +37,8 @@ public sealed class ScreenshotTests : IDisposable
             ("03_Procs/p_report.sql", "create procedure dbo.p_report as select 1")));
         await runner.StartAsync(release.Id, _ => Task.FromResult<string?>("pw"));
         runner.AddJob("Nightly maintenance", test.Id, "Sales", screens.Folder("nightly"));
-        var viewModel = new MainViewModel(runner);
+        runner.AddJob("Reporting views", test.Id, "Reporting", Path.Combine(screens.Folder("moved"), "reporting"));
+        var viewModel = new MainViewModel(runner) { JobTab = MainViewModel.ExecutionTab };
         viewModel.SelectedJob = viewModel.Jobs.Single(j => j.Name == "Release 44");
         return viewModel;
     }
@@ -48,6 +49,37 @@ public sealed class ScreenshotTests : IDisposable
         var window = screens.MainWindow(await FakeJobs());
 
         Assert.True(File.Exists(Screens.Png(window, "main-window")));
+    }
+
+    [AvaloniaFact]
+    public async Task Setup_tab_with_unsaved_changes()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = MainViewModel.SetupTab;
+        var window = screens.MainWindow(viewModel);
+        viewModel.SelectedJob!.SetupPattern = "0*.sql";
+
+        Assert.True(File.Exists(Screens.Png(window, "setup-unsaved")));
+        viewModel.SelectedJob.DiscardCommand.Execute(null); // so the window closes without the question
+    }
+
+    [AvaloniaFact]
+    public async Task Setup_tab_with_the_folder_not_found()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = MainViewModel.SetupTab;
+        viewModel.SelectedJob = viewModel.Jobs.Single(j => j.Name == "Reporting views");
+        var window = screens.MainWindow(viewModel);
+
+        Assert.True(File.Exists(Screens.Png(window, "setup-folder-not-found")));
+    }
+
+    [AvaloniaFact]
+    public void Unsaved_changes_dialog()
+    {
+        var dialog = screens.Show(new UnsavedDialog());
+
+        Assert.True(File.Exists(Screens.Png(dialog, "dialog-unsaved-changes")));
     }
 
     [AvaloniaFact]
