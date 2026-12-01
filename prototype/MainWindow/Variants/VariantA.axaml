@@ -51,8 +51,8 @@
                 <TextBlock Classes="muted" Text="Select Start to begin the first Execution. Its Scripts, progress and messages show here." />
               </StackPanel>
             </Border>
-            <local:Counters DockPanel.Dock="Top" Margin="0,0,0,12" IsVisible="{Binding Execution, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <Grid ColumnDefinitions="*,12,430" IsVisible="{Binding Execution, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <local:Counters x:Name="ExecCounters" DockPanel.Dock="Top" Margin="0,0,0,12" IsVisible="{Binding Execution, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Grid ColumnDefinitions="3*,12,2*" IsVisible="{Binding Execution, Converter={x:Static ObjectConverters.IsNotNull}}">
               <local:ScriptList />
               <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
               <local:ScriptDetail Grid.Column="2" />

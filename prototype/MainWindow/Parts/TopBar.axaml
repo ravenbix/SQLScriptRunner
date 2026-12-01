@@ -35,9 +35,14 @@
     <Border Classes="notice warn" CornerRadius="0" BorderThickness="0,0,0,1" Padding="18,8"
             IsVisible="{Binding CrashWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <TextBlock Text="{Binding CrashWarning}" TextWrapping="Wrap" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Content="Dismiss" Command="{Binding DismissCrashWarningCommand}"
-                ToolTip.Tip="Hide this warning. It stays until you dismiss it." />
+        <!-- One line by default; Details shows the whole text -->
+        <TextBlock Text="{Binding CrashWarning}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding !#Details.IsChecked}" />
+        <TextBlock Text="{Binding CrashWarning}" TextWrapping="Wrap" VerticalAlignment="Center" IsVisible="{Binding #Details.IsChecked}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <ToggleButton x:Name="Details" Content="Details" ToolTip.Tip="Show or hide the whole warning" />
+          <Button Content="Dismiss" Command="{Binding DismissCrashWarningCommand}"
+                  ToolTip.Tip="Hide this warning. It stays until you dismiss it." />
+        </StackPanel>
       </Grid>
     </Border>
   </StackPanel>

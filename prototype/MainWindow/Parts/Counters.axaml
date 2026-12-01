@@ -1,9 +1,25 @@
 <!-- Shared part. DataContext: MainViewModel. Progress, the run strip (one cell per Script, in run order) and the counters. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.Prototype"
              x:Class="SqlScriptRunner.Prototype.Counters">
-  <Border Classes="pane" Padding="20,16">
-    <StackPanel Spacing="12" DataContext="{Binding Execution}">
+  <!-- Compact (short windows): the same parts, smaller; the detail lines hide. VariantA.cs sets the class. -->
+  <UserControl.Styles>
+    <Style Selector="Border.band-pane"><Setter Property="Padding" Value="20,16" /></Style>
+    <Style Selector="StackPanel.body"><Setter Property="Spacing" Value="12" /></Style>
+    <Style Selector="local|Counters.compact Border.band-pane"><Setter Property="Padding" Value="16,8" /></Style>
+    <Style Selector="local|Counters.compact StackPanel.body"><Setter Property="Spacing" Value="6" /></Style>
+    <Style Selector="local|Counters.compact TextBlock.detail"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector="local|Counters.compact TextBlock.big"><Setter Property="FontSize" Value="26" /></Style>
+    <Style Selector="local|Counters.compact TextBlock.num"><Setter Property="FontSize" Value="16" /></Style>
+    <Style Selector="local|Counters.compact Border.cell"><Setter Property="Width" Value="5" /><Setter Property="Height" Value="9" /><Setter Property="Margin" Value="0,0,1,1" /><Setter Property="CornerRadius" Value="1" /></Style>
+    <Style Selector="local|Counters.compact StackPanel.counter"><Setter Property="Orientation" Value="Horizontal" /><Setter Property="Spacing" Value="6" /></Style>
+    <Style Selector="local|Counters.compact StackPanel.counter > StackPanel"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="local|Counters.compact Grid.counters"><Setter Property="ColumnSpacing" Value="22" /></Style>
+    <Style Selector="local|Counters.compact Border.cell.sel"><Setter Property="BorderThickness" Value="1" /></Style>
+  </UserControl.Styles>
+  <Border Classes="pane band-pane">
+    <StackPanel Classes="body" DataContext="{Binding Execution}">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
         <TextBlock Classes="big" VerticalAlignment="Center" Text="{Binding Progress, StringFormat='{}{0:0}%'}"
                    ToolTip.Tip="Share of Scripts in this Execution that are finished: Succeeded, Failed or Cancelled" />
@@ -14,8 +30,8 @@
               <TextBlock Text="{Binding Result}" />
             </Border>
           </StackPanel>
-          <TextBlock Classes="muted" Text="{Binding PassText}" />
-          <TextBlock Classes="muted" Text="{Binding SettingsText, StringFormat='Recorded at start: {0}'}"
+          <TextBlock Classes="muted detail" Text="{Binding PassText}" />
+          <TextBlock Classes="muted detail" Text="{Binding SettingsText, StringFormat='Recorded at start: {0}'}"
                      ToolTip.Tip="Resume and Rerun selected always use these values, even if the Job changes later." />
         </StackPanel>
         <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
@@ -43,28 +59,28 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
 
-      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="30">
-        <StackPanel ToolTip.Tip="Scripts that run now, one per thread">
+      <Grid Classes="counters" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="30">
+        <StackPanel Classes="counter" ToolTip.Tip="Scripts that run now, one per thread">
           <TextBlock Classes="num" Text="{Binding Running}" />
           <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Running" /><TextBlock Classes="label" Text="Running" /></StackPanel>
         </StackPanel>
-        <StackPanel Grid.Column="1" ToolTip.Tip="Scripts in this Pass that wait for a free thread">
+        <StackPanel Classes="counter" Grid.Column="1" ToolTip.Tip="Scripts in this Pass that wait for a free thread">
           <TextBlock Classes="num" Text="{Binding Queued}" />
           <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Queued" /><TextBlock Classes="label" Text="Queued" /></StackPanel>
         </StackPanel>
-        <StackPanel Grid.Column="2" ToolTip.Tip="Scripts whose latest Attempt succeeded. Pale cells succeeded in an earlier Pass.">
+        <StackPanel Classes="counter" Grid.Column="2" ToolTip.Tip="Scripts whose latest Attempt succeeded. Pale cells succeeded in an earlier Pass.">
           <TextBlock Classes="num" Text="{Binding Succeeded}" />
           <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Succeeded" /><TextBlock Classes="label" Text="Succeeded" /></StackPanel>
         </StackPanel>
-        <StackPanel Grid.Column="3" ToolTip.Tip="Scripts whose latest Attempt failed. Resume or Rerun selected runs them again.">
+        <StackPanel Classes="counter" Grid.Column="3" ToolTip.Tip="Scripts whose latest Attempt failed. Resume or Rerun selected runs them again.">
           <TextBlock Classes="num" Text="{Binding Failed}" />
           <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Failed" /><TextBlock Classes="label" Text="Failed" /></StackPanel>
         </StackPanel>
-        <StackPanel Grid.Column="4" ToolTip.Tip="Scripts that did not start because the Pass stopped. Resume runs them.">
+        <StackPanel Classes="counter" Grid.Column="4" ToolTip.Tip="Scripts that did not start because the Pass stopped. Resume runs them.">
           <TextBlock Classes="num" Text="{Binding Cancelled}" />
           <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Cancelled" /><TextBlock Classes="label" Text="Cancelled" /></StackPanel>
         </StackPanel>
-        <TextBlock Grid.Column="5" Classes="label" HorizontalAlignment="Right" VerticalAlignment="Bottom" TextWrapping="Wrap" TextAlignment="Right"
+        <TextBlock Grid.Column="5" Classes="label detail" HorizontalAlignment="Right" VerticalAlignment="Bottom" TextWrapping="Wrap" TextAlignment="Right"
                    Text="One cell for each Script, in run order. Select a cell to show its Script." />
       </Grid>
 

@@ -28,7 +28,11 @@ public sealed class ShellWindow : Window
 
     public ShellWindow(string startVariant, string? screenshotFolder)
     {
-        (Width, Height) = Program.StartSize ?? (1440, 920);
+        // Launch at 16:9, at the smallest size where a 50-Script Execution shows every part of the Execution tab.
+        // It is also the minimum size; --size below it is raised to it.
+        (MinWidth, MinHeight) = (1280, 720);
+        (Width, Height) = Program.StartSize ?? (1280, 720);
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = Logo.WindowIcon();
         DataContext = _vm;
         var body = new Grid();
@@ -143,11 +147,22 @@ public sealed class ShellWindow : Window
         _vm.Section = "jobs";
         _vm.JobTab = 2;
         ShowVariant(0);
-        foreach (var (w, h) in (ValueTuple<int, int>[])[(400, 300), (800, 600), (1280, 720), (1920, 1080)])
+        // The 50-Script Job at 16:9 and 4:3 candidate sizes, to choose the launch and minimum size.
+        var (minW, minH) = (MinWidth, MinHeight);
+        (MinWidth, MinHeight) = (0, 0);
+        _vm.SelectedJob = _vm.Jobs.First(j => j.Name.StartsWith("Weekly"));
+        foreach (var (w, h) in (ValueTuple<int, int>[])[(1024, 576), (1152, 648), (1280, 720), (1366, 768), (1600, 900), (1024, 768), (1152, 864), (1280, 960)])
         {
             (Width, Height) = (w, h);
             await Shot(folder, $"size-{w}x{h}");
         }
+        // The usual case: no crash warning and no Pass error.
+        (Width, Height) = (1280, 720);
+        var (crash, error) = (_vm.CrashWarning, _vm.SelectedJob!.LastError);
+        (_vm.CrashWarning, _vm.SelectedJob.LastError) = (null, null);
+        await Shot(folder, "size-1280x720-no-warnings");
+        (_vm.CrashWarning, _vm.SelectedJob.LastError) = (crash, error);
+        (MinWidth, MinHeight) = (minW, minH);
         (Width, Height) = (1440, 920);
 
         foreach (var (name, make) in Dialogs.All(_vm))

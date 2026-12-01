@@ -459,6 +459,29 @@ public sealed partial class MainViewModel : ObservableObject
         release.Executions.Insert(0, BuildActiveExecution(release, paths, now));
         Jobs.Add(release);
 
+        // Job 1b: a run of 50 Scripts, the size that sets the window's minimum size. Its first Pass is active too.
+        var weekly = MakeJob("Weekly reporting refresh", docker, "Scratch", @"C:\src\db\weekly", "*.sql", true, now.AddSeconds(-40), "*.sql");
+        foreach (var (folder, count) in (ValueTuple<string, int>[])[("01_Staging", 12), ("02_Facts", 18), ("03_Views", 14), ("04_Grants", 6)])
+            for (var i = 1; i <= count; i++) weekly.SetupFiles.Add(new SetupFile($"{folder}/{Word(i).ToLowerInvariant()}_{i:00}.sql", false, false));
+        var wEx = NewExecution(weekly, 9, now.AddSeconds(-40));
+        var wPass = new PassRow { Number = 1, Kind = "Start", StartedAt = wEx.StartedAt, Login = "sa", ScriptCount = 50 };
+        wEx.Passes.Add(wPass);
+        for (var i = 1; i <= 50; i++)
+        {
+            var s = new ScriptRow { Path = weekly.SetupFiles[i - 1].Path, Number = i, Status = i <= 18 ? ScriptStatus.Succeeded : i <= 22 ? ScriptStatus.Running : ScriptStatus.Queued };
+            var a = new AttemptRow { Pass = 1, Started = wEx.StartedAt.AddSeconds(i), Status = s.Status };
+            if (i <= 18) s.TimeText = a.TimeText = $"0:{_rng.Next(1, 6):00}";
+            if (s.Status == ScriptStatus.Running) { s.StartedAt = now.AddSeconds(-_rng.Next(1, 5)); s.PlannedSeconds = 3 + _rng.NextDouble() * 6; }
+            s.Messages = i <= 22 ? "(250 rows affected)" : "";
+            s.WillFail = i == 31;
+            s.AddAttempt(a);
+            wEx.Scripts.Add(s);
+        }
+        wEx.ActivePass = wPass;
+        wEx.Recount();
+        weekly.Executions.Add(wEx);
+        Jobs.Add(weekly);
+
         // Job 2: error marker, and the source of the crash-recovery warning.
         var nightly = MakeJob("Nightly maintenance on SQL01", prod, "Sales", @"C:\deploy\maintenance", "*.sql", true,now.AddHours(-7), "*.sql");
         foreach (var p in (string[])["01_Check_integrity.sql", "02_Rebuild_indexes.sql", "03_Update_statistics.sql", "04_Purge_audit.sql", "05_Shrink_log.sql"])

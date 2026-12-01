@@ -4,7 +4,7 @@
              x:Class="SqlScriptRunner.Prototype.TargetBar">
   <UserControl.Styles>
     <Style Selector="StackPanel.field">
-      <Setter Property="Margin" Value="16,8,20,9" />
+      <Setter Property="Margin" Value="14,5,18,6" />
       <Setter Property="Spacing" Value="1" />
     </Style>
     <Style Selector="StackPanel.field > TextBlock.value">
@@ -13,30 +13,31 @@
     </Style>
   </UserControl.Styles>
   <Border Classes="pane">
-    <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*">
+    <!-- Wraps in a narrow window -->
+    <WrapPanel>
       <StackPanel Classes="field" ToolTip.Tip="The saved Connection. The sign-in always comes from it.">
         <TextBlock Classes="label" Text="Connection" />
         <TextBlock Classes="value" Text="{Binding SelectedJob.Connection.Name}" />
       </StackPanel>
-      <Border Grid.Column="1" Classes="rule" BorderThickness="1,0,0,0">
+      <Border Classes="rule" BorderThickness="1,0,0,0">
         <StackPanel Classes="field">
           <TextBlock Classes="label" Text="Server" />
           <TextBlock Classes="value" Text="{Binding SelectedJob.Connection.Server}" />
         </StackPanel>
       </Border>
-      <Border Grid.Column="2" Classes="rule" BorderThickness="1,0,0,0">
+      <Border Classes="rule" BorderThickness="1,0,0,0">
         <StackPanel Classes="field">
           <TextBlock Classes="label" Text="Database" />
           <TextBlock Classes="value" Text="{Binding SelectedJob.Database}" />
         </StackPanel>
       </Border>
-      <Border Grid.Column="3" Classes="rule" BorderThickness="1,0,0,0">
+      <Border Classes="rule" BorderThickness="1,0,0,0">
         <StackPanel Classes="field">
           <TextBlock Classes="label" Text="Sign-in" />
           <TextBlock Classes="value" Text="{Binding SelectedJob.Connection.SignInText}" />
         </StackPanel>
       </Border>
-      <Border Grid.Column="4" Classes="rule" BorderThickness="1,0,0,0" IsVisible="{Binding Execution, Converter={x:Static ObjectConverters.IsNotNull}}"
+      <Border Classes="rule" BorderThickness="1,0,0,0" IsVisible="{Binding Execution, Converter={x:Static ObjectConverters.IsNotNull}}"
               ToolTip.Tip="@@SERVERNAME and DB_NAME() as the server reported them when the Execution connected">
         <StackPanel Classes="field">
           <TextBlock Classes="label" Text="{Binding Execution.Title, StringFormat='Target of {0}, reported by the server'}" />
@@ -46,6 +47,6 @@
           </StackPanel>
         </StackPanel>
       </Border>
-    </Grid>
+    </WrapPanel>
   </Border>
 </UserControl>
