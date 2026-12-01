@@ -1,17 +1,16 @@
 <!-- Shared part. DataContext: MainViewModel. App header with sections, and the crash-recovery warning under it. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.Prototype"
              x:Class="SqlScriptRunner.Prototype.TopBar">
   <StackPanel>
     <Border Background="{StaticResource Header}" Height="54" Padding="18,0">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0,0,30,0">
-          <!-- Logo: a database with a play mark -->
-          <Viewbox Width="26" Height="26">
+          <!-- Logo from the design canvas; the window icon uses the same strokes (Logo.cs) -->
+          <Viewbox Width="24" Height="24">
             <Canvas Width="24" Height="24">
-              <Path Stroke="White" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
-                    Data="M3.5,5.5 A7.5,2.6 0 1 1 18.5,5.5 A7.5,2.6 0 1 1 3.5,5.5 Z M3.5,5.5 L3.5,11.5 C3.5,12.9 6.9,14.1 11,14.1 C15.1,14.1 18.5,12.9 18.5,11.5 L18.5,5.5 M3.5,11.5 L3.5,17.5 C3.5,18.9 6.9,20.1 11,20.1" />
-              <Path Fill="#8FB0F2" Data="M14.5,14.2 L22,18.2 L14.5,22.2 Z" />
+              <Path Stroke="White" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="{x:Static local:Logo.Geometry}" />
             </Canvas>
           </Viewbox>
           <TextBlock Text="SQL Script Runner" FontFamily="{StaticResource Display}" FontSize="18" FontWeight="SemiBold"

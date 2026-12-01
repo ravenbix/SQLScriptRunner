@@ -28,8 +28,8 @@ public sealed class ShellWindow : Window
 
     public ShellWindow(string startVariant, string? screenshotFolder)
     {
-        Width = 1440;
-        Height = 920;
+        (Width, Height) = Program.StartSize ?? (1440, 920);
+        Icon = Logo.WindowIcon();
         DataContext = _vm;
         var body = new Grid();
         body.Children.Add(_host);
@@ -138,6 +138,17 @@ public sealed class ShellWindow : Window
         await Shot(folder, "page-settings");
         _vm.Section = "connections";
         await Shot(folder, "page-connections");
+
+        // Window sizes: the Execution tab of variant A at each size.
+        _vm.Section = "jobs";
+        _vm.JobTab = 2;
+        ShowVariant(0);
+        foreach (var (w, h) in (ValueTuple<int, int>[])[(400, 300), (800, 600), (1280, 720), (1920, 1080)])
+        {
+            (Width, Height) = (w, h);
+            await Shot(folder, $"size-{w}x{h}");
+        }
+        (Width, Height) = (1440, 920);
 
         foreach (var (name, make) in Dialogs.All(_vm))
         {
