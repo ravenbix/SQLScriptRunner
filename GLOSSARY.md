@@ -33,6 +33,14 @@ _Avoid_: Run, deployment, job run
 One Start, Resume or Rerun selected within an **Execution**. Each Pass records who started it and the sign-in that it used.
 _Avoid_: Part, round, resume
 
+**Active pass**:
+A **Pass** that has started and not yet ended. An **Execution** is in progress only while it has an Active pass.
+_Avoid_: Running execution, current run
+
+**Target**:
+The server and database where an **Execution** runs, as the server reports them (`@@SERVERNAME` and `DB_NAME()`).
+_Avoid_: Destination, environment
+
 **Script**:
 One file in an **Execution**'s script list, identified by its path relative to the **Job**'s folder.
 _Avoid_: File, query
