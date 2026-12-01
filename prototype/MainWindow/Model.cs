@@ -1,7 +1,6 @@
 // PROTOTYPE, throwaway. In-memory model for the main-window variants. No persistence.
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -16,29 +15,12 @@ public static class GlobalDefaults
     public static bool ValidateBeforeRunning = true;
 }
 
+// Status keys select theme-aware styles: Border.pill[Tag=Failed], Border.cell[Tag=Failed] and so on.
 public static class Look
 {
-    public static IBrush Status(ScriptStatus s, bool earlier = false) => earlier ? Brush("#7FA88A") : s switch
-    {
-        ScriptStatus.Queued => Brush("#8A8F98"),
-        ScriptStatus.Running => Brush("#1F6FEB"),
-        ScriptStatus.Succeeded => Brush("#1A7F37"),
-        ScriptStatus.Failed => Brush("#CF222E"),
-        _ => Brush("#9A6700"),
-    };
-
-    public static IBrush Result(string result) => result switch
-    {
-        "Succeeded" => Status(ScriptStatus.Succeeded),
-        "Failed" => Status(ScriptStatus.Failed),
-        "Cancelled" => Status(ScriptStatus.Cancelled),
-        "In progress" => Status(ScriptStatus.Running),
-        _ => Status(ScriptStatus.Queued),
-    };
-
-    public static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
-
+    public static string ResultKey(string result) => result == "In progress" ? "Running" : result;
     public static string Time(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
+    public static string OnOff(bool b) => b ? "on" : "off";
 }
 
 public sealed class Connection
@@ -53,7 +35,7 @@ public sealed class Connection
     public int? Threads { get; init; }
     public bool? StopOnFirstFailure { get; init; }
     public bool? ValidateBeforeRunning { get; init; }
-    public string SignInText => SignInMethod == "SQL login" ? $"SQL login ({Login})" : SignInMethod;
+    public string SignInText => SignInMethod == "SQL login" ? $"SQL login {Login}" : SignInMethod;
     public override string ToString() => Name;
 }
 
@@ -61,10 +43,10 @@ public sealed partial class AttemptRow : ObservableObject
 {
     public required int Pass { get; init; }
     public required DateTime Started { get; init; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusBrush))] private ScriptStatus _status;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusKey))] private ScriptStatus _status;
     [ObservableProperty] private string _timeText = "";
     [ObservableProperty] private string? _error;
-    public IBrush StatusBrush => Look.Status(Status);
+    public string StatusKey => Status.ToString();
     public string PassText => $"Pass {Pass}";
     public string StartedText => Started.ToString("HH:mm:ss");
 }
@@ -73,15 +55,17 @@ public sealed partial class ScriptRow : ObservableObject
 {
     public required string Path { get; init; }
     public required int Number { get; init; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusLabel), nameof(StatusBrush))] private ScriptStatus _status;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusLabel), nameof(StatusBrush))] private bool _succeededEarlier;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusLabel), nameof(StatusKey), nameof(CellTip))] private ScriptStatus _status;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusLabel), nameof(StatusKey), nameof(CellTip))] private bool _succeededEarlier;
     [ObservableProperty] private string _timeText = "";
     [ObservableProperty] private string _messages = "";
     [ObservableProperty] private string? _error;
+    [ObservableProperty] private bool _isSelected;
     public ObservableCollection<AttemptRow> Attempts { get; } = [];
     public string StatusLabel => SucceededEarlier ? "Succeeded earlier" : Status.ToString();
-    public IBrush StatusBrush => Look.Status(Status, SucceededEarlier);
-    public string AttemptsText => Attempts.Count == 1 ? "1 attempt" : $"{Attempts.Count} attempts";
+    public string StatusKey => SucceededEarlier ? "Earlier" : Status.ToString();
+    public string AttemptsText => Attempts.Count.ToString();
+    public string CellTip => $"{Number}. {Path}\n{StatusLabel}";
 
     // Simulation only.
     public DateTime? StartedAt;
@@ -105,11 +89,11 @@ public sealed partial class PassRow : ObservableObject
     public string OsUser { get; init; } = "hank";
     public required string Login { get; init; }
     public required int ScriptCount { get; init; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(OutcomeBrush))] private string _outcome = "In progress";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(OutcomeKey))] private string _outcome = "In progress";
     [ObservableProperty] private string _durationText = "";
-    public IBrush OutcomeBrush => Look.Result(Outcome);
-    public string Title => $"Pass {Number} · {Kind}";
-    public string Detail => $"{StartedAt:ddd d MMM HH:mm} · {OsUser} · signed in as {Login} · {ScriptCount} Scripts";
+    public string OutcomeKey => Look.ResultKey(Outcome);
+    public string Title => $"Pass {Number}: {Kind}";
+    public string Detail => $"Started {StartedAt:ddd d MMM HH:mm} by {OsUser}, signed in as {Login}. {ScriptCount} Scripts.";
 }
 
 public sealed partial class ExecutionRow : ObservableObject
@@ -121,12 +105,13 @@ public sealed partial class ExecutionRow : ObservableObject
     public required string Pattern { get; init; }
     public required int Threads { get; init; }
     public required bool StopOnFirstFailure { get; init; }
+    public required bool ValidateBeforeRunning { get; init; }
     public ObservableCollection<ScriptRow> Scripts { get; } = [];
     public ObservableCollection<PassRow> Passes { get; } = [];
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ResultBrush))] private string _result = "In progress";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ResultKey))] private string _result = "In progress";
     [ObservableProperty] private string _durationText = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(InProgress))] private PassRow? _activePass;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(InProgress), nameof(PassText))] private PassRow? _activePass;
     [ObservableProperty] private int _running;
     [ObservableProperty] private int _queued;
     [ObservableProperty] private int _succeeded;
@@ -138,11 +123,12 @@ public sealed partial class ExecutionRow : ObservableObject
     public bool Stopping, ForceStopping;
 
     public bool InProgress => ActivePass != null;
-    public IBrush ResultBrush => Look.Result(Result);
-    public string Target => $"{TargetServer} · {TargetDatabase}";
+    public string ResultKey => Look.ResultKey(Result);
+    public string Target => $"{TargetServer}, {TargetDatabase}";
     public string Title => $"Execution {Number}";
     public string StartedText => StartedAt.ToString("ddd d MMM HH:mm");
-    public string Summary => $"{StartedText} · {Passes.Count} passes · {Scripts.Count} Scripts";
+    public string PassText => Passes.FirstOrDefault() is { } p ? $"{p.Title}, started {p.StartedAt:HH:mm:ss} by {p.OsUser} as {p.Login}" : "";
+    public string SettingsText => $"{Threads} threads, stop on first failure {Look.OnOff(StopOnFirstFailure)}, validate before running {Look.OnOff(ValidateBeforeRunning)}";
 
     public void Recount()
     {
@@ -157,18 +143,20 @@ public sealed partial class ExecutionRow : ObservableObject
                 default: c++; break;
             }
         (Running, Queued, Succeeded, Failed, Cancelled) = (r, q, s, f, c);
-        var total = Math.Max(1, Scripts.Count);
-        Progress = 100.0 * (s + f + c) / total;
-        ProgressText = $"{s + f + c} of {Scripts.Count} finished ({Progress:0}%)";
+        Progress = 100.0 * (s + f + c) / Math.Max(1, Scripts.Count);
+        ProgressText = $"{s + f + c} of {Scripts.Count} Scripts finished";
+        OnPropertyChanged(nameof(PassText));
     }
 }
 
-public sealed record SetupFile(string Path, bool IsNew, bool IsExcluded);
+public sealed record SetupFile(string Path, bool IsNew, bool IsExcluded)
+{
+    public bool IsIncluded => !IsExcluded;
+}
 
 public sealed record ValidationRow(string Path, bool Valid, string Message, bool IsNew)
 {
     public string Label => Valid ? "Valid" : "Invalid";
-    public IBrush Brush => Look.Status(Valid ? ScriptStatus.Succeeded : ScriptStatus.Failed);
 }
 
 public sealed partial class Job : ObservableObject
@@ -194,6 +182,7 @@ public sealed partial class Job : ObservableObject
     [ObservableProperty] private string? _lastError;
     [ObservableProperty] private DateTime _lastActivity;
     [ObservableProperty] private string? _validationSummary;
+    [ObservableProperty] private string _setupFilter = "All";
     public string? LastExecutionPattern { get; init; }
     public bool? LastExecutionIncludeSubfolders { get; init; }
     public ObservableCollection<SetupFile> SetupFiles { get; } = [];
@@ -231,7 +220,8 @@ public sealed partial class Job : ObservableObject
         foreach (var p in (string[])[nameof(Threads), nameof(ThreadsSource), nameof(ThreadsFallback), nameof(ThreadsOverridden),
                      nameof(Stop), nameof(StopSource), nameof(StopFallback), nameof(StopOverridden),
                      nameof(Validate), nameof(ValidateSource), nameof(ValidateFallback), nameof(ValidateOverridden),
-                     nameof(PatternFolderNotice), nameof(PatternChangedNotice), nameof(ConnectionText)])
+                     nameof(SettingsSummary), nameof(OverrideCountText), nameof(HasOverrides),
+                     nameof(PatternFolderNotice), nameof(PatternChangedNotice), nameof(ListTarget)])
             base.OnPropertyChanged(new PropertyChangedEventArgs(p));
     }
 
@@ -239,11 +229,11 @@ public sealed partial class Job : ObservableObject
     partial void OnLastErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
     partial void OnFolderMissingChanged(bool value) => OnPropertyChanged(nameof(CanValidate));
     partial void OnFolderChanged(string value) => FolderMissing = value.Contains("reporting");
+    partial void OnSetupFilterChanged(string value) => RefreshSetupCounts();
 
     public string SaveStateText => IsDirty ? "Unsaved changes" : "All changes saved";
     public bool HasError => LastError != null;
     public bool CanValidate => !FolderMissing;
-    public string ConnectionText => $"{Connection.Name} · {Connection.Server} · {Connection.SignInText}";
 
     // Setting sources (US-11): Job override, else Connection override, else Global default.
     public int Threads { get => ThreadsOverride ?? Connection.Threads ?? GlobalDefaults.Threads; set => ThreadsOverride = value; }
@@ -266,42 +256,62 @@ public sealed partial class Job : ObservableObject
 
     [RelayCommand] void RemoveAllOverrides() { ThreadsOverride = null; StopOverride = null; ValidateOverride = null; }
     [RelayCommand] void DismissError() => LastError = null;
+    [RelayCommand] void ShowSetupFiles(string filter) => SetupFilter = filter;
+
+    public string SettingsSummary => $"{Threads} threads, stop on first failure {Look.OnOff(Stop)}, validate before running {Look.OnOff(Validate)}";
+    public bool HasOverrides => ThreadsOverridden || StopOverridden || ValidateOverridden;
+    public string OverrideCountText => (new[] { ThreadsOverridden, StopOverridden, ValidateOverridden }.Count(b => b)) switch
+    {
+        0 => "No overrides",
+        1 => "1 override",
+        var n => $"{n} overrides",
+    };
 
     static string Source(bool job, bool connection) => job ? "Overridden" : connection ? "From connection" : "Global default";
     static string OnOff(bool b) => b ? "On" : "Off";
 
     public bool PatternFolderNotice => !IncludeSubfolders && Pattern.Contains('/');
     public string? PatternChangedNotice =>
-        LastExecutionPattern != null && LastExecutionPattern != Pattern ? $"Pattern changed since the last execution (it used {LastExecutionPattern})"
-        : LastExecutionIncludeSubfolders != null && LastExecutionIncludeSubfolders != IncludeSubfolders ? "Include subfolders changed since the last execution"
+        LastExecutionPattern != null && LastExecutionPattern != Pattern ? $"The pattern changed since the last Execution. That Execution used {LastExecutionPattern}."
+        : LastExecutionIncludeSubfolders != null && LastExecutionIncludeSubfolders != IncludeSubfolders ? "Include subfolders changed since the last Execution."
         : null;
     public int NewCount => SetupFiles.Count(f => f.IsNew);
+    public int ExcludedCount => SetupFiles.Count(f => f.IsExcluded);
     public string NewCountText => NewCount == 0 ? "" : $"{NewCount} New";
-    public string FileCountText => SetupFiles.Count == 0 ? "No files match the pattern" : $"{SetupFiles.Count(f => !f.IsExcluded)} Scripts, {SetupFiles.Count(f => f.IsExcluded)} excluded";
+    public string FileCountText => SetupFiles.Count == 0 ? "No files match the pattern" : $"{SetupFiles.Count(f => !f.IsExcluded)} Scripts in run order";
+    public IEnumerable<SetupFile> VisibleSetupFiles => SetupFilter switch
+    {
+        "New" => SetupFiles.Where(f => f.IsNew),
+        "Excluded" => SetupFiles.Where(f => f.IsExcluded),
+        _ => SetupFiles,
+    };
+    public bool SetupAll => SetupFilter == "All";
+    public bool SetupNew => SetupFilter == "New";
+    public bool SetupExcluded => SetupFilter == "Excluded";
 
     public ExecutionRow? Current => Executions.FirstOrDefault();
     public bool InProgress => Current?.InProgress == true;
 
     // Job list line.
+    public string ListTarget => $"{Database} on {Connection.Name}";
     public string ListStatus => FolderMissing ? "Folder not found"
-        : Current is null ? "Never executed"
-        : Current.InProgress ? $"Pass {Current.ActivePass!.Number} · {Current.Progress:0}%"
-        : $"{Current.Result} · {Current.StartedAt:ddd HH:mm}";
-    public IBrush ListBrush => FolderMissing ? Look.Status(ScriptStatus.Cancelled)
-        : Current is null ? Look.Status(ScriptStatus.Queued) : Look.Result(Current.Result);
+        : Current is null ? "Not executed yet"
+        : Current.InProgress ? $"Pass {Current.ActivePass!.Number}, {Current.Progress:0}%"
+        : Current.Result;
+    public string ListKey => FolderMissing ? "Warning" : Current is null ? "Never" : Current.ResultKey;
+    public string ListWhen => Current is null ? "" : Current.InProgress ? "Now"
+        : Current.StartedAt.Date == DateTime.Today ? Current.StartedAt.ToString("HH:mm") : Current.StartedAt.ToString("d MMM");
 
     public void RefreshListLine()
     {
-        OnPropertyChanged(nameof(ListStatus));
-        OnPropertyChanged(nameof(ListBrush));
-        OnPropertyChanged(nameof(Current));
-        OnPropertyChanged(nameof(InProgress));
+        foreach (var p in (string[])[nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(Current), nameof(InProgress)])
+            OnPropertyChanged(p);
     }
 
     public void RefreshSetupCounts()
     {
-        OnPropertyChanged(nameof(NewCount));
-        OnPropertyChanged(nameof(NewCountText));
-        OnPropertyChanged(nameof(FileCountText));
+        foreach (var p in (string[])[nameof(NewCount), nameof(ExcludedCount), nameof(NewCountText), nameof(FileCountText),
+                     nameof(VisibleSetupFiles), nameof(SetupAll), nameof(SetupNew), nameof(SetupExcluded)])
+            OnPropertyChanged(p);
     }
 }

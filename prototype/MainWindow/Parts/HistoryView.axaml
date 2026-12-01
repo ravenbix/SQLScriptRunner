@@ -2,44 +2,56 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="SqlScriptRunner.Prototype.HistoryView">
-  <Grid ColumnDefinitions="300,*" ColumnSpacing="12">
-    <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Classes="colhead" Text="EXECUTIONS" Margin="0,0,0,4" />
-      <ListBox Classes="dense" ItemsSource="{Binding SelectedJob.Executions}" SelectedItem="{Binding SelectedHistoryExecution}">
-        <ListBox.ItemTemplate>
-          <DataTemplate>
-            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-              <Border Grid.Column="1" Classes="chip" Background="{Binding ResultBrush}"><TextBlock Text="{Binding Result}" /></Border>
-              <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted" FontSize="11">
-                <Run Text="{Binding StartedText}" /><Run Text=" · " /><Run Text="{Binding DurationText}" />
-              </TextBlock>
-            </Grid>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-    </DockPanel>
-    <DockPanel Grid.Column="1" DataContext="{Binding SelectedHistoryExecution}">
-      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
-        <TextBlock Classes="colhead" Text="PASSES" VerticalAlignment="Center" />
-        <TextBlock Classes="muted" FontSize="11" Text="{Binding Target, StringFormat='Target {0}'}" VerticalAlignment="Center" />
-        <Button Classes="link" Content="Export CSV…" IsEnabled="False" ToolTip.Tip="Out of scope for the prototype" />
-        <Button Classes="link danger" Content="Delete…" IsEnabled="{Binding !InProgress}" />
-      </StackPanel>
-      <ItemsControl ItemsSource="{Binding Passes}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <Border BorderBrush="#D0D7DE" BorderThickness="0,0,0,1" Padding="0,6">
-              <Grid ColumnDefinitions="*,Auto,60" RowDefinitions="Auto,Auto">
+  <Grid ColumnDefinitions="320,14,*">
+    <Border Classes="pane">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Executions" Margin="14,12,14,8" />
+        <ListBox Classes="plain" ItemsSource="{Binding SelectedJob.Executions}" SelectedItem="{Binding SelectedHistoryExecution}">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="2" Margin="0,3">
                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                <Border Grid.Column="1" Classes="chip" Background="{Binding OutcomeBrush}"><TextBlock Text="{Binding Outcome}" /></Border>
-                <TextBlock Grid.Column="2" Text="{Binding DurationText}" HorizontalAlignment="Right" />
-                <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Classes="muted" FontSize="11" Text="{Binding Detail}" />
+                <Border Grid.Column="1" Classes="pill" Tag="{Binding ResultKey}"><TextBlock Text="{Binding Result}" /></Border>
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="label">
+                  <Run Text="{Binding StartedText}" /><Run Text=", took " /><Run Text="{Binding DurationText}" />
+                </TextBlock>
               </Grid>
-            </Border>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <Border Grid.Column="2" Classes="pane">
+      <DockPanel DataContext="{Binding SelectedHistoryExecution}">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="16,12,12,8">
+          <StackPanel>
+            <TextBlock Classes="h2" Text="{Binding Title, StringFormat='Passes of {0}'}" />
+            <TextBlock Classes="label" Text="{Binding Target, StringFormat='Target {0}'}" />
+          </StackPanel>
+          <Button Grid.Column="1" Content="Export CSV…" IsEnabled="False"
+                  ToolTip.Tip="Export every Pass and Attempt of this Execution to a CSV file. Not in this prototype." />
+          <Button Grid.Column="2" Classes="danger" Content="Delete…" IsEnabled="{Binding !InProgress}"
+                  ToolTip.Tip="Delete the history of this Execution after you confirm. Unavailable while the Execution is in progress." />
+        </Grid>
+        <Border Classes="rule" BorderThickness="0,1,0,0">
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Passes}" Margin="16,4">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Classes="rule" BorderThickness="0,0,0,1" Padding="0,10">
+                    <Grid ColumnDefinitions="*,Auto,70" RowDefinitions="Auto,Auto" RowSpacing="2">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                      <Border Grid.Column="1" Classes="pill" Tag="{Binding OutcomeKey}"><TextBlock Text="{Binding Outcome}" /></Border>
+                      <TextBlock Grid.Column="2" Text="{Binding DurationText}" HorizontalAlignment="Right" FontFamily="{StaticResource Display}" FontSize="15" />
+                      <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Classes="label" Text="{Binding Detail}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Border>
+      </DockPanel>
+    </Border>
   </Grid>
 </UserControl>

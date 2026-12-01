@@ -1,4 +1,6 @@
-// PROTOTYPE, throwaway. Hosts one variant at a time. Debug builds add the floating variant switcher.
+// PROTOTYPE, throwaway. App header plus one section: Jobs (a variant), Connections or Settings.
+// Debug builds add the floating variant switcher on the Jobs section.
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -18,29 +20,53 @@ public sealed class ShellWindow : Window
     readonly ContentControl _host = new();
     readonly MainViewModel _vm = new();
     readonly TextBlock _label = new() { Foreground = Brushes.White, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, MinWidth = 170, TextAlignment = TextAlignment.Center };
+    readonly Border _switcher;
+    Control _variant = null!;
+    ConnectionsPage? _connections;
+    SettingsPage? _settings;
     int _index;
 
     public ShellWindow(string startVariant, string? screenshotFolder)
     {
         Width = 1440;
-        Height = 900;
+        Height = 920;
         DataContext = _vm;
-        var root = new Grid();
-        root.Children.Add(_host);
+        var body = new Grid();
+        body.Children.Add(_host);
+        _switcher = Switcher();
 #if DEBUG
-        root.Children.Add(Switcher());
+        body.Children.Add(_switcher);
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
 #endif
+        var root = new DockPanel();
+        var top = new TopBar();
+        DockPanel.SetDock(top, Dock.Top);
+        root.Children.Add(top);
+        root.Children.Add(body);
         Content = root;
+        _vm.PropertyChanged += OnVm;
         ShowVariant(Math.Max(0, Array.FindIndex(Variants, v => v.Key == startVariant)));
         if (screenshotFolder != null) Opened += async (_, _) => await TakeScreenshots(screenshotFolder);
+    }
+
+    void OnVm(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(MainViewModel.Section)) return;
+        _host.Content = _vm.Section switch
+        {
+            "connections" => _connections ??= new ConnectionsPage(),
+            "settings" => _settings ??= new SettingsPage(),
+            _ => _variant,
+        };
+        _switcher.IsVisible = _vm.IsJobs;
     }
 
     void ShowVariant(int i)
     {
         _index = (i + Variants.Length) % Variants.Length;
         var v = Variants[_index];
-        _host.Content = v.Make();
+        _variant = v.Make();
+        if (_vm.IsJobs) _host.Content = _variant;
         _label.Text = $"{v.Key} ({v.Name})";
         Title = $"SQL Script Runner · PROTOTYPE variant {_label.Text}";
     }
@@ -68,22 +94,22 @@ public sealed class ShellWindow : Window
 
     void OnKey(object? sender, KeyEventArgs e)
     {
-        if (e.Key is not (Key.Left or Key.Right) || FocusManager?.GetFocusedElement() is TextBox) return;
+        if (!_vm.IsJobs || e.Key is not (Key.Left or Key.Right) || FocusManager?.GetFocusedElement() is TextBox) return;
         ShowVariant(_index + (e.Key == Key.Left ? -1 : 1));
         e.Handled = true;
     }
 
-    // --screenshots <folder>: render each variant and each dialog to PNG, then exit.
+    // --screenshots <folder>: render each variant, page and dialog to PNG, in light and dark, then exit.
     async Task TakeScreenshots(string folder)
     {
         Directory.CreateDirectory(folder);
+        _vm.Settings.Theme = 1;
         await Task.Delay(1500);
         _vm.ValidateCommand.Execute(null);
         for (var i = 0; i < Variants.Length; i++)
         {
             ShowVariant(i);
-            await Task.Delay(1500);
-            Save(this, Path.Combine(folder, $"variant-{Variants[i].Key}.png"));
+            await Shot(folder, $"variant-{Variants[i].Key}");
         }
         ShowVariant(0);
         await Task.Delay(500);
@@ -91,9 +117,25 @@ public sealed class ShellWindow : Window
         foreach (var (index, name) in (ValueTuple<int, string>[])[(0, "setup"), (1, "validate"), (3, "history")])
         {
             tabs.SelectedIndex = index;
-            await Task.Delay(700);
-            Save(this, Path.Combine(folder, $"variant-A-{name}.png"));
+            await Shot(folder, $"variant-A-{name}");
         }
+        tabs.SelectedIndex = 0;
+        await Task.Delay(300);
+        foreach (var x in this.GetVisualDescendants().OfType<Expander>()) x.IsExpanded = true;
+        await Shot(folder, "variant-A-setup-settings");
+
+        _vm.Settings.Theme = 2;
+        tabs.SelectedIndex = 2;
+        await Shot(folder, "variant-A-dark");
+        tabs.SelectedIndex = 0;
+        await Shot(folder, "variant-A-setup-dark");
+        _vm.Section = "settings";
+        await Shot(folder, "page-settings-dark");
+        _vm.Settings.Theme = 1;
+        await Shot(folder, "page-settings");
+        _vm.Section = "connections";
+        await Shot(folder, "page-connections");
+
         foreach (var (name, make) in Dialogs.All(_vm))
         {
             var d = make();
@@ -103,6 +145,12 @@ public sealed class ShellWindow : Window
             d.Close();
         }
         Close();
+    }
+
+    async Task Shot(string folder, string name)
+    {
+        await Task.Delay(1200);
+        Save(this, Path.Combine(folder, name + ".png"));
     }
 
     static void Save(TopLevel t, string path)

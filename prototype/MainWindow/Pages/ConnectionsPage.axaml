@@ -1,0 +1,48 @@
+<!-- The Connections tab. DataContext: MainViewModel. A new Connection opens in its own dialog. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.Prototype"
+             x:Class="SqlScriptRunner.Prototype.ConnectionsPage">
+  <Grid ColumnDefinitions="300,*">
+    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="14,16,14,10">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Classes="h2" FontSize="17" Text="Connections" />
+            <TextBlock Classes="muted" Text="{Binding Connections.Count}" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="primary" Content="New connection…" Command="{Binding NewConnectionCommand}"
+                  ToolTip.Tip="Add a Connection in its own dialog. The selected Connection does not change." />
+        </Grid>
+        <ListBox Classes="plain" ItemsSource="{Binding Connections}" SelectedItem="{Binding SelectedConnection}" Margin="6,0">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Spacing="2" Margin="2,5">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                <TextBlock Classes="label" Text="{Binding Server}" />
+                <TextBlock Classes="label" Text="{Binding SignInText}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <ScrollViewer Grid.Column="1">
+      <StackPanel Margin="28,20" MaxWidth="860" HorizontalAlignment="Left" Spacing="12" DataContext="{Binding SelectedConnectionEdit}">
+        <TextBlock Classes="h1" Text="{Binding Name}" />
+        <local:SaveBar />
+        <local:ConnectionForm />
+        <Border Classes="pane" Padding="16,14">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="h2" Text="Jobs that use this Connection" />
+              <TextBlock Classes="muted" Text="{Binding JobsText}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="danger" Content="Delete…" IsEnabled="{Binding CanDelete}" VerticalAlignment="Top"
+                    ToolTip.Tip="Delete this Connection after you confirm. Unavailable while a Job uses it: move those Jobs to another Connection first." />
+          </Grid>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

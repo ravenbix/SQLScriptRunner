@@ -1,103 +1,193 @@
-<!-- Shared part. DataContext: MainViewModel. The selected Job's Setup: fields, setting sources, notices, Save and Discard. -->
+<!-- Shared part. DataContext: MainViewModel. The selected Job's Setup: the form on the left, the Scripts in the folder now on the right. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:SqlScriptRunner.Prototype"
              x:Class="SqlScriptRunner.Prototype.SetupForm">
   <UserControl.Styles>
-    <Style Selector="Grid.form > TextBlock">
-      <Setter Property="VerticalAlignment" Value="Center" />
+    <Style Selector="StackPanel.fld">
+      <Setter Property="Spacing" Value="4" />
+    </Style>
+    <Style Selector="Grid.setting">
+      <Setter Property="Margin" Value="0,8" />
     </Style>
   </UserControl.Styles>
-  <DockPanel>
-    <StackPanel DockPanel.Dock="Top" Spacing="10" DataContext="{Binding SelectedJob}">
-      <!-- Save state -->
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Ellipse Width="8" Height="8" Fill="#9A6700" IsVisible="{Binding IsDirty}" />
-          <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
+  <DockPanel DataContext="{Binding SelectedJob}">
+    <local:SaveBar DockPanel.Dock="Top" Margin="0,0,0,12" />
+    <Grid ColumnDefinitions="440,14,*">
+      <ScrollViewer>
+        <StackPanel Spacing="12" Margin="0,0,4,0">
+          <!-- Job and target -->
+          <Border Classes="pane" Padding="16,14">
+            <StackPanel Spacing="12">
+              <StackPanel Classes="fld">
+                <TextBlock Classes="label" Text="Name" />
+                <TextBox Text="{Binding Name}" />
+              </StackPanel>
+              <Grid ColumnDefinitions="*,12,*">
+                <StackPanel Classes="fld">
+                  <TextBlock Classes="label" Text="Connection" />
+                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{x:Static local:MainViewModel.AllConnections}" SelectedItem="{Binding Connection}"
+                            ToolTip.Tip="The server and sign-in. A Job cannot change the sign-in; use another Connection for another login." />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Classes="fld">
+                  <TextBlock Classes="label" Text="Database" />
+                  <TextBox Text="{Binding Database}" ToolTip.Tip="Filled from the Connection's default database. You can change it." />
+                </StackPanel>
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                  <Run Text="{Binding Connection.Server}" /><Run Text=", " /><Run Text="{Binding Connection.SignInText}" />
+                </TextBlock>
+                <Button Grid.Column="1" Content="Test" Command="{Binding $parent[UserControl].DataContext.TestConnectionCommand}"
+                        ToolTip.Tip="Test the Connection and the sign-in now" />
+                <Button Grid.Column="2" Classes="link" Content="Edit connection" Command="{Binding $parent[UserControl].DataContext.EditConnectionCommand}"
+                        ToolTip.Tip="Open this Connection on the Connections tab. Changes there apply to every Job that uses it." />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Scripts -->
+          <Border Classes="pane" Padding="16,14">
+            <StackPanel Spacing="12">
+              <StackPanel Classes="fld">
+                <TextBlock Classes="label" Text="Folder" />
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                  <TextBox Classes="code" Text="{Binding Folder}" FontFamily="{StaticResource Code}" />
+                  <Button Grid.Column="1" Content="Browse…" ToolTip.Tip="Choose the folder that holds the Scripts" />
+                  <Button Grid.Column="2" Content="Refresh" Command="{Binding $parent[UserControl].DataContext.RefreshCommand}"
+                          ToolTip.Tip="Read the folder again. The list also refreshes when the Job opens and when the window gets focus." />
+                </Grid>
+              </StackPanel>
+              <Border Classes="notice error" IsVisible="{Binding FolderMissing}">
+                <TextBlock TextWrapping="Wrap" Text="Folder not found. Change the folder to make Validate and Start available. You can still edit and save this Job." />
+              </Border>
+              <StackPanel Classes="fld">
+                <TextBlock Classes="label" Text="File pattern" />
+                <TextBox Text="{Binding Pattern}" FontFamily="{StaticResource Code}"
+                         ToolTip.Tip="Use * and ?, which match within one folder level. Separate patterns with ;. Case is ignored." />
+              </StackPanel>
+              <Border Classes="notice warn" IsVisible="{Binding PatternFolderNotice}">
+                <TextBlock TextWrapping="Wrap" Text="This pattern names a folder, but Include subfolders is off. It matches nothing." />
+              </Border>
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel>
+                  <TextBlock Text="Include subfolders" />
+                  <TextBlock Classes="label" Text="Set on this Job only" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding IncludeSubfolders}" OnContent="" OffContent="" MinWidth="0" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Settings, collapsed by default -->
+          <Border Classes="pane">
+            <Expander Padding="16,4,16,12" BorderThickness="0" Background="Transparent">
+              <Expander.Header>
+                <StackPanel Spacing="2" Margin="2,6">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Classes="h2" Text="Settings" />
+                    <Border Classes="mark over" IsVisible="{Binding HasOverrides}" ToolTip.Tip="Settings that this Job overrides">
+                      <TextBlock Text="{Binding OverrideCountText}" />
+                    </Border>
+                  </StackPanel>
+                  <TextBlock Classes="label" Text="{Binding SettingsSummary}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Expander.Header>
+              <StackPanel>
+                <Grid Classes="setting" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
+                  <StackPanel>
+                    <TextBlock Text="Threads" />
+                    <TextBlock Classes="label" Text="Scripts that run at the same time, 1 to 32" />
+                  </StackPanel>
+                  <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Value="{Binding Threads}" FormatString="0" Width="110" />
+                  <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+                    <Border Classes="mark plain" Classes.over="{Binding ThreadsOverridden}" ToolTip.Tip="Where the value comes from: this Job (Overridden), its Connection, or the Global default">
+                      <TextBlock Text="{Binding ThreadsSource}" />
+                    </Border>
+                    <Button Classes="link" Content="{Binding ThreadsFallback}" Command="{Binding ResetThreadsCommand}" IsVisible="{Binding ThreadsOverridden}"
+                            ToolTip.Tip="Remove the override on this Job" />
+                  </StackPanel>
+                </Grid>
+                <Border Classes="rule" BorderThickness="0,1,0,0" />
+                <Grid Classes="setting" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
+                  <StackPanel>
+                    <TextBlock Text="Stop on first failure" />
+                    <TextBlock Classes="label" Text="Running Scripts finish. No new Script starts." />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding Stop}" OnContent="" OffContent="" MinWidth="0" />
+                  <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+                    <Border Classes="mark plain" Classes.over="{Binding StopOverridden}" ToolTip.Tip="Where the value comes from: this Job (Overridden), its Connection, or the Global default">
+                      <TextBlock Text="{Binding StopSource}" />
+                    </Border>
+                    <Button Classes="link" Content="{Binding StopFallback}" Command="{Binding ResetStopCommand}" IsVisible="{Binding StopOverridden}"
+                            ToolTip.Tip="Remove the override on this Job" />
+                  </StackPanel>
+                </Grid>
+                <Border Classes="rule" BorderThickness="0,1,0,0" />
+                <Grid Classes="setting" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
+                  <StackPanel>
+                    <TextBlock Text="Validate before running" />
+                    <TextBlock Classes="label" Text="A Pass starts only if its Scripts are valid" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding Validate}" OnContent="" OffContent="" MinWidth="0" />
+                  <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+                    <Border Classes="mark plain" Classes.over="{Binding ValidateOverridden}" ToolTip.Tip="Where the value comes from: this Job (Overridden), its Connection, or the Global default">
+                      <TextBlock Text="{Binding ValidateSource}" />
+                    </Border>
+                    <Button Classes="link" Content="{Binding ValidateFallback}" Command="{Binding ResetValidateCommand}" IsVisible="{Binding ValidateOverridden}"
+                            ToolTip.Tip="Remove the override on this Job" />
+                  </StackPanel>
+                </Grid>
+                <Button Classes="link" Content="Remove all overrides" Command="{Binding RemoveAllOverridesCommand}" Margin="-4,4,0,0"
+                        ToolTip.Tip="Use the Connection's values or the Global defaults for every setting on this Job" />
+              </StackPanel>
+            </Expander>
+          </Border>
         </StackPanel>
-        <Button Grid.Column="1" Content="Save" Classes="primary" Command="{Binding SaveCommand}" IsEnabled="{Binding IsDirty}" />
-        <Button Grid.Column="2" Content="Discard" Command="{Binding DiscardCommand}" IsEnabled="{Binding IsDirty}" />
-      </Grid>
+      </ScrollViewer>
 
-      <Grid Classes="form" ColumnDefinitions="150,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
-        <TextBlock Text="Name" />
-        <TextBox Grid.Column="1" Text="{Binding Name}" />
-
-        <TextBlock Grid.Row="1" Text="Connection" />
-        <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
-                  ItemsSource="{x:Static local:MainViewModel.AllConnections}" SelectedItem="{Binding Connection}" />
-        <Button Grid.Row="1" Grid.Column="2" Content="Edit connection…" Command="{Binding $parent[UserControl].DataContext.EditConnectionCommand}" />
-
-        <TextBlock Grid.Row="2" Grid.Column="1" Classes="muted" FontSize="11" Text="{Binding ConnectionText}" />
-
-        <TextBlock Grid.Row="3" Text="Database" />
-        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Database}" />
-
-        <TextBlock Grid.Row="4" Text="Folder" />
-        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Folder}" />
-        <StackPanel Grid.Row="4" Grid.Column="2" Orientation="Horizontal" Spacing="4">
-          <Button Content="Browse…" />
-          <Button Content="Refresh" Command="{Binding $parent[UserControl].DataContext.RefreshCommand}" />
-        </StackPanel>
-
-        <TextBlock Grid.Row="5" Text="File pattern" />
-        <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Pattern}" />
-
-        <TextBlock Grid.Row="6" Text="Include subfolders" />
-        <CheckBox Grid.Row="6" Grid.Column="1" IsChecked="{Binding IncludeSubfolders}" />
-      </Grid>
-
-      <!-- Notices -->
-      <Border Classes="notice error" IsVisible="{Binding FolderMissing}">
-        <TextBlock TextWrapping="Wrap" Text="Folder not found. Validate and Start are unavailable until you change the folder." />
-      </Border>
-      <Border Classes="notice warn" IsVisible="{Binding PatternFolderNotice}">
-        <TextBlock TextWrapping="Wrap" Text="This pattern names a folder, but Include subfolders is off. It matches nothing." />
-      </Border>
-      <Border Classes="notice info" IsVisible="{Binding PatternChangedNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <TextBlock TextWrapping="Wrap" Text="{Binding PatternChangedNotice}" />
-      </Border>
-
-      <!-- Settings with sources (US-11) -->
-      <Grid Classes="form" ColumnDefinitions="150,120,120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
-        <TextBlock Grid.ColumnSpan="2" Classes="h2" Text="Settings" />
-        <Button Grid.Column="3" Classes="link" HorizontalAlignment="Right" Content="Remove all overrides" Command="{Binding RemoveAllOverridesCommand}" />
-
-        <TextBlock Grid.Row="1" Text="Threads" />
-        <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="32" Value="{Binding Threads}" FormatString="0" />
-        <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="{Binding ThreadsSource}" />
-        <Button Grid.Row="1" Grid.Column="3" Content="{Binding ThreadsFallback}" Command="{Binding ResetThreadsCommand}" IsVisible="{Binding ThreadsOverridden}" />
-
-        <TextBlock Grid.Row="2" Text="Stop on first failure" />
-        <ToggleSwitch Grid.Row="2" Grid.Column="1" IsChecked="{Binding Stop}" OnContent="On" OffContent="Off" />
-        <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted" Text="{Binding StopSource}" />
-        <Button Grid.Row="2" Grid.Column="3" Content="{Binding StopFallback}" Command="{Binding ResetStopCommand}" IsVisible="{Binding StopOverridden}" />
-
-        <TextBlock Grid.Row="3" Text="Validate before running" />
-        <ToggleSwitch Grid.Row="3" Grid.Column="1" IsChecked="{Binding Validate}" OnContent="On" OffContent="Off" />
-        <TextBlock Grid.Row="3" Grid.Column="2" Classes="muted" Text="{Binding ValidateSource}" />
-        <Button Grid.Row="3" Grid.Column="3" Content="{Binding ValidateFallback}" Command="{Binding ResetValidateCommand}" IsVisible="{Binding ValidateOverridden}" />
-      </Grid>
-
-      <StackPanel Orientation="Horizontal" Spacing="10">
-        <TextBlock Classes="h2" Text="Scripts in the folder now" />
-        <TextBlock Text="{Binding FileCountText}" Classes="muted" />
-        <TextBlock Classes="new" Text="{Binding NewCountText}" />
-      </StackPanel>
-    </StackPanel>
-
-    <ListBox Classes="dense" ItemsSource="{Binding SelectedJob.SetupFiles}" MinHeight="160" Margin="0,4,0,0">
-      <ListBox.ItemTemplate>
-        <DataTemplate>
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <CheckBox IsChecked="{Binding !IsExcluded, Mode=OneWay}" ToolTip.Tip="Clear to exclude" MinHeight="0" Padding="0" />
-            <TextBlock Text="{Binding Path}" VerticalAlignment="Center" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" />
-            <TextBlock Classes="new" Text="NEW" IsVisible="{Binding IsNew}" VerticalAlignment="Center" />
-            <TextBlock Classes="muted" Text="excluded" IsVisible="{Binding IsExcluded}" VerticalAlignment="Center" />
+      <!-- Scripts in the folder now -->
+      <Border Grid.Column="2" Classes="pane">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Margin="14,10,10,8" Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="h2" Text="{Binding FileCountText}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                <Button Classes="chip" Classes.on="{Binding SetupAll}" Content="All" Command="{Binding ShowSetupFilesCommand}" CommandParameter="All"
+                        ToolTip.Tip="Show every file that matches the pattern" />
+                <Button Classes="chip" Classes.on="{Binding SetupNew}" Content="{Binding NewCount, StringFormat='New {0}'}" Command="{Binding ShowSetupFilesCommand}" CommandParameter="New"
+                        ToolTip.Tip="Files that were not in the most recent Execution's script list" />
+                <Button Classes="chip" Classes.on="{Binding SetupExcluded}" Content="{Binding ExcludedCount, StringFormat='Excluded {0}'}" Command="{Binding ShowSetupFilesCommand}" CommandParameter="Excluded"
+                        ToolTip.Tip="Files that match the pattern but that this Job must not run" />
+              </StackPanel>
+            </Grid>
+            <Border Classes="notice info" IsVisible="{Binding PatternChangedNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock TextWrapping="Wrap" Text="{Binding PatternChangedNotice}" />
+            </Border>
           </StackPanel>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
+          <TextBlock DockPanel.Dock="Bottom" Classes="label" Margin="14,6" TextWrapping="Wrap"
+                     Text="Run order compares paths one folder level at a time and ignores case. Use leading zeros: 10_ sorts before 2_." />
+          <Border Classes="rule" BorderThickness="0,1,0,0">
+            <ListBox Classes="dense plain" ItemsSource="{Binding VisibleSetupFiles}">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <TextBlock Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                      <Border Classes="mark new" IsVisible="{Binding IsNew}" ToolTip.Tip="Not in the most recent Execution's script list. The mark clears when the next Execution starts.">
+                        <TextBlock Text="New" />
+                      </Border>
+                      <Border Classes="mark plain" IsVisible="{Binding IsExcluded}"><TextBlock Text="Excluded" /></Border>
+                    </StackPanel>
+                    <CheckBox Grid.Column="2" IsChecked="{Binding IsIncluded, Mode=OneWay}" MinHeight="0" Height="20" Padding="0"
+                              ToolTip.Tip="Clear to exclude this file from the Job without deleting it" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Border>
+        </DockPanel>
+      </Border>
+    </Grid>
   </DockPanel>
 </UserControl>

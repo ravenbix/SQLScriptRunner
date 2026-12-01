@@ -1,0 +1,45 @@
+<!-- Shared part. DataContext: MainViewModel. App header with sections, and the crash-recovery warning under it. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SqlScriptRunner.Prototype.TopBar">
+  <StackPanel>
+    <Border Background="{StaticResource Header}" Height="54" Padding="18,0">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0,0,30,0">
+          <!-- Logo: a database with a play mark -->
+          <Viewbox Width="26" Height="26">
+            <Canvas Width="24" Height="24">
+              <Path Stroke="White" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
+                    Data="M3.5,5.5 A7.5,2.6 0 1 1 18.5,5.5 A7.5,2.6 0 1 1 3.5,5.5 Z M3.5,5.5 L3.5,11.5 C3.5,12.9 6.9,14.1 11,14.1 C15.1,14.1 18.5,12.9 18.5,11.5 L18.5,5.5 M3.5,11.5 L3.5,17.5 C3.5,18.9 6.9,20.1 11,20.1" />
+              <Path Fill="#8FB0F2" Data="M14.5,14.2 L22,18.2 L14.5,22.2 Z" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="SQL Script Runner" FontFamily="{StaticResource Display}" FontSize="18" FontWeight="SemiBold"
+                     Foreground="{StaticResource HeaderInk}" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <Button Classes="nav" Classes.current="{Binding IsJobs}" Content="Jobs" Command="{Binding GoCommand}" CommandParameter="jobs"
+                  ToolTip.Tip="Your Jobs, their Executions and their history" />
+          <Button Classes="nav" Classes.current="{Binding IsConnections}" Content="Connections" Command="{Binding GoCommand}" CommandParameter="connections"
+                  ToolTip.Tip="Servers and sign-ins that Jobs use, with their setting overrides" />
+          <Button Classes="nav" Classes.current="{Binding IsSettings}" Content="Settings" Command="{Binding GoCommand}" CommandParameter="settings"
+                  ToolTip.Tip="Global defaults and appearance" />
+        </StackPanel>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="onheader" Content="Import…" IsEnabled="False"
+                  ToolTip.Tip="Import Jobs and Connections from a file. Not in this prototype." />
+          <Button Classes="onheader" Content="Export…" IsEnabled="False"
+                  ToolTip.Tip="Export Jobs and their Connections to a file. Passwords are never exported. Not in this prototype." />
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border Classes="notice warn" CornerRadius="0" BorderThickness="0,0,0,1" Padding="18,8"
+            IsVisible="{Binding CrashWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Text="{Binding CrashWarning}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Content="Dismiss" Command="{Binding DismissCrashWarningCommand}"
+                ToolTip.Tip="Hide this warning. It stays until you dismiss it." />
+      </Grid>
+    </Border>
+  </StackPanel>
+</UserControl>

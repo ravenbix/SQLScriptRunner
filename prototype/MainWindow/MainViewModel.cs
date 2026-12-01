@@ -15,33 +15,132 @@ public sealed partial class MainViewModel : ObservableObject
     public static ObservableCollection<Connection> AllConnections { get; } = [];
     public ObservableCollection<Connection> Connections => AllConnections;
     public ObservableCollection<Job> Jobs { get; } = [];
+    public SettingsEdit Settings { get; } = new();
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Execution))] private Job? _selectedJob;
-    [ObservableProperty] private ScriptRow? _selectedScript;
+    Job? _selectedJob;
+    ScriptRow? _selectedScript;
+    // Lists send null while their items are rebuilt; keep the selection and push it back afterwards.
+    public Job? SelectedJob
+    {
+        get => _selectedJob;
+        set { if (value is null || !SetProperty(ref _selectedJob, value)) return; OnPropertyChanged(nameof(Execution)); OnSelectedJobChanged(value); }
+    }
+    public ScriptRow? SelectedScript
+    {
+        get => _selectedScript;
+        set { var old = _selectedScript; if (value is null || !SetProperty(ref _selectedScript, value)) return; OnSelectedScriptChanged(old, value); }
+    }
     [ObservableProperty] private ExecutionRow? _selectedHistoryExecution;
     [ObservableProperty] private string? _crashWarning =
-        "SQL Script Runner closed unexpectedly. In \"Nightly maintenance on SQL01\", 1 Script was marked Failed (Interrupted) and 3 Scripts were marked Cancelled. The interrupted Script may be partly applied.";
+        "SQL Script Runner closed unexpectedly last time. In Nightly maintenance on SQL01, 1 Script was marked Failed (Interrupted) and 3 Scripts were marked Cancelled. The interrupted Script may be partly applied.";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsJobs), nameof(IsConnections), nameof(IsSettings))] private string _section = "jobs";
+    [ObservableProperty] private string _jobSearch = "";
+    [ObservableProperty] private string _scriptFilter = "All";
+    [ObservableProperty] private IReadOnlyList<ScriptRow> _visibleScripts = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SelectedConnectionEdit))] private Connection? _selectedConnection;
     public IReadOnlyList<ScriptRow> SelectedScripts { get; set; } = [];
 
     public ExecutionRow? Execution => SelectedJob?.Current;
+    public bool IsJobs => Section == "jobs";
+    public bool IsConnections => Section == "connections";
+    public bool IsSettings => Section == "settings";
+    public IEnumerable<Job> VisibleJobs => JobSearch.Length == 0 ? Jobs
+        : Jobs.Where(j => (j.Name + " " + j.Database + " " + j.Connection.Name).Contains(JobSearch, StringComparison.OrdinalIgnoreCase));
+
+    readonly Dictionary<Connection, ConnectionEdit> _connectionEdits = [];
+    public ConnectionEdit? SelectedConnectionEdit => SelectedConnection is null ? null
+        : _connectionEdits.TryGetValue(SelectedConnection, out var e) ? e : _connectionEdits[SelectedConnection] = new ConnectionEdit(SelectedConnection, this);
+    public string JobCountText => Jobs.Count.ToString();
 
     public MainViewModel()
     {
         BuildFakeData();
+        Jobs.CollectionChanged += (_, _) => { OnJobSearchChanged(JobSearch); OnPropertyChanged(nameof(JobCountText)); };
         SelectedJob = Jobs[0];
         SelectedScript = Execution!.Scripts.First(s => s.Status == ScriptStatus.Running);
+        SelectedConnection = Connections[0];
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
     }
 
-    partial void OnSelectedJobChanged(Job? value)
+    void OnSelectedJobChanged(Job? value)
     {
+        ScriptFilter = "All";
+        UpdateVisibleScripts();
         SelectedScript = value?.Current?.Scripts.FirstOrDefault(s => s.Status is ScriptStatus.Running or ScriptStatus.Failed);
         SelectedHistoryExecution = value?.Current;
         RefreshCommands();
     }
 
+    void OnSelectedScriptChanged(ScriptRow? oldValue, ScriptRow? newValue)
+    {
+        if (oldValue != null) oldValue.IsSelected = false;
+        if (newValue != null) newValue.IsSelected = true;
+    }
+
+    partial void OnJobSearchChanged(string value)
+    {
+        OnPropertyChanged(nameof(VisibleJobs));
+        OnPropertyChanged(nameof(SelectedJob));
+    }
+
+    partial void OnVisibleScriptsChanged(IReadOnlyList<ScriptRow> value) => OnPropertyChanged(nameof(SelectedScript));
+
+    partial void OnScriptFilterChanged(string value)
+    {
+        UpdateVisibleScripts();
+        foreach (var p in (string[])[nameof(FilterAll), nameof(FilterRunning), nameof(FilterQueued), nameof(FilterSucceeded), nameof(FilterFailed), nameof(FilterCancelled)])
+            OnPropertyChanged(p);
+    }
+
+    public bool FilterAll => ScriptFilter == "All";
+    public bool FilterRunning => ScriptFilter == "Running";
+    public bool FilterQueued => ScriptFilter == "Queued";
+    public bool FilterSucceeded => ScriptFilter == "Succeeded";
+    public bool FilterFailed => ScriptFilter == "Failed";
+    public bool FilterCancelled => ScriptFilter == "Cancelled";
+    [RelayCommand] void ShowScripts(string filter) => ScriptFilter = filter;
+
+    // Rebuilds the filtered list only when its members change, so selection and scroll stay put.
+    void UpdateVisibleScripts()
+    {
+        var all = Execution?.Scripts;
+        if (all is null) { VisibleScripts = []; return; }
+        if (ScriptFilter == "All") { if (!ReferenceEquals(VisibleScripts, all)) VisibleScripts = all; return; }
+        var next = all.Where(s => s.Status.ToString() == ScriptFilter).ToList();
+        if (!next.SequenceEqual(VisibleScripts)) VisibleScripts = next;
+    }
+
     [RelayCommand] void DismissCrashWarning() => CrashWarning = null;
+
+    [RelayCommand]
+    async Task Go(string section)
+    {
+        if (section == Section) return;
+        if (IsJobs && SelectedJob != null && !await Dialogs.ResolveUnsaved(SelectedJob)) return;
+        Section = section;
+    }
+
+    // ---------- Tooltips: say what an action does, or why it is unavailable ----------
+
+    public string ValidateTip => SelectedJob is { FolderMissing: true } ? "Unavailable: the folder is not found. Change the folder on Setup."
+        : "Check the Connection, the files and the syntax with the saved values. Nothing in the database changes.";
+    public string StartTip => SelectedJob switch
+    {
+        { InProgress: true } => "Unavailable while a Pass is in progress.",
+        { FolderMissing: true } => "Unavailable: the folder is not found.",
+        { SetupFiles.Count: 0 } => "Unavailable: no files match the pattern.",
+        _ => "Start a new Execution. It runs every included Script as it is on disk now.",
+    };
+    public string ResumeTip => SelectedJob is { InProgress: true } ? "Unavailable while a Pass is in progress."
+        : CanResume() ? "Run only the Failed and Cancelled Scripts of the most recent Execution, in a new Pass."
+        : "Unavailable: the most recent Execution has no Failed or Cancelled Scripts.";
+    public string RerunTip => SelectedJob is { InProgress: true } ? "Unavailable while a Pass is in progress."
+        : "Run only the Failed or Cancelled Scripts that you select, in a new Pass. Use Ctrl or Shift to select more than one.";
+    public string CancelTip => CanStop() ? "No new Scripts start. Running Scripts finish. Queued Scripts become Cancelled."
+        : "Available only while a Pass is in progress.";
+    public string ForceStopTip => CanStop() ? "Cancel every running Script part-way. Changes it made may stay in the database."
+        : "Available only while a Pass is in progress.";
 
     // ---------- Actions ----------
 
@@ -122,9 +221,17 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand] Task AddJob() => Dialogs.AddJob(this);
-    [RelayCommand] Task OpenSettings() => Dialogs.Settings();
-    [RelayCommand] Task EditConnection() => Dialogs.Connection(SelectedJob?.Connection ?? Connections[0], this);
-    [RelayCommand] Task NewConnection() => Dialogs.Connection(null, this);
+    [RelayCommand] Task NewConnection() => Dialogs.NewConnection(this);
+
+    [RelayCommand]
+    async Task EditConnection()
+    {
+        var c = SelectedJob?.Connection;
+        await Go("connections");
+        if (IsConnections && c != null) SelectedConnection = c;
+    }
+
+    [RelayCommand] void TestConnection() { /* shortcut: no server; the button shows where the action sits. */ }
 
     public void AddNewJob(string name, Connection c, string db, string folder, string pattern, bool subfolders)
     {
@@ -147,6 +254,8 @@ public sealed partial class MainViewModel : ObservableObject
         RerunSelectedCommand.NotifyCanExecuteChanged();
         CancelCommand.NotifyCanExecuteChanged();
         ForceStopCommand.NotifyCanExecuteChanged();
+        foreach (var p in (string[])[nameof(ValidateTip), nameof(StartTip), nameof(ResumeTip), nameof(RerunTip), nameof(CancelTip), nameof(ForceStopTip)])
+            OnPropertyChanged(p);
     }
 
     // ---------- Simulation ----------
@@ -177,6 +286,7 @@ public sealed partial class MainViewModel : ObservableObject
         ex.Recount();
         job.RefreshListLine();
         OnPropertyChanged(nameof(Execution));
+        UpdateVisibleScripts();
         SelectedHistoryExecution = ex;
         RefreshCommands();
     }
@@ -226,6 +336,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (ex.Running == 0 && ex.Queued == 0) EndPass(job, ex, pass);
             job.RefreshListLine();
         }
+        if (ScriptFilter != "All") UpdateVisibleScripts();
     }
 
     void StartScript(ScriptRow s, DateTime now)
@@ -283,7 +394,7 @@ public sealed partial class MainViewModel : ObservableObject
     static ExecutionRow NewExecution(Job job, int number, DateTime started) => new()
     {
         Number = number, StartedAt = started, TargetServer = job.Connection.Server.ToUpperInvariant().Split('.')[0] + "\\PROD",
-        TargetDatabase = job.Database, Pattern = job.Pattern, Threads = job.Threads, StopOnFirstFailure = job.Stop,
+        TargetDatabase = job.Database, Pattern = job.Pattern, Threads = job.Threads, StopOnFirstFailure = job.Stop, ValidateBeforeRunning = job.Validate,
     };
 
     void BuildFakeData()

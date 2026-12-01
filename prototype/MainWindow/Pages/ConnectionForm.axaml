@@ -1,0 +1,94 @@
+<!-- Shared by the Connections page and the New connection dialog. DataContext: ConnectionEdit. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SqlScriptRunner.Prototype.ConnectionForm">
+  <UserControl.Styles>
+    <Style Selector="StackPanel.fld"><Setter Property="Spacing" Value="4" /></Style>
+    <Style Selector="Grid.setting"><Setter Property="Margin" Value="0,8" /></Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="12">
+    <Border Classes="pane" Padding="16,14">
+      <StackPanel Spacing="12">
+        <TextBlock Classes="h2" Text="Server and sign-in" />
+        <StackPanel Classes="fld">
+          <TextBlock Classes="label" Text="Name" />
+          <TextBox Text="{Binding Name}" PlaceholderText="For example: SQL01 production" />
+        </StackPanel>
+        <Grid ColumnDefinitions="*,12,*">
+          <StackPanel Classes="fld">
+            <TextBlock Classes="label" Text="Server" />
+            <TextBox Text="{Binding Server}" FontFamily="{StaticResource Code}" PlaceholderText="host, host\instance or host,port" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Classes="fld">
+            <TextBlock Classes="label" Text="Default database" />
+            <TextBox Text="{Binding DefaultDatabase}" ToolTip.Tip="Fills the Database of a new Job. Changing it does not change existing Jobs." />
+          </StackPanel>
+        </Grid>
+        <Grid ColumnDefinitions="*,12,*">
+          <StackPanel Classes="fld">
+            <TextBlock Classes="label" Text="Sign-in method" />
+            <ComboBox SelectedIndex="{Binding SignInIndex}" HorizontalAlignment="Stretch">
+              <ComboBoxItem>SQL login</ComboBoxItem>
+              <ComboBoxItem ToolTip.Tip="Uses the user who is signed in to Windows. Available only on Windows.">Windows sign-in</ComboBoxItem>
+            </ComboBox>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Classes="fld" IsVisible="{Binding IsSqlLogin}">
+            <TextBlock Classes="label" Text="Login" />
+            <TextBox Text="{Binding Login}" />
+          </StackPanel>
+        </Grid>
+        <StackPanel Classes="fld" IsVisible="{Binding IsSqlLogin}">
+          <TextBlock Classes="label" Text="Password" />
+          <TextBox PasswordChar="•" Text="{Binding Password}" />
+          <CheckBox Content="Remember password" IsChecked="{Binding RememberPassword}"
+                    ToolTip.Tip="Off by default. A remembered password is encrypted, and the operating system holds the key. Otherwise you are asked each time a Pass starts." />
+        </StackPanel>
+        <CheckBox Content="Trust server certificate" IsChecked="{Binding TrustServerCertificate}"
+                  ToolTip.Tip="Accept a certificate that is not trusted, for example a self-signed one on local Docker. Off by default." />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Content="Test connection" Command="{Binding TestCommand}" ToolTip.Tip="Connect with the values on screen, including a password that is not remembered" />
+          <TextBlock Text="{Binding TestResult}" VerticalAlignment="Center" Foreground="{DynamicResource SucceededInk}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="pane">
+      <Expander Padding="16,4,16,12" BorderThickness="0" Background="Transparent" IsExpanded="True">
+        <Expander.Header>
+          <StackPanel Spacing="2" Margin="2,6">
+            <TextBlock Classes="h2" Text="Settings for Jobs on this Connection" />
+            <TextBlock Classes="label" Text="A Job uses these unless it overrides them" />
+          </StackPanel>
+        </Expander.Header>
+        <StackPanel>
+          <Grid Classes="setting" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
+            <TextBlock Text="Threads" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" FormatString="0" Value="{Binding Threads}" Width="110" />
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+              <Border Classes="mark plain" Classes.over="{Binding ThreadsOverridden}"><TextBlock Text="{Binding ThreadsSource}" /></Border>
+              <Button Classes="link" Content="Use global default (4)" Command="{Binding ResetThreadsCommand}" IsVisible="{Binding ThreadsOverridden}" ToolTip.Tip="Remove the override on this Connection" />
+            </StackPanel>
+          </Grid>
+          <Border Classes="rule" BorderThickness="0,1,0,0" />
+          <Grid Classes="setting" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
+            <TextBlock Text="Stop on first failure" VerticalAlignment="Center" />
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Stop}" OnContent="" OffContent="" MinWidth="0" />
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+              <Border Classes="mark plain" Classes.over="{Binding StopOverridden}"><TextBlock Text="{Binding StopSource}" /></Border>
+              <Button Classes="link" Content="Use global default (on)" Command="{Binding ResetStopCommand}" IsVisible="{Binding StopOverridden}" ToolTip.Tip="Remove the override on this Connection" />
+            </StackPanel>
+          </Grid>
+          <Border Classes="rule" BorderThickness="0,1,0,0" />
+          <Grid Classes="setting" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
+            <TextBlock Text="Validate before running" VerticalAlignment="Center" />
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Validate}" OnContent="" OffContent="" MinWidth="0" />
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+              <Border Classes="mark plain" Classes.over="{Binding ValidateOverridden}"><TextBlock Text="{Binding ValidateSource}" /></Border>
+              <Button Classes="link" Content="Use global default (on)" Command="{Binding ResetValidateCommand}" IsVisible="{Binding ValidateOverridden}" ToolTip.Tip="Remove the override on this Connection" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Expander>
+    </Border>
+  </StackPanel>
+</UserControl>

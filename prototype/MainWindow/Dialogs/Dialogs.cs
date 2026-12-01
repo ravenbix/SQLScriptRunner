@@ -3,6 +3,7 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -38,28 +39,17 @@ public static class Dialogs
     }
 
     public static Task AddJob(MainViewModel vm) => new AddJobDialog(vm).ShowDialog(Owner);
-    public static Task Settings() => new SettingsDialog { DataContext = new SettingsEdit() }.ShowDialog(Owner);
-    public static Task Connection(Connection? c, MainViewModel vm) => new ConnectionDialog { DataContext = new ConnectionEdit(c, vm) }.ShowDialog(Owner);
+    // A new Connection gets its own form, never the selected Connection's (finding 7).
+    public static Task NewConnection(MainViewModel vm) => new ConnectionDialog(vm).ShowDialog(Owner);
 
     public static IEnumerable<(string Name, Func<Window> Make)> All(MainViewModel vm) =>
     [
-        ("connection", () => new ConnectionDialog { DataContext = new ConnectionEdit(vm.Connections[0], vm) }),
-        ("settings", () => new SettingsDialog { DataContext = new SettingsEdit() }),
+        ("new-connection", () => new ConnectionDialog(vm)),
         ("sign-in", () => new SignInDialog { DataContext = vm.Connections[0] }),
         ("unsaved-changes", () => new UnsavedDialog()),
         ("add-job", () => new AddJobDialog(vm)),
     ];
 
-    public static async Task CloseAsking(Window w, EditForm form)
-    {
-        if (form.IsDirty)
-        {
-            var choice = await new UnsavedDialog().ShowDialog<string?>(w);
-            if (choice == null) return;
-            if (choice == "save") form.Save(); else form.Discard();
-        }
-        w.Close();
-    }
 }
 
 // Edits show at once and take effect on Save (US-14). Snapshot by reflection: prototype only.
@@ -163,21 +153,44 @@ public sealed partial class SettingsEdit : EditForm
     [ObservableProperty] private bool _stop = GlobalDefaults.StopOnFirstFailure;
     [ObservableProperty] private bool _validate = GlobalDefaults.ValidateBeforeRunning;
 
+    // Appearance is not part of Save: it applies at once, because it changes no Job. 0 = system, 1 = light, 2 = dark.
+    [ObservableProperty] private int _theme;
+
     public SettingsEdit() => MarkSaved();
+
+    partial void OnThemeChanged(int value) =>
+        Avalonia.Application.Current!.RequestedThemeVariant = value switch { 1 => ThemeVariant.Light, 2 => ThemeVariant.Dark, _ => ThemeVariant.Default };
 
     [RelayCommand] void Restore() => (Threads, Stop, Validate) = (4, true, true);
 }
 
 public partial class ConnectionDialog : Window
 {
-    public ConnectionDialog() => InitializeComponent();
-    async void OnClose(object? sender, RoutedEventArgs e) => await Dialogs.CloseAsking(this, (EditForm)DataContext!);
-}
+    readonly MainViewModel _vm = null!;
 
-public partial class SettingsDialog : Window
-{
-    public SettingsDialog() => InitializeComponent();
-    async void OnClose(object? sender, RoutedEventArgs e) => await Dialogs.CloseAsking(this, (EditForm)DataContext!);
+    public ConnectionDialog() => InitializeComponent();
+
+    public ConnectionDialog(MainViewModel vm) : this()
+    {
+        _vm = vm;
+        DataContext = new ConnectionEdit(null, vm);
+    }
+
+    void OnAdd(object? sender, RoutedEventArgs e)
+    {
+        var f = (ConnectionEdit)DataContext!;
+        if (string.IsNullOrWhiteSpace(f.Name) || string.IsNullOrWhiteSpace(f.Server)) return;
+        var c = new Connection
+        {
+            Name = f.Name, Server = f.Server, SignInMethod = f.IsSqlLogin ? "SQL login" : "Windows sign-in", Login = f.Login,
+            DefaultDatabase = f.DefaultDatabase, RememberPassword = f.RememberPassword, TrustServerCertificate = f.TrustServerCertificate,
+        };
+        _vm.Connections.Add(c);
+        _vm.SelectedConnection = c;
+        Close();
+    }
+
+    void OnCancel(object? sender, RoutedEventArgs e) => Close();
 }
 
 public partial class SignInDialog : Window
@@ -209,7 +222,7 @@ public partial class AddJobDialog : Window
         ConnectionBox.SelectedIndex = 0;
     }
 
-    void OnNewConnection(object? sender, RoutedEventArgs e) => _ = Dialogs.Connection(null, _vm);
+    void OnNewConnection(object? sender, RoutedEventArgs e) => _ = Dialogs.NewConnection(_vm);
 
     void OnAdd(object? sender, RoutedEventArgs e)
     {

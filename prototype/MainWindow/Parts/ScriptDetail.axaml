@@ -1,41 +1,51 @@
-<!-- Shared part. DataContext: MainViewModel. Selected Script: live messages and every Attempt. -->
+<!-- Shared part. DataContext: MainViewModel. The selected Script: live messages and every Attempt. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="SqlScriptRunner.Prototype.ScriptDetail">
-  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" DataContext="{Binding SelectedScript}" Margin="10">
-    <StackPanel Spacing="4">
-      <TextBlock Text="{Binding Path, FallbackValue='Select a Script'}" FontWeight="SemiBold" TextWrapping="Wrap"
-                 FontFamily="Cascadia Mono,Consolas,Menlo,monospace" />
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <Border Classes="chip" Background="{Binding StatusBrush}"><TextBlock Text="{Binding StatusLabel}" /></Border>
-        <TextBlock Text="{Binding TimeText}" VerticalAlignment="Center" />
+  <Border Classes="pane">
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" DataContext="{Binding SelectedScript}">
+      <StackPanel Margin="16,14,16,10" Spacing="8">
+        <SelectableTextBlock Classes="code" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
+                             Text="{Binding Path, FallbackValue='Select a Script to see its messages and Attempts.'}" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Border Classes="pill" Tag="{Binding StatusKey}"><TextBlock Text="{Binding StatusLabel}" /></Border>
+          <TextBlock VerticalAlignment="Center" Text="{Binding TimeText}" FontFamily="{StaticResource Display}" FontSize="15" />
+          <TextBlock VerticalAlignment="Center" Classes="muted" Text="{Binding AttemptsText, StringFormat='Attempts: {0}'}" />
+        </StackPanel>
       </StackPanel>
-    </StackPanel>
-    <Border Grid.Row="1" Classes="notice error" Margin="0,6,0,0" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <SelectableTextBlock Text="{Binding Error}" TextWrapping="Wrap" />
-    </Border>
-    <DockPanel Grid.Row="2" Margin="0,8,0,0">
-      <TextBlock DockPanel.Dock="Top" Classes="colhead" Text="MESSAGES" Margin="0,0,0,2" />
-      <Border BorderBrush="#D0D7DE" BorderThickness="1" Background="#F6F8FA">
+      <Border Grid.Row="1" Classes="notice error" Margin="16,0,16,10" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <SelectableTextBlock Text="{Binding Error}" TextWrapping="Wrap" />
+      </Border>
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="16,4,12,6">
+        <StackPanel>
+          <TextBlock Classes="h2" Text="Messages" />
+          <TextBlock Classes="label" Text="PRINT output and row counts, up to 1 MB for each Attempt" />
+        </StackPanel>
+        <Button x:Name="CopyButton" Grid.Column="1" Content="Copy" VerticalAlignment="Center"
+                ToolTip.Tip="Copy the messages of this Attempt to the clipboard" />
+      </Grid>
+      <Border Grid.Row="3" Classes="band" BorderThickness="0,1">
         <ScrollViewer x:Name="MessagesScroll">
-          <SelectableTextBlock Text="{Binding Messages}" Margin="6" TextWrapping="Wrap"
-                               FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" />
+          <SelectableTextBlock Classes="code" Text="{Binding Messages}" Margin="16,10" TextWrapping="Wrap" LineHeight="19" />
         </ScrollViewer>
       </Border>
-    </DockPanel>
-    <TextBlock Grid.Row="3" Classes="colhead" Text="ATTEMPTS" Margin="0,8,0,2" />
-    <ItemsControl Grid.Row="4" ItemsSource="{Binding Attempts}">
-      <ItemsControl.ItemTemplate>
-        <DataTemplate>
-          <Grid ColumnDefinitions="60,90,70,50,*" Margin="0,1">
-            <TextBlock Text="{Binding PassText}" />
-            <Border Grid.Column="1" Classes="chip" Background="{Binding StatusBrush}"><TextBlock Text="{Binding Status}" /></Border>
-            <TextBlock Grid.Column="2" Classes="muted" Text="{Binding StartedText}" />
-            <TextBlock Grid.Column="3" Text="{Binding TimeText}" />
-            <TextBlock Grid.Column="4" Classes="muted" Text="{Binding Error}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Error}" />
-          </Grid>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
-  </Grid>
+      <TextBlock Grid.Row="4" Classes="h2" Text="Attempts" Margin="16,10,16,4" />
+      <ItemsControl Grid.Row="5" ItemsSource="{Binding Attempts}" Margin="16,0,16,8">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Grid ColumnDefinitions="56,100,70,44,*" Margin="0,2">
+              <TextBlock Text="{Binding PassText}" VerticalAlignment="Center" />
+              <Border Grid.Column="1" Classes="pill" Tag="{Binding StatusKey}"><TextBlock Text="{Binding Status}" /></Border>
+              <TextBlock Grid.Column="2" Classes="muted" Text="{Binding StartedText}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="3" Text="{Binding TimeText}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="4" Classes="muted" Text="{Binding Error}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                         ToolTip.Tip="{Binding Error}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Grid.Row="6" Classes="label" Margin="16,0,16,12" TextWrapping="Wrap"
+                 Text="Result sets are discarded. A Script has no time limit. Use Force stop if a Script hangs." />
+    </Grid>
+  </Border>
 </UserControl>

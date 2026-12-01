@@ -1,0 +1,19 @@
+<!-- Shared part. DataContext: anything with IsDirty, SaveStateText, SaveCommand and DiscardCommand (a Job or an EditForm). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SqlScriptRunner.Prototype.SaveBar">
+  <Border Classes="savebar" Classes.dirty="{Binding IsDirty}">
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+      <Ellipse Classes="dot" Tag="Cancelled" IsVisible="{Binding IsDirty}" />
+      <Ellipse Classes="dot" Tag="Succeeded" IsVisible="{Binding !IsDirty}" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
+        <TextBlock Classes="muted" Text="Validate and every Pass use only saved values." IsVisible="{Binding IsDirty}" />
+      </StackPanel>
+      <Button Grid.Column="2" Content="Discard" Command="{Binding DiscardCommand}" IsEnabled="{Binding IsDirty}"
+              ToolTip.Tip="Return every field to its last saved value. Available when there are unsaved changes." />
+      <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" IsEnabled="{Binding IsDirty}"
+              ToolTip.Tip="Save the changes. Validate and the next Pass use them. Available when there are unsaved changes." />
+    </Grid>
+  </Border>
+</UserControl>

@@ -1,50 +1,53 @@
-<!-- Variant A (Tabs): job list on the left; the selected Job on the right with Setup, Validate, Execution and History tabs. -->
+<!-- Variant A (Tabs), the chosen layout: job list on the left; the selected Job on the right with Setup, Validate, Execution and History tabs. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:SqlScriptRunner.Prototype"
              x:Class="SqlScriptRunner.Prototype.VariantA">
-  <Grid ColumnDefinitions="270,*">
-    <Border Classes="pane" BorderThickness="0,0,1,0" Background="#F6F8FA">
+  <Grid ColumnDefinitions="300,*">
+    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <local:JobList />
     </Border>
-    <DockPanel Grid.Column="1" Margin="14,10,14,10">
-      <StackPanel DockPanel.Dock="Top" Spacing="8">
+    <DockPanel Grid.Column="1" Margin="24,16,24,14">
+      <StackPanel DockPanel.Dock="Top" Spacing="12">
         <local:Notices />
-        <Grid ColumnDefinitions="*,Auto">
-          <StackPanel>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
             <TextBlock Classes="h1" Text="{Binding SelectedJob.Name}" />
-            <TextBlock Classes="muted" Text="{Binding SelectedJob.ConnectionText}" />
+            <Border Classes="pill" Tag="{Binding SelectedJob.ListKey}" ToolTip.Tip="The most recent Execution of this Job">
+              <TextBlock Text="{Binding SelectedJob.ListStatus}" />
+            </Border>
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <Button Content="Validate" Command="{Binding ValidateCommand}" />
-            <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" />
-            <Button Content="Resume" Command="{Binding ResumeCommand}" />
-            <Button Content="Rerun selected" Command="{Binding RerunSelectedCommand}" />
-            <Button Content="Cancel" Command="{Binding CancelCommand}" />
-            <Button Content="Force stop" Classes="danger" Command="{Binding ForceStopCommand}" />
+            <Button Content="Validate" Command="{Binding ValidateCommand}" ToolTip.Tip="{Binding ValidateTip}" />
+            <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding StartTip}" />
+            <Button Content="Resume" Command="{Binding ResumeCommand}" ToolTip.Tip="{Binding ResumeTip}" />
+            <Button Content="Rerun selected" Command="{Binding RerunSelectedCommand}" ToolTip.Tip="{Binding RerunTip}" />
+            <Border Width="1" Background="{DynamicResource Line}" Margin="6,4" />
+            <Button Content="Cancel" Command="{Binding CancelCommand}" ToolTip.Tip="{Binding CancelTip}" />
+            <Button Content="Force stop" Classes="danger" Command="{Binding ForceStopCommand}" ToolTip.Tip="{Binding ForceStopTip}" />
           </StackPanel>
         </Grid>
         <local:TargetBar />
       </StackPanel>
-      <TabControl SelectedIndex="2" Margin="0,6,0,0">
-        <TabItem Header="Setup">
-          <local:SetupForm Margin="0,8,0,0" />
+      <TabControl x:Name="Tabs" SelectedIndex="2" Margin="0,4,0,0" Padding="0,10,0,0">
+        <TabItem Header="Setup" ToolTip.Tip="Edit the Job. Changes take effect when you save.">
+          <local:SetupForm />
         </TabItem>
-        <TabItem Header="Validate">
-          <local:ValidationView Margin="0,8,0,0" />
+        <TabItem Header="Validate" ToolTip.Tip="Check the Job without changing the database">
+          <local:ValidationView />
         </TabItem>
-        <TabItem Header="Execution">
-          <DockPanel Margin="0,8,0,0">
-            <local:Counters DockPanel.Dock="Top" Margin="0,0,0,8" />
-            <Grid RowDefinitions="*,4,280">
-              <Border Classes="pane" BorderThickness="1"><local:ScriptList /></Border>
-              <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="Transparent" />
-              <Border Grid.Row="2" Classes="pane" BorderThickness="1"><local:ScriptDetail /></Border>
+        <TabItem Header="Execution" ToolTip.Tip="The most recent Execution, live while a Pass runs">
+          <DockPanel>
+            <local:Counters DockPanel.Dock="Top" Margin="0,0,0,12" />
+            <Grid ColumnDefinitions="*,12,430">
+              <local:ScriptList />
+              <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+              <local:ScriptDetail Grid.Column="2" />
             </Grid>
           </DockPanel>
         </TabItem>
-        <TabItem Header="History">
-          <local:HistoryView Margin="0,8,0,0" />
+        <TabItem Header="{Binding SelectedJob.Executions.Count, StringFormat='History ({0})'}" ToolTip.Tip="Every Execution of this Job, with every Pass">
+          <local:HistoryView />
         </TabItem>
       </TabControl>
     </DockPanel>

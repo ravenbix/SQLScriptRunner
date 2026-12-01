@@ -1,19 +1,12 @@
-<!-- Shared part. DataContext: MainViewModel. Crash-recovery warning and the selected Job's last Pass error. Both stay until dismissed. -->
+<!-- Shared part. DataContext: MainViewModel. The selected Job's last Pass error. It stays until dismissed. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="SqlScriptRunner.Prototype.Notices">
-  <StackPanel Spacing="6">
-    <Border Classes="notice warn" IsVisible="{Binding CrashWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="{Binding CrashWarning}" TextWrapping="Wrap" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Content="Dismiss" Command="{Binding DismissCrashWarningCommand}" />
-      </Grid>
-    </Border>
-    <Border Classes="notice error" IsVisible="{Binding SelectedJob.HasError}">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="{Binding SelectedJob.LastError}" TextWrapping="Wrap" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Content="Dismiss" Command="{Binding SelectedJob.DismissErrorCommand}" />
-      </Grid>
-    </Border>
-  </StackPanel>
+  <Border Classes="notice error" IsVisible="{Binding SelectedJob.HasError}">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <TextBlock Text="{Binding SelectedJob.LastError}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Content="Dismiss" Command="{Binding SelectedJob.DismissErrorCommand}"
+              ToolTip.Tip="Hide this error and clear the mark in the job list" />
+    </Grid>
+  </Border>
 </UserControl>

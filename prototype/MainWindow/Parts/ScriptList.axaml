@@ -1,32 +1,51 @@
-<!-- Shared part. DataContext: MainViewModel. Virtualized: 500 rows. Multi-select for Rerun selected. -->
+<!-- Shared part. DataContext: MainViewModel. Virtualized list of the Execution's Scripts, with status filters. Multi-select for Rerun selected. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="SqlScriptRunner.Prototype.ScriptList">
-  <DockPanel>
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="44,130,*,80,64" Margin="12,4,12,2">
-      <TextBlock Classes="colhead" Text="#" />
-      <TextBlock Grid.Column="1" Classes="colhead" Text="STATUS" />
-      <TextBlock Grid.Column="2" Classes="colhead" Text="SCRIPT" />
-      <TextBlock Grid.Column="3" Classes="colhead" Text="ATTEMPTS" />
-      <TextBlock Grid.Column="4" Classes="colhead" Text="TIME" HorizontalAlignment="Right" />
-    </Grid>
-    <ListBox x:Name="List" Classes="dense" SelectionMode="Multiple"
-             ItemsSource="{Binding Execution.Scripts}" SelectedItem="{Binding SelectedScript}">
-      <ListBox.ItemTemplate>
-        <DataTemplate>
-          <Grid ColumnDefinitions="44,130,*,80,64">
-            <TextBlock Classes="muted" Text="{Binding Number}" VerticalAlignment="Center" FontSize="11" />
-            <Border Grid.Column="1" Classes="chip" Background="{Binding StatusBrush}">
-              <TextBlock Text="{Binding StatusLabel}" />
-            </Border>
-            <TextBlock Grid.Column="2" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                       FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" />
-            <TextBlock Grid.Column="3" Classes="muted" Text="{Binding AttemptsText}" VerticalAlignment="Center" FontSize="11" />
-            <TextBlock Grid.Column="4" Text="{Binding TimeText}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                       FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" />
-          </Grid>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
-  </DockPanel>
+  <Border Classes="pane">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="14,10,10,8">
+        <TextBlock Classes="h2" Text="Scripts" VerticalAlignment="Center" />
+        <WrapPanel Grid.Column="1" HorizontalAlignment="Right">
+          <Button Classes="chip" Classes.on="{Binding FilterAll}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="All"
+                  Content="{Binding Execution.Scripts.Count, StringFormat='All {0}'}" ToolTip.Tip="Show every Script in run order" />
+          <Button Classes="chip" Classes.on="{Binding FilterRunning}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="Running"
+                  Content="{Binding Execution.Running, StringFormat='Running {0}'}" ToolTip.Tip="Show only Running Scripts" />
+          <Button Classes="chip" Classes.on="{Binding FilterQueued}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="Queued"
+                  Content="{Binding Execution.Queued, StringFormat='Queued {0}'}" ToolTip.Tip="Show only Queued Scripts" />
+          <Button Classes="chip" Classes.on="{Binding FilterSucceeded}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="Succeeded"
+                  Content="{Binding Execution.Succeeded, StringFormat='Succeeded {0}'}" ToolTip.Tip="Show only Succeeded Scripts, in this Pass or an earlier one" />
+          <Button Classes="chip" Classes.on="{Binding FilterFailed}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="Failed"
+                  Content="{Binding Execution.Failed, StringFormat='Failed {0}'}" ToolTip.Tip="Show only Failed Scripts" />
+          <Button Classes="chip" Classes.on="{Binding FilterCancelled}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="Cancelled"
+                  Content="{Binding Execution.Cancelled, StringFormat='Cancelled {0}'}" ToolTip.Tip="Show only Cancelled Scripts" />
+        </WrapPanel>
+      </Grid>
+      <Border DockPanel.Dock="Top" Classes="band" BorderThickness="0,1">
+        <Grid ColumnDefinitions="48,*,140,70,64" Margin="16,5">
+          <TextBlock Classes="colhead" Text="#" />
+          <TextBlock Grid.Column="1" Classes="colhead" Text="Script" />
+          <TextBlock Grid.Column="2" Classes="colhead" Text="Status" />
+          <TextBlock Grid.Column="3" Classes="colhead" Text="Attempts" ToolTip.Tip="Tries at this Script over all Passes" />
+          <TextBlock Grid.Column="4" Classes="colhead" Text="Time" HorizontalAlignment="Right" ToolTip.Tip="Elapsed time while running; duration when finished" />
+        </Grid>
+      </Border>
+      <TextBlock DockPanel.Dock="Bottom" Classes="label" Margin="16,6" TextWrapping="Wrap"
+                 Text="{Binding Execution.Threads, StringFormat='Scripts start in run order. With {0} threads, a later Script can start before an earlier one finishes. Use Ctrl or Shift to select Scripts for Rerun selected.'}" />
+      <ListBox x:Name="List" Classes="dense plain" SelectionMode="Multiple"
+               ItemsSource="{Binding VisibleScripts}" SelectedItem="{Binding SelectedScript}">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <Grid ColumnDefinitions="48,*,140,70,64">
+              <TextBlock Classes="muted" Text="{Binding Number}" VerticalAlignment="Center" FontSize="12" />
+              <TextBlock Grid.Column="1" Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <Border Grid.Column="2" Classes="pill" Tag="{Binding StatusKey}"><TextBlock Text="{Binding StatusLabel}" /></Border>
+              <TextBlock Grid.Column="3" Classes="muted" Text="{Binding AttemptsText}" VerticalAlignment="Center" FontSize="12" />
+              <TextBlock Grid.Column="4" Text="{Binding TimeText}" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+  </Border>
 </UserControl>

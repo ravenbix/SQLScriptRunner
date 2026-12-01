@@ -1,0 +1,86 @@
+<!-- The Settings tab. DataContext: MainViewModel. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.Prototype"
+             x:Class="SqlScriptRunner.Prototype.SettingsPage">
+  <UserControl.Styles>
+    <Style Selector="Grid.setting"><Setter Property="Margin" Value="0,10" /></Style>
+  </UserControl.Styles>
+  <ScrollViewer>
+    <StackPanel Margin="28,20" Width="720" HorizontalAlignment="Left" Spacing="12" DataContext="{Binding Settings}">
+      <TextBlock Classes="h1" Text="Settings" />
+      <local:SaveBar />
+
+      <Border Classes="pane" Padding="18,14">
+        <StackPanel>
+          <TextBlock Classes="h2" Text="Global defaults" />
+          <TextBlock Classes="muted" Text="Every Job uses these, unless its Connection or the Job overrides them." Margin="0,2,0,4" />
+          <Grid Classes="setting" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock Text="Threads" />
+              <TextBlock Classes="label" Text="Scripts that run at the same time, 1 to 32" />
+            </StackPanel>
+            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" FormatString="0" Value="{Binding Threads}" Width="110" />
+          </Grid>
+          <Border Classes="rule" BorderThickness="0,1,0,0" />
+          <Grid Classes="setting" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock Text="Stop on first failure" />
+              <TextBlock Classes="label" Text="Running Scripts finish. No new Script starts." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Stop}" OnContent="" OffContent="" MinWidth="0" />
+          </Grid>
+          <Border Classes="rule" BorderThickness="0,1,0,0" />
+          <Grid Classes="setting" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock Text="Validate before running" />
+              <TextBlock Classes="label" Text="A Pass starts only if its Scripts are valid" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Validate}" OnContent="" OffContent="" MinWidth="0" />
+          </Grid>
+          <Border Classes="rule" BorderThickness="0,1,0,0" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+            <TextBlock Classes="label" VerticalAlignment="Center" Text="Original defaults: 4 threads, stop on first failure on, validate before running on" />
+            <Button Grid.Column="1" Content="Restore original defaults" Command="{Binding RestoreCommand}"
+                    ToolTip.Tip="Set the original values. Select Save to keep them." />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="pane" Padding="18,14">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="h2" Text="Appearance" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Applies at once. It does not need Save, because it changes no Job." />
+          </StackPanel>
+          <ComboBox Grid.Column="1" SelectedIndex="{Binding Theme}" Width="200" VerticalAlignment="Center"
+                    ToolTip.Tip="Light or dark. Use the system setting to follow the operating system.">
+            <ComboBoxItem>Use the system setting</ComboBoxItem>
+            <ComboBoxItem>Light</ComboBoxItem>
+            <ComboBoxItem>Dark</ComboBoxItem>
+          </ComboBox>
+        </Grid>
+      </Border>
+
+      <Border Classes="pane" Padding="18,14">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="h2" Text="Set elsewhere" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Include subfolders is set on each Job. The sign-in is set on each Connection. Neither has a global default." />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="pane" Padding="18,14">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="h2" Text="Local data" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Jobs, Connections, settings and history are stored on this computer, for your user only. Start the app with --data-folder to use another folder." />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Border Classes="band" BorderThickness="1" CornerRadius="4" Padding="10,6">
+              <TextBlock Classes="code" Text="%LOCALAPPDATA%\SqlScriptRunner\runner.db" />
+            </Border>
+            <Button Grid.Column="1" Content="Show in folder" ToolTip.Tip="Open the data folder in the file manager" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

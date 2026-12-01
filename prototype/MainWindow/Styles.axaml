@@ -1,79 +1,256 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Style Selector="Border.chip">
-    <Setter Property="CornerRadius" Value="3" />
-    <Setter Property="Padding" Value="6,1" />
-    <Setter Property="HorizontalAlignment" Value="Left" />
-    <Setter Property="VerticalAlignment" Value="Center" />
+
+  <Style Selector="Window">
+    <Setter Property="FontFamily" Value="{StaticResource Body}" />
+    <Setter Property="Background" Value="{DynamicResource Ground}" />
   </Style>
-  <Style Selector="Border.chip > TextBlock">
-    <Setter Property="Foreground" Value="White" />
-    <Setter Property="FontSize" Value="11" />
-    <Setter Property="FontWeight" Value="SemiBold" />
+  <Style Selector="Button">
+    <Setter Property="ToolTip.ShowOnDisabled" Value="True" />
   </Style>
-  <Style Selector="Border.notice">
-    <Setter Property="Padding" Value="10,6" />
-    <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="BorderThickness" Value="1" />
+  <Style Selector="ToolTip">
+    <Setter Property="MaxWidth" Value="340" />
   </Style>
-  <Style Selector="Border.warn">
-    <Setter Property="Background" Value="#FFF8E1" />
-    <Setter Property="BorderBrush" Value="#E3B341" />
-  </Style>
-  <Style Selector="Border.error">
-    <Setter Property="Background" Value="#FFEBE9" />
-    <Setter Property="BorderBrush" Value="#CF222E" />
-  </Style>
-  <Style Selector="Border.info">
-    <Setter Property="Background" Value="#DDF4FF" />
-    <Setter Property="BorderBrush" Value="#54AEFF" />
-  </Style>
-  <Style Selector="Border.target">
-    <Setter Property="Background" Value="#24292F" />
-    <Setter Property="Padding" Value="10,5" />
-    <Setter Property="CornerRadius" Value="4" />
-  </Style>
-  <Style Selector="Border.target TextBlock">
-    <Setter Property="Foreground" Value="White" />
-  </Style>
+
+  <!-- Type -->
   <Style Selector="TextBlock.h1">
-    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontFamily" Value="{StaticResource Display}" />
+    <Setter Property="FontSize" Value="24" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="TextBlock.h2">
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontFamily" Value="{StaticResource Display}" />
+    <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.big">
+    <Setter Property="FontFamily" Value="{StaticResource Display}" />
+    <Setter Property="FontSize" Value="40" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.num">
+    <Setter Property="FontFamily" Value="{StaticResource Display}" />
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.label">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    <Setter Property="FontSize" Value="12" />
   </Style>
   <Style Selector="TextBlock.muted">
-    <Setter Property="Foreground" Value="#57606A" />
+    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+  </Style>
+  <Style Selector="Run.muted">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+  </Style>
+  <Style Selector="TextBlock.code, SelectableTextBlock.code">
+    <Setter Property="FontFamily" Value="{StaticResource Code}" />
+    <Setter Property="FontSize" Value="12" />
   </Style>
   <Style Selector="TextBlock.colhead">
-    <Setter Property="Foreground" Value="#57606A" />
-    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="TextBlock.new">
-    <Setter Property="Foreground" Value="#8250DF" />
-    <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="FontSize" Value="11" />
+
+  <!-- Surfaces: panes divided by hairlines, no shadows -->
+  <Style Selector="Border.pane">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Border.band">
+    <Setter Property="Background" Value="{DynamicResource SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineSoft}" />
+  </Style>
+  <Style Selector="Border.rule">
+    <Setter Property="BorderBrush" Value="{DynamicResource LineSoft}" />
+  </Style>
+
+  <Style Selector="Border.savebar">
+    <Setter Property="Padding" Value="12,7" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+  </Style>
+  <Style Selector="Border.savebar.dirty">
+    <Setter Property="Background" Value="{DynamicResource WarnBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WarnLine}" />
+  </Style>
+
+  <!-- Notices -->
+  <Style Selector="Border.notice">
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.warn"><Setter Property="Background" Value="{DynamicResource WarnBg}" /><Setter Property="BorderBrush" Value="{DynamicResource WarnLine}" /></Style>
+  <Style Selector="Border.warn TextBlock"><Setter Property="Foreground" Value="{DynamicResource WarnInk}" /></Style>
+  <Style Selector="Border.error"><Setter Property="Background" Value="{DynamicResource ErrBg}" /><Setter Property="BorderBrush" Value="{DynamicResource ErrLine}" /></Style>
+  <Style Selector="Border.error TextBlock, Border.error SelectableTextBlock"><Setter Property="Foreground" Value="{DynamicResource ErrInk}" /></Style>
+  <Style Selector="Border.info"><Setter Property="Background" Value="{DynamicResource InfoBg}" /><Setter Property="BorderBrush" Value="{DynamicResource InfoLine}" /></Style>
+  <Style Selector="Border.info TextBlock"><Setter Property="Foreground" Value="{DynamicResource InfoInk}" /></Style>
+
+  <!-- Marks -->
+  <Style Selector="Border.mark">
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.mark > TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="Border.mark.new"><Setter Property="Background" Value="{DynamicResource NewBg}" /></Style>
+  <Style Selector="Border.mark.new > TextBlock"><Setter Property="Foreground" Value="{DynamicResource NewInk}" /></Style>
+  <Style Selector="Border.mark.plain"><Setter Property="Background" Value="{DynamicResource QueuedBg}" /></Style>
+  <Style Selector="Border.mark.plain > TextBlock"><Setter Property="Foreground" Value="{DynamicResource QueuedInk}" /></Style>
+  <Style Selector="Border.mark.over"><Setter Property="Background" Value="{DynamicResource InfoBg}" /></Style>
+  <Style Selector="Border.mark.over > TextBlock"><Setter Property="Foreground" Value="{DynamicResource InfoInk}" /></Style>
+
+  <!-- Status pill: colour plus a text label -->
+  <Style Selector="Border.pill">
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.pill > TextBlock"><Setter Property="FontSize" Value="11.5" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="Border.pill[Tag=Queued], Border.pill[Tag=Never]"><Setter Property="Background" Value="{DynamicResource QueuedBg}" /></Style>
+  <Style Selector="Border.pill[Tag=Queued] > TextBlock, Border.pill[Tag=Never] > TextBlock"><Setter Property="Foreground" Value="{DynamicResource QueuedInk}" /></Style>
+  <Style Selector="Border.pill[Tag=Running]"><Setter Property="Background" Value="{DynamicResource RunningBg}" /></Style>
+  <Style Selector="Border.pill[Tag=Running] > TextBlock"><Setter Property="Foreground" Value="{DynamicResource RunningInk}" /></Style>
+  <Style Selector="Border.pill[Tag=Succeeded], Border.pill[Tag=Valid]"><Setter Property="Background" Value="{DynamicResource SucceededBg}" /></Style>
+  <Style Selector="Border.pill[Tag=Succeeded] > TextBlock, Border.pill[Tag=Valid] > TextBlock"><Setter Property="Foreground" Value="{DynamicResource SucceededInk}" /></Style>
+  <Style Selector="Border.pill[Tag=Earlier]"><Setter Property="Background" Value="{DynamicResource EarlierBg}" /></Style>
+  <Style Selector="Border.pill[Tag=Earlier] > TextBlock"><Setter Property="Foreground" Value="{DynamicResource EarlierInk}" /></Style>
+  <Style Selector="Border.pill[Tag=Failed], Border.pill[Tag=Invalid]"><Setter Property="Background" Value="{DynamicResource FailedBg}" /></Style>
+  <Style Selector="Border.pill[Tag=Failed] > TextBlock, Border.pill[Tag=Invalid] > TextBlock"><Setter Property="Foreground" Value="{DynamicResource FailedInk}" /></Style>
+  <Style Selector="Border.pill[Tag=Cancelled], Border.pill[Tag=Warning]"><Setter Property="Background" Value="{DynamicResource CancelledBg}" /></Style>
+  <Style Selector="Border.pill[Tag=Cancelled] > TextBlock, Border.pill[Tag=Warning] > TextBlock"><Setter Property="Foreground" Value="{DynamicResource CancelledInk}" /></Style>
+
+  <!-- Signal: run-strip cells and dots -->
+  <Style Selector="Border.cell">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Margin" Value="0,0,2,3" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Border.cell.sel">
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="Border.cell[Tag=Queued]"><Setter Property="Background" Value="{DynamicResource QueuedSig}" /></Style>
+  <Style Selector="Border.cell[Tag=Running]"><Setter Property="Background" Value="{DynamicResource RunningSig}" /></Style>
+  <Style Selector="Border.cell[Tag=Succeeded]"><Setter Property="Background" Value="{DynamicResource SucceededSig}" /></Style>
+  <Style Selector="Border.cell[Tag=Earlier]"><Setter Property="Background" Value="{DynamicResource EarlierSig}" /></Style>
+  <Style Selector="Border.cell[Tag=Failed]"><Setter Property="Background" Value="{DynamicResource FailedSig}" /></Style>
+  <Style Selector="Border.cell[Tag=Cancelled]"><Setter Property="Background" Value="{DynamicResource CancelledSig}" /></Style>
+  <Style Selector="Ellipse.dot"><Setter Property="Width" Value="8" /><Setter Property="Height" Value="8" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="Ellipse.dot[Tag=Queued], Ellipse.dot[Tag=Never]"><Setter Property="Fill" Value="{DynamicResource QueuedSig}" /></Style>
+  <Style Selector="Ellipse.dot[Tag=Running]"><Setter Property="Fill" Value="{DynamicResource RunningSig}" /></Style>
+  <Style Selector="Ellipse.dot[Tag=Succeeded]"><Setter Property="Fill" Value="{DynamicResource SucceededSig}" /></Style>
+  <Style Selector="Ellipse.dot[Tag=Earlier]"><Setter Property="Fill" Value="{DynamicResource EarlierSig}" /></Style>
+  <Style Selector="Ellipse.dot[Tag=Failed]"><Setter Property="Fill" Value="{DynamicResource FailedSig}" /></Style>
+  <Style Selector="Ellipse.dot[Tag=Cancelled], Ellipse.dot[Tag=Warning]"><Setter Property="Fill" Value="{DynamicResource CancelledSig}" /></Style>
+
+  <!-- Buttons -->
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{DynamicResource Primary}" />
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryInk}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Primary}" />
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryInk}" />
+    <Setter Property="Opacity" Value="0.88" />
   </Style>
   <Style Selector="Button.danger">
-    <Setter Property="Foreground" Value="#CF222E" />
-  </Style>
-  <Style Selector="Button.primary">
-    <Setter Property="Background" Value="#1F6FEB" />
-    <Setter Property="Foreground" Value="White" />
+    <Setter Property="Foreground" Value="{DynamicResource FailedInk}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource FailedSig}" />
+    <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="Button.link">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="#0969DA" />
-    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="Foreground" Value="{DynamicResource Link}" />
+    <Setter Property="Padding" Value="4,2" />
   </Style>
+  <Style Selector="Button.chip">
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="10,2" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+  </Style>
+  <Style Selector="Button.chip.on">
+    <Setter Property="Background" Value="{DynamicResource Primary}" />
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryInk}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Primary}" />
+  </Style>
+  <Style Selector="Button.chip.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Primary}" />
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryInk}" />
+  </Style>
+
+  <!-- App header -->
+  <Style Selector="Button.nav">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource HeaderSoft}" />
+    <Setter Property="FontFamily" Value="{StaticResource Display}" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="BorderThickness" Value="0,0,0,3" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource HeaderLine}" />
+    <Setter Property="Foreground" Value="{StaticResource HeaderInk}" />
+  </Style>
+  <Style Selector="Button.nav.current">
+    <Setter Property="Foreground" Value="{StaticResource HeaderInk}" />
+    <Setter Property="BorderBrush" Value="#8FB0F2" />
+  </Style>
+  <Style Selector="Button.onheader">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource HeaderSoft}" />
+    <Setter Property="BorderBrush" Value="{StaticResource HeaderLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.onheader:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="#6F8296" />
+    <Setter Property="BorderBrush" Value="{StaticResource HeaderLine}" />
+  </Style>
+
+  <!-- Job tabs -->
+  <Style Selector="TabItem">
+    <Setter Property="FontFamily" Value="{StaticResource Display}" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="MinHeight" Value="38" />
+    <Setter Property="Padding" Value="12,0" />
+  </Style>
+
   <Style Selector="ListBox.dense ListBoxItem">
-    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="Padding" Value="8,3" />
     <Setter Property="MinHeight" Value="0" />
   </Style>
-  <Style Selector="Border.pane">
-    <Setter Property="BorderBrush" Value="#D0D7DE" />
+  <Style Selector="ListBox.plain">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <!-- Selection: a quiet tint with a bar on the left, not a heavy accent fill -->
+  <Style Selector="ListBox.plain ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceAlt}" />
+  </Style>
+  <Style Selector="ListBox.plain ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.plain ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Selection}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SelectionLine}" />
+    <Setter Property="BorderThickness" Value="3,0,0,0" />
+  </Style>
+  <Style Selector="Expander">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
 </Styles>
