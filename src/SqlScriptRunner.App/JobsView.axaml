@@ -1,0 +1,72 @@
+<!-- The Jobs tab: the job list on the left; the selected Job on the right with its header, Start and its Scripts. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.App"
+             x:Class="SqlScriptRunner.App.JobsView"
+             x:DataType="local:MainViewModel">
+  <Grid ColumnDefinitions="300,*">
+    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+      <local:JobList />
+    </Border>
+    <Border Grid.Column="1" Margin="24,16,24,14" Classes="pane" Padding="20,18" VerticalAlignment="Top"
+            IsVisible="{Binding SelectedJob, Converter={x:Static ObjectConverters.IsNull}}">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="h2" Text="No Job yet" />
+        <TextBlock Classes="muted" Text="Select Add job to set up the first Job." />
+      </StackPanel>
+    </Border>
+    <DockPanel Grid.Column="1" Margin="24,16,24,14" DataContext="{Binding SelectedJob}" x:DataType="local:JobItem"
+               IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+      <!-- Job header -->
+      <StackPanel DockPanel.Dock="Top" Spacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock Classes="h1" Text="{Binding Name}" />
+          <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The most recent Execution of this Job">
+            <TextBlock Text="{Binding ListStatus}" />
+          </Border>
+        </StackPanel>
+        <local:TargetBar />
+      </StackPanel>
+      <Border DockPanel.Dock="Top" Classes="actions" Margin="0,16,0,12">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding StartTip}" />
+        </StackPanel>
+      </Border>
+      <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding StartError, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding StartError}" TextWrapping="Wrap" />
+      </Border>
+      <Border DockPanel.Dock="Top" Classes="pane" Padding="20,18" IsVisible="{Binding !HasExecution}">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="h2" Text="This Job has not been executed yet" />
+          <TextBlock Classes="muted" Text="Select Start to begin the first Execution. Its Scripts and their status show here." />
+        </StackPanel>
+      </Border>
+      <Border Classes="pane" IsVisible="{Binding HasExecution}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="14,10">
+            <TextBlock Classes="h2" Text="{Binding ExecutionTitle}" VerticalAlignment="Center" />
+            <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The result of this Execution, or the progress of its Active pass">
+              <TextBlock Text="{Binding ListStatus}" />
+            </Border>
+          </StackPanel>
+          <Border DockPanel.Dock="Top" Classes="rule" BorderThickness="0,1,0,0" />
+          <ListBox Classes="plain dense" ItemsSource="{Binding Scripts}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:ScriptItem">
+                <Grid ColumnDefinitions="36,*,Auto" RowDefinitions="Auto,Auto" Margin="4,2">
+                  <TextBlock Classes="label" Text="{Binding Number}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <Border Grid.Column="2" Classes="pill" Tag="{Binding StatusKey}" ToolTip.Tip="The status of the latest Attempt">
+                    <TextBlock Text="{Binding StatusKey}" />
+                  </Border>
+                  <SelectableTextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="code" Text="{Binding Error}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource ErrInk}" IsVisible="{Binding HasError}" Margin="0,2,0,0" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+  </Grid>
+</UserControl>

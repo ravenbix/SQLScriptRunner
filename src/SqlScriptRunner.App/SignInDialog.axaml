@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SqlScriptRunner.App.SignInDialog"
+        Title="Sign in" Width="440" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="10">
+    <TextBlock TextWrapping="Wrap">
+      <Run Text="Sign in to" />
+      <Run x:Name="ConnectionName" FontWeight="SemiBold" />
+      <Run x:Name="Server" />
+      <Run Text="to start the Pass." />
+    </TextBlock>
+    <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+      <TextBlock Text="Login" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" x:Name="Login" IsReadOnly="True" ToolTip.Tip="The login comes from the Connection" />
+      <TextBlock Grid.Row="1" Text="Password" VerticalAlignment="Center" />
+      <TextBox Grid.Row="1" Grid.Column="1" x:Name="Password" PasswordChar="•" />
+    </Grid>
+    <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" Text="The password is not saved. You are asked for it each time a Pass starts." />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="Sign in" Classes="primary" IsDefault="True" Click="OnSignIn" ToolTip.Tip="Connect and start the Pass" />
+      <Button Content="Cancel" IsCancel="True" Click="OnCancel" ToolTip.Tip="Close without connecting. Nothing runs." />
+    </StackPanel>
+  </StackPanel>
+</Window>

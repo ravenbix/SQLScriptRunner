@@ -1,0 +1,100 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Styling;
+using Avalonia.Threading;
+
+namespace SqlScriptRunner.App.Tests;
+
+/// <summary>
+/// Renders each screen with fake data to a PNG in artifacts/screenshots, for a person to check against VERDICT.md.
+/// Later tickets add their screens here.
+/// </summary>
+public sealed class ScreenshotTests : IDisposable
+{
+    private readonly Screens screens = new();
+
+    public void Dispose()
+    {
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
+        screens.Dispose();
+    }
+
+    /// <summary>Three Jobs: one never executed, one that succeeded, and the selected one with a failed Script.</summary>
+    private async Task<MainViewModel> FakeJobs()
+    {
+        var runner = screens.Runner;
+        screens.Target.ServerName = _ => "SQL01";
+        screens.Target.BatchError = sql => sql.Contains("dbo.missing") ? "Invalid object name 'dbo.missing'." : null;
+        var test = runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");
+        var docker = runner.AddConnection("Local Docker", "localhost,1433", "sa", "Sales_Dev", trustServerCertificate: true);
+        var hotfix = runner.AddJob("Hotfix 43.2", docker.Id, "Sales_Dev", screens.Folder("hotfix", ("fix.sql", "update dbo.orders set x = 1")));
+        await runner.StartAsync(hotfix.Id, _ => Task.FromResult<string?>("pw"));
+        var release = runner.AddJob("Release 44", test.Id, "Sales", screens.Folder("release-44",
+            ("01_Tables/customers.sql", "create table dbo.customers (id int)"),
+            ("01_Tables/orders.sql", "create table dbo.orders (id int)"),
+            ("02_Views/v_orders.sql", "create view dbo.v_orders as select * from dbo.missing"),
+            ("03_Procs/p_report.sql", "create procedure dbo.p_report as select 1")));
+        await runner.StartAsync(release.Id, _ => Task.FromResult<string?>("pw"));
+        runner.AddJob("Nightly maintenance", test.Id, "Sales", screens.Folder("nightly"));
+        var viewModel = new MainViewModel(runner);
+        viewModel.SelectedJob = viewModel.Jobs.Single(j => j.Name == "Release 44");
+        return viewModel;
+    }
+
+    [AvaloniaFact]
+    public async Task Main_window_light()
+    {
+        var window = screens.MainWindow(await FakeJobs());
+
+        Assert.True(File.Exists(Screens.Png(window, "main-window")));
+    }
+
+    [AvaloniaFact]
+    public async Task Main_window_dark()
+    {
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+        var window = screens.MainWindow(await FakeJobs());
+
+        Assert.True(File.Exists(Screens.Png(window, "main-window-dark")));
+    }
+
+    [AvaloniaFact]
+    public void Main_window_without_jobs()
+    {
+        var window = screens.MainWindow();
+
+        Assert.True(File.Exists(Screens.Png(window, "main-window-empty")));
+    }
+
+    [AvaloniaFact]
+    public async Task Add_job_dialog()
+    {
+        await FakeJobs();
+        var dialog = screens.Show(new AddJobDialog(screens.Runner));
+        dialog.Get<TextBox>("Folder").Text = "D:/Deploy/Release 45";
+        dialog.Get<TextBox>("JobName").Text = "Release 45";
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("Sales_Dev", dialog.Get<TextBox>("Database").Text); // The first Connection by name is Local Docker.
+        Assert.True(File.Exists(Screens.Png(dialog, "dialog-add-job")));
+    }
+
+    [AvaloniaFact]
+    public void New_connection_dialog()
+    {
+        var dialog = screens.Show(new ConnectionDialog(screens.Runner));
+
+        Assert.False(dialog.Get<CheckBox>("TrustServerCertificate").IsChecked);
+        Assert.True(File.Exists(Screens.Png(dialog, "dialog-new-connection")));
+    }
+
+    [AvaloniaFact]
+    public void Sign_in_dialog()
+    {
+        var connection = screens.Runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");
+        var dialog = screens.Show(new SignInDialog(connection));
+
+        Assert.True(File.Exists(Screens.Png(dialog, "dialog-sign-in")));
+    }
+}

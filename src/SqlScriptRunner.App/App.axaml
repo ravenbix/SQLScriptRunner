@@ -1,0 +1,114 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SqlScriptRunner.App.App"
+             RequestedThemeVariant="Default">
+  <!-- Design tokens. Signal colours mean status only. The header stays slate navy in both themes. -->
+  <Application.Resources>
+    <ResourceDictionary>
+      <!-- Barlow is embedded (Assets/Fonts), so headings look the same on Windows, macOS and Linux. -->
+      <FontFamily x:Key="Display">avares://SqlScriptRunner.App/Assets/Fonts#Barlow</FontFamily>
+      <FontFamily x:Key="Body">Segoe UI Variable Text, Segoe UI, Inter, sans-serif</FontFamily>
+      <FontFamily x:Key="Code">Cascadia Mono, Consolas, Menlo, monospace</FontFamily>
+      <Color x:Key="SystemAccentColor">#2F5FC4</Color>
+      <SolidColorBrush x:Key="Header" Color="#1B2A3A" />
+      <SolidColorBrush x:Key="HeaderInk" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="HeaderSoft" Color="#AFC0D2" />
+      <SolidColorBrush x:Key="HeaderLine" Color="#33475C" />
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Ground" Color="#F2F4F6" />
+          <SolidColorBrush x:Key="Surface" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SurfaceAlt" Color="#F7F9FA" />
+          <SolidColorBrush x:Key="Line" Color="#D9DEE4" />
+          <SolidColorBrush x:Key="LineSoft" Color="#E9EDF1" />
+          <SolidColorBrush x:Key="Ink" Color="#17212B" />
+          <SolidColorBrush x:Key="InkSoft" Color="#34404C" />
+          <SolidColorBrush x:Key="Muted" Color="#5B6672" />
+          <SolidColorBrush x:Key="Primary" Color="#1B2A3A" />
+          <SolidColorBrush x:Key="PrimaryInk" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Link" Color="#2F5FC4" />
+          <SolidColorBrush x:Key="Selection" Color="#E8EEF9" />
+          <SolidColorBrush x:Key="SelectionLine" Color="#2F5FC4" />
+          <SolidColorBrush x:Key="WarnBg" Color="#FBF0D9" />
+          <SolidColorBrush x:Key="WarnLine" Color="#EBCF93" />
+          <SolidColorBrush x:Key="WarnInk" Color="#5F4000" />
+          <SolidColorBrush x:Key="ErrBg" Color="#FBE6E2" />
+          <SolidColorBrush x:Key="ErrLine" Color="#EDB3A9" />
+          <SolidColorBrush x:Key="ErrInk" Color="#8E2414" />
+          <SolidColorBrush x:Key="InfoBg" Color="#E8EEF9" />
+          <SolidColorBrush x:Key="InfoLine" Color="#BCCCEB" />
+          <SolidColorBrush x:Key="InfoInk" Color="#1F3F82" />
+          <SolidColorBrush x:Key="NewInk" Color="#6A3FC0" />
+          <SolidColorBrush x:Key="NewBg" Color="#EFE8FB" />
+          <!-- Status: pill ink, pill ground, solid signal -->
+          <SolidColorBrush x:Key="QueuedInk" Color="#4B5563" />
+          <SolidColorBrush x:Key="QueuedBg" Color="#E7EBEF" />
+          <SolidColorBrush x:Key="QueuedSig" Color="#B4BDC7" />
+          <SolidColorBrush x:Key="RunningInk" Color="#1D4FA8" />
+          <SolidColorBrush x:Key="RunningBg" Color="#E3ECFB" />
+          <SolidColorBrush x:Key="RunningSig" Color="#2F6FDB" />
+          <SolidColorBrush x:Key="SucceededInk" Color="#1E6B43" />
+          <SolidColorBrush x:Key="SucceededBg" Color="#E2F2E8" />
+          <SolidColorBrush x:Key="SucceededSig" Color="#2E8B57" />
+          <SolidColorBrush x:Key="EarlierInk" Color="#2E6B4B" />
+          <SolidColorBrush x:Key="EarlierBg" Color="#EFF6F2" />
+          <SolidColorBrush x:Key="EarlierSig" Color="#A6D2B8" />
+          <SolidColorBrush x:Key="FailedInk" Color="#A12A1A" />
+          <SolidColorBrush x:Key="FailedBg" Color="#FBE6E2" />
+          <SolidColorBrush x:Key="FailedSig" Color="#D1432F" />
+          <SolidColorBrush x:Key="CancelledInk" Color="#835800" />
+          <SolidColorBrush x:Key="CancelledBg" Color="#FBF0D9" />
+          <SolidColorBrush x:Key="CancelledSig" Color="#D99A1E" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Ground" Color="#141A21" />
+          <SolidColorBrush x:Key="Surface" Color="#1B232C" />
+          <SolidColorBrush x:Key="SurfaceAlt" Color="#212A34" />
+          <SolidColorBrush x:Key="Line" Color="#33404D" />
+          <SolidColorBrush x:Key="LineSoft" Color="#28323D" />
+          <SolidColorBrush x:Key="Ink" Color="#E6EBF0" />
+          <SolidColorBrush x:Key="InkSoft" Color="#C8D0D9" />
+          <SolidColorBrush x:Key="Muted" Color="#97A3AF" />
+          <SolidColorBrush x:Key="Primary" Color="#D7E1EC" />
+          <SolidColorBrush x:Key="PrimaryInk" Color="#14202C" />
+          <SolidColorBrush x:Key="Link" Color="#8FB0F2" />
+          <SolidColorBrush x:Key="Selection" Color="#22324A" />
+          <SolidColorBrush x:Key="SelectionLine" Color="#6F95E8" />
+          <SolidColorBrush x:Key="WarnBg" Color="#36290F" />
+          <SolidColorBrush x:Key="WarnLine" Color="#6A5020" />
+          <SolidColorBrush x:Key="WarnInk" Color="#F3D79E" />
+          <SolidColorBrush x:Key="ErrBg" Color="#3A1A16" />
+          <SolidColorBrush x:Key="ErrLine" Color="#7A3229" />
+          <SolidColorBrush x:Key="ErrInk" Color="#F5B9AE" />
+          <SolidColorBrush x:Key="InfoBg" Color="#1E2B42" />
+          <SolidColorBrush x:Key="InfoLine" Color="#34507F" />
+          <SolidColorBrush x:Key="InfoInk" Color="#C3D3F5" />
+          <SolidColorBrush x:Key="NewInk" Color="#C7B2F5" />
+          <SolidColorBrush x:Key="NewBg" Color="#2D2346" />
+          <SolidColorBrush x:Key="QueuedInk" Color="#C3CBD4" />
+          <SolidColorBrush x:Key="QueuedBg" Color="#2A333E" />
+          <SolidColorBrush x:Key="QueuedSig" Color="#4A5664" />
+          <SolidColorBrush x:Key="RunningInk" Color="#AFC6F7" />
+          <SolidColorBrush x:Key="RunningBg" Color="#1F2D4A" />
+          <SolidColorBrush x:Key="RunningSig" Color="#5B8DEB" />
+          <SolidColorBrush x:Key="SucceededInk" Color="#97D9B3" />
+          <SolidColorBrush x:Key="SucceededBg" Color="#173426" />
+          <SolidColorBrush x:Key="SucceededSig" Color="#3FA56B" />
+          <SolidColorBrush x:Key="EarlierInk" Color="#8CC3A3" />
+          <SolidColorBrush x:Key="EarlierBg" Color="#16271F" />
+          <SolidColorBrush x:Key="EarlierSig" Color="#2B5A40" />
+          <SolidColorBrush x:Key="FailedInk" Color="#F5B3A7" />
+          <SolidColorBrush x:Key="FailedBg" Color="#3D1A15" />
+          <SolidColorBrush x:Key="FailedSig" Color="#EC6A54" />
+          <SolidColorBrush x:Key="CancelledInk" Color="#F1CC85" />
+          <SolidColorBrush x:Key="CancelledBg" Color="#382A10" />
+          <SolidColorBrush x:Key="CancelledSig" Color="#E3A93A" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme DensityStyle="Compact" />
+    <StyleInclude Source="avares://SqlScriptRunner.App/Styles.axaml" />
+  </Application.Styles>
+</Application>

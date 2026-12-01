@@ -1,0 +1,35 @@
+<!-- The job list on the left of the Jobs tab. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.App"
+             x:Class="SqlScriptRunner.App.JobList"
+             x:DataType="local:MainViewModel">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Margin="14,16,14,6" Spacing="10">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <TextBlock Classes="h2" FontSize="17" Text="Jobs" />
+          <TextBlock Classes="muted" Text="{Binding JobCountText}" VerticalAlignment="Center" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="primary" Content="Add job…" Command="{Binding AddJobCommand}"
+                ToolTip.Tip="Add a Job in its own dialog. The selected Job does not change." />
+      </Grid>
+      <TextBlock Classes="label" Text="Most recent activity first" />
+    </StackPanel>
+    <ListBox Classes="plain" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}" Margin="6,0">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="local:JobItem">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="3" Margin="2,5">
+            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="1" Classes="label" Text="{Binding ListWhen}" Margin="8,0,0,0" />
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="label" Text="{Binding ListTarget}" TextTrimming="CharacterEllipsis" />
+            <Border Grid.Row="2" Grid.ColumnSpan="2" Classes="pill" Tag="{Binding ListKey}" Margin="0,2,0,0"
+                    ToolTip.Tip="The result of the most recent Execution, or the progress of its Active pass">
+              <TextBlock Text="{Binding ListStatus}" />
+            </Border>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

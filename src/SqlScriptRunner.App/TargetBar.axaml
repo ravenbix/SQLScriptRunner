@@ -1,0 +1,54 @@
+<!-- Where the Job runs. The Target cell is what the server reported for the Execution (US-1). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.App"
+             x:Class="SqlScriptRunner.App.TargetBar"
+             x:DataType="local:JobItem">
+  <UserControl.Styles>
+    <Style Selector="StackPanel.field">
+      <Setter Property="Margin" Value="14,5,18,6" />
+      <Setter Property="Spacing" Value="1" />
+    </Style>
+    <Style Selector="StackPanel.field > TextBlock.value">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Styles>
+  <Border Classes="pane">
+    <!-- Wraps in a narrow window -->
+    <WrapPanel>
+      <StackPanel Classes="field" ToolTip.Tip="The saved Connection. The sign-in always comes from it.">
+        <TextBlock Classes="label" Text="Connection" />
+        <TextBlock Classes="value" Text="{Binding Connection.Name}" />
+      </StackPanel>
+      <Border Classes="rule" BorderThickness="1,0,0,0">
+        <StackPanel Classes="field">
+          <TextBlock Classes="label" Text="Server" />
+          <TextBlock Classes="value" Text="{Binding Connection.Server}" />
+        </StackPanel>
+      </Border>
+      <Border Classes="rule" BorderThickness="1,0,0,0">
+        <StackPanel Classes="field">
+          <TextBlock Classes="label" Text="Database" />
+          <TextBlock Classes="value" Text="{Binding Database}" />
+        </StackPanel>
+      </Border>
+      <Border Classes="rule" BorderThickness="1,0,0,0">
+        <StackPanel Classes="field">
+          <TextBlock Classes="label" Text="Sign-in" />
+          <TextBlock Classes="value" Text="{Binding SignInText}" />
+        </StackPanel>
+      </Border>
+      <Border Classes="rule" BorderThickness="1,0,0,0" IsVisible="{Binding HasExecution}"
+              ToolTip.Tip="@@SERVERNAME and DB_NAME() as the server reported them when the Pass connected">
+        <StackPanel Classes="field">
+          <TextBlock Classes="label" Text="{Binding ExecutionTitle, StringFormat='Target of {0}, reported by the server'}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Ellipse Classes="dot" Tag="Running" IsVisible="{Binding InProgress}" ToolTip.Tip="A Pass is in progress" />
+            <TextBlock Classes="value" Text="{Binding TargetText}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </WrapPanel>
+  </Border>
+</UserControl>

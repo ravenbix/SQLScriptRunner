@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SqlScriptRunner.App/SqlScriptRunner.App.csproj" />
+    <Project Path="src/SqlScriptRunner.Core/SqlScriptRunner.Core.csproj" />
+    <Project Path="src/SqlScriptRunner.SqlServer/SqlScriptRunner.SqlServer.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SqlScriptRunner.App.Tests/SqlScriptRunner.App.Tests.csproj" />
+    <Project Path="tests/SqlScriptRunner.Tests/SqlScriptRunner.Tests.csproj" />
+  </Folder>
+</Solution>
