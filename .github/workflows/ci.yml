@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # The contract suite runs only where SSR_TEST_SQLSERVER is set: on Linux, against this container.
+      - name: Start SQL Server 2025 for the contract suite
+        if: runner.os == 'Linux'
+        shell: pwsh
+        env:
+          SA_PASSWORD: Ssr_Ci_Pa55!
+        run: |
+          docker run -d --name mssql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=$env:SA_PASSWORD" -p 1433:1433 -v mssql-data:/var/opt/mssql mcr.microsoft.com/mssql/server:2025-latest
+          for ($i = 0; $i -lt 60; $i++) {
+            docker exec mssql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $env:SA_PASSWORD -C -Q "select 1" *> $null
+            if ($LASTEXITCODE -eq 0) {
+              "SSR_TEST_SQLSERVER=Server=localhost,1433;User Id=sa;Password=$env:SA_PASSWORD;TrustServerCertificate=True;Encrypt=True" >> $env:GITHUB_ENV
+              exit 0
+            }
+            Start-Sleep -Seconds 2
+          }
+          docker logs mssql
+          exit 1
+
+      - name: Test
+        run: dotnet test --configuration Release
+
+      # The headless screen renders, for a person to check against VERDICT.md.
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.os }}
+          path: artifacts/screenshots/
+          if-no-files-found: ignore
