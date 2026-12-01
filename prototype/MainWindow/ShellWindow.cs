@@ -123,6 +123,9 @@ public sealed class ShellWindow : Window
         await Task.Delay(300);
         foreach (var x in this.GetVisualDescendants().OfType<Expander>()) x.IsExpanded = true;
         await Shot(folder, "variant-A-setup-settings");
+        _vm.OpenExecutionCommand.Execute(_vm.SelectedJob!.Executions[2]);
+        await Shot(folder, "variant-A-past-execution");
+        _vm.BackToCurrentCommand.Execute(null);
 
         _vm.Settings.Theme = 2;
         tabs.SelectedIndex = 2;

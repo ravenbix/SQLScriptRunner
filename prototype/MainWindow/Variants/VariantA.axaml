@@ -10,26 +10,15 @@
     <DockPanel Grid.Column="1" Margin="24,16,24,14">
       <StackPanel DockPanel.Dock="Top" Spacing="12">
         <local:Notices />
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-            <TextBlock Classes="h1" Text="{Binding SelectedJob.Name}" />
-            <Border Classes="pill" Tag="{Binding SelectedJob.ListKey}" ToolTip.Tip="The most recent Execution of this Job">
-              <TextBlock Text="{Binding SelectedJob.ListStatus}" />
-            </Border>
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <Button Content="Validate" Command="{Binding ValidateCommand}" ToolTip.Tip="{Binding ValidateTip}" />
-            <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding StartTip}" />
-            <Button Content="Resume" Command="{Binding ResumeCommand}" ToolTip.Tip="{Binding ResumeTip}" />
-            <Button Content="Rerun selected" Command="{Binding RerunSelectedCommand}" ToolTip.Tip="{Binding RerunTip}" />
-            <Border Width="1" Background="{DynamicResource Line}" Margin="6,4" />
-            <Button Content="Cancel" Command="{Binding CancelCommand}" ToolTip.Tip="{Binding CancelTip}" />
-            <Button Content="Force stop" Classes="danger" Command="{Binding ForceStopCommand}" ToolTip.Tip="{Binding ForceStopTip}" />
-          </StackPanel>
-        </Grid>
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock Classes="h1" Text="{Binding SelectedJob.Name}" />
+          <Border Classes="pill" Tag="{Binding SelectedJob.ListKey}" ToolTip.Tip="The most recent Execution of this Job">
+            <TextBlock Text="{Binding SelectedJob.ListStatus}" />
+          </Border>
+        </StackPanel>
         <local:TargetBar />
       </StackPanel>
-      <TabControl x:Name="Tabs" SelectedIndex="2" Margin="0,4,0,0" Padding="0,10,0,0">
+      <TabControl x:Name="Tabs" SelectedIndex="{Binding JobTab}" Margin="0,4,0,0" Padding="0,10,0,0">
         <TabItem Header="Setup" ToolTip.Tip="Edit the Job. Changes take effect when you save.">
           <local:SetupForm />
         </TabItem>
@@ -38,8 +27,32 @@
         </TabItem>
         <TabItem Header="Execution" ToolTip.Tip="The most recent Execution, live while a Pass runs">
           <DockPanel>
-            <local:Counters DockPanel.Dock="Top" Margin="0,0,0,12" />
-            <Grid ColumnDefinitions="*,12,430">
+            <Border DockPanel.Dock="Top" Classes="actions" Margin="0,0,0,12">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding StartTip}" />
+                <Button Content="Resume" Command="{Binding ResumeCommand}" ToolTip.Tip="{Binding ResumeTip}" />
+                <Button Content="Rerun selected" Command="{Binding RerunSelectedCommand}" ToolTip.Tip="{Binding RerunTip}" />
+                <Border Width="1" Background="{DynamicResource Line}" Margin="8,2" />
+                <Button Content="Cancel" Command="{Binding CancelCommand}" ToolTip.Tip="{Binding CancelTip}" />
+                <Button Content="Force stop" Classes="danger" Command="{Binding ForceStopCommand}" ToolTip.Tip="{Binding ForceStopTip}" />
+              </StackPanel>
+            </Border>
+            <Border DockPanel.Dock="Top" Classes="notice info" Margin="0,0,0,12" IsVisible="{Binding IsViewingPast}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="{Binding Execution.Title, StringFormat='You are looking at {0}, a past Execution. Only the most recent Execution can be resumed or rerun.'}" />
+                <Button Grid.Column="1" Content="{Binding SelectedJob.Current.Title, StringFormat='Show {0}'}" Command="{Binding BackToCurrentCommand}"
+                        ToolTip.Tip="Go back to the most recent Execution of this Job" />
+              </Grid>
+            </Border>
+            <Border DockPanel.Dock="Top" Classes="pane" Padding="20,18" IsVisible="{Binding Execution, Converter={x:Static ObjectConverters.IsNull}}">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="h2" Text="This Job has not been executed yet" />
+                <TextBlock Classes="muted" Text="Select Start to begin the first Execution. Its Scripts, progress and messages show here." />
+              </StackPanel>
+            </Border>
+            <local:Counters DockPanel.Dock="Top" Margin="0,0,0,12" IsVisible="{Binding Execution, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Grid ColumnDefinitions="*,12,430" IsVisible="{Binding Execution, Converter={x:Static ObjectConverters.IsNotNull}}">
               <local:ScriptList />
               <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
               <local:ScriptDetail Grid.Column="2" />

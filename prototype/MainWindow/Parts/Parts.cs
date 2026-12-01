@@ -12,7 +12,14 @@ public partial class JobList : UserControl { public JobList() => InitializeCompo
 public partial class TargetBar : UserControl { public TargetBar() => InitializeComponent(); }
 public partial class SetupForm : UserControl { public SetupForm() => InitializeComponent(); }
 public partial class ValidationView : UserControl { public ValidationView() => InitializeComponent(); }
-public partial class HistoryView : UserControl { public HistoryView() => InitializeComponent(); }
+public partial class HistoryView : UserControl
+{
+    public HistoryView()
+    {
+        InitializeComponent();
+        Executions.DoubleTapped += (_, _) => (DataContext as MainViewModel)?.OpenExecutionCommand.Execute(Executions.SelectedItem);
+    }
+}
 public partial class Notices : UserControl { public Notices() => InitializeComponent(); }
 public partial class ConnectionForm : UserControl { public ConnectionForm() => InitializeComponent(); }
 public partial class ConnectionsPage : UserControl { public ConnectionsPage() => InitializeComponent(); }

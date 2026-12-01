@@ -40,7 +40,29 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SelectedConnectionEdit))] private Connection? _selectedConnection;
     public IReadOnlyList<ScriptRow> SelectedScripts { get; set; } = [];
 
-    public ExecutionRow? Execution => SelectedJob?.Current;
+    // The Execution tab shows the most recent Execution, or a past one opened from History.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Execution), nameof(IsViewingPast))] private ExecutionRow? _viewedExecution;
+    [ObservableProperty] private int _jobTab = 2;
+    public ExecutionRow? Execution => ViewedExecution ?? SelectedJob?.Current;
+    public bool IsViewingPast => ViewedExecution != null && ViewedExecution != SelectedJob?.Current;
+
+    partial void OnViewedExecutionChanged(ExecutionRow? value)
+    {
+        ScriptFilter = "All";
+        UpdateVisibleScripts();
+        SelectedScript = Execution?.Scripts.FirstOrDefault(s => s.Status is ScriptStatus.Running or ScriptStatus.Failed) ?? Execution?.Scripts.FirstOrDefault();
+        RefreshCommands();
+    }
+
+    [RelayCommand]
+    void OpenExecution(ExecutionRow? ex)
+    {
+        if (ex is null) return;
+        ViewedExecution = ex == SelectedJob?.Current ? null : ex;
+        JobTab = 2;
+    }
+
+    [RelayCommand] void BackToCurrent() => ViewedExecution = null;
     public bool IsJobs => Section == "jobs";
     public bool IsConnections => Section == "connections";
     public bool IsSettings => Section == "settings";
@@ -65,6 +87,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     void OnSelectedJobChanged(Job? value)
     {
+        ViewedExecution = null;
+        OnPropertyChanged(nameof(IsViewingPast));
         ScriptFilter = "All";
         UpdateVisibleScripts();
         SelectedScript = value?.Current?.Scripts.FirstOrDefault(s => s.Status is ScriptStatus.Running or ScriptStatus.Failed);
@@ -132,23 +156,25 @@ public sealed partial class MainViewModel : ObservableObject
         { SetupFiles.Count: 0 } => "Unavailable: no files match the pattern.",
         _ => "Start a new Execution. It runs every included Script as it is on disk now.",
     };
-    public string ResumeTip => SelectedJob is { InProgress: true } ? "Unavailable while a Pass is in progress."
+    public string ResumeTip => IsViewingPast ? "Unavailable: only the most recent Execution can be resumed."
+        : SelectedJob is { InProgress: true } ? "Unavailable while a Pass is in progress."
         : CanResume() ? "Run only the Failed and Cancelled Scripts of the most recent Execution, in a new Pass."
         : "Unavailable: the most recent Execution has no Failed or Cancelled Scripts.";
-    public string RerunTip => SelectedJob is { InProgress: true } ? "Unavailable while a Pass is in progress."
+    public string RerunTip => IsViewingPast ? "Unavailable: only the most recent Execution can be rerun."
+        : SelectedJob is { InProgress: true } ? "Unavailable while a Pass is in progress."
         : "Run only the Failed or Cancelled Scripts that you select, in a new Pass. Use Ctrl or Shift to select more than one.";
     public string CancelTip => CanStop() ? "No new Scripts start. Running Scripts finish. Queued Scripts become Cancelled."
-        : "Available only while a Pass is in progress.";
+        : IsViewingPast ? "Unavailable while you look at a past Execution. Show the most recent Execution first." : "Available only while a Pass is in progress.";
     public string ForceStopTip => CanStop() ? "Cancel every running Script part-way. Changes it made may stay in the database."
-        : "Available only while a Pass is in progress.";
+        : IsViewingPast ? "Unavailable while you look at a past Execution. Show the most recent Execution first." : "Available only while a Pass is in progress.";
 
     // ---------- Actions ----------
 
     bool CanStart() => SelectedJob is { FolderMissing: false, InProgress: false } j && j.SetupFiles.Count > 0;
     bool CanValidate() => SelectedJob is { FolderMissing: false };
-    bool CanResume() => SelectedJob is { InProgress: false, Current: { } ex } && ex.Scripts.Any(s => s.Status is ScriptStatus.Failed or ScriptStatus.Cancelled);
+    bool CanResume() => !IsViewingPast && SelectedJob is { InProgress: false, Current: { } ex } && ex.Scripts.Any(s => s.Status is ScriptStatus.Failed or ScriptStatus.Cancelled);
     bool CanRerunSelected() => CanResume();
-    bool CanStop() => SelectedJob?.InProgress == true;
+    bool CanStop() => !IsViewingPast && SelectedJob?.InProgress == true;
 
     [RelayCommand(CanExecute = nameof(CanValidate))]
     async Task Validate()
@@ -164,7 +190,9 @@ public sealed partial class MainViewModel : ObservableObject
                 bad ? (i == 41 ? "Incorrect syntax near 'FROM'. Line 18 (batch 2)" : "SQLCMD syntax isn't supported. Line 3") : "", files[i].IsNew));
         }
         var invalid = job.Validation.Count(v => !v.Valid);
-        job.ValidationSummary = $"Validated at {DateTime.Now:HH:mm:ss}, with saved values: {job.Validation.Count - invalid} Valid, {invalid} Invalid. Validation checks syntax only.";
+        job.ValidationSummary = $"Validated at {DateTime.Now:HH:mm:ss}, with saved values: {job.Validation.Count - invalid} Valid, {invalid} Invalid";
+        job.ValidationFilter = "All";
+        job.RefreshValidation();
     }
 
     [RelayCommand(CanExecute = nameof(CanStart))]
@@ -254,7 +282,7 @@ public sealed partial class MainViewModel : ObservableObject
         RerunSelectedCommand.NotifyCanExecuteChanged();
         CancelCommand.NotifyCanExecuteChanged();
         ForceStopCommand.NotifyCanExecuteChanged();
-        foreach (var p in (string[])[nameof(ValidateTip), nameof(StartTip), nameof(ResumeTip), nameof(RerunTip), nameof(CancelTip), nameof(ForceStopTip)])
+        foreach (var p in (string[])[nameof(ValidateTip), nameof(StartTip), nameof(ResumeTip), nameof(RerunTip), nameof(CancelTip), nameof(ForceStopTip), nameof(IsViewingPast)])
             OnPropertyChanged(p);
     }
 
@@ -277,6 +305,7 @@ public sealed partial class MainViewModel : ObservableObject
             s.WillFail = _rng.NextDouble() < 0.01;
             s.AddAttempt(new AttemptRow { Pass = pass.Number, Started = DateTime.Now, Status = ScriptStatus.Queued });
         }
+        ViewedExecution = null;
         ex.Stopping = ex.ForceStopping = false;
         ex.StoppingNotice = null;
         ex.Result = "In progress";
@@ -424,6 +453,7 @@ public sealed partial class MainViewModel : ObservableObject
             old.Passes.Add(new PassRow { Number = 1, Kind = "Start", StartedAt = old.StartedAt, Login = "deploy_svc", ScriptCount = 497, Outcome = r, DurationText = old.DurationText });
             if (r == "Failed")
                 old.Passes.Insert(0, new PassRow { Number = 2, Kind = "Rerun selected", StartedAt = old.StartedAt.AddMinutes(25), Login = "deploy_svc", ScriptCount = 2, Outcome = r, DurationText = "0:41" });
+            Fill(old, paths.Take(497).ToList(), r == "Failed" ? [120, 288] : [], r == "Failed" ? [288] : []);
             release.Executions.Insert(0, old);
         }
         release.Executions.Insert(0, BuildActiveExecution(release, paths, now));
@@ -457,14 +487,16 @@ public sealed partial class MainViewModel : ObservableObject
 
         // Job 4: pattern names a folder, Include subfolders is off, and the pattern changed.
         var hotfix = MakeJob("Hotfix 42.1", prod, "Sales", @"C:\deploy\hotfix-42.1", "04_Procs/*.sql", false, now.AddDays(-4), "*.sql");
-        hotfix.Executions.Add(Done(hotfix, 1, now.AddDays(-4), "Succeeded", "0:48"));
+        hotfix.Executions.Add(Done(hotfix, 1, now.AddDays(-4), "Succeeded", "0:48",
+            Enumerable.Range(1, 6).Select(i => $"04_Procs/usp_Hotfix_{i:00}.sql").ToList()));
         Jobs.Add(hotfix);
 
         // Job 5: clean history on the Docker Connection.
         var smoke = MakeJob("Local Docker smoke test", docker, "Scratch", @"C:\src\db\smoke", "*.sql", true, now.AddDays(-5), "*.sql");
         for (var i = 1; i <= 40; i++) smoke.SetupFiles.Add(new SetupFile($"smoke_{i:00}.sql", false, false));
-        smoke.Executions.Add(Done(smoke, 7, now.AddDays(-5), "Succeeded", "1:12"));
-        smoke.Executions.Add(Done(smoke, 6, now.AddDays(-6), "Cancelled", "0:20"));
+        var smokePaths = smoke.SetupFiles.Select(f => f.Path).ToList();
+        smoke.Executions.Add(Done(smoke, 7, now.AddDays(-5), "Succeeded", "1:12", smokePaths));
+        smoke.Executions.Add(Done(smoke, 6, now.AddDays(-6), "Cancelled", "0:20", smokePaths, cancelFrom: 13));
         Jobs.Add(smoke);
 
         // Job 6: never executed, so nothing is marked New.
@@ -538,13 +570,42 @@ public sealed partial class MainViewModel : ObservableObject
         return ex;
     }
 
-    static ExecutionRow Done(Job job, int number, DateTime started, string result, string duration)
+    ExecutionRow Done(Job job, int number, DateTime started, string result, string duration, List<string> paths, int cancelFrom = int.MaxValue)
     {
         var ex = NewExecution(job, number, started);
         ex.Result = result;
         ex.DurationText = duration;
-        ex.Passes.Add(new PassRow { Number = 1, Kind = "Start", StartedAt = started, Login = job.Connection.Login, ScriptCount = job.SetupFiles.Count, Outcome = result, DurationText = duration });
+        ex.Passes.Add(new PassRow { Number = 1, Kind = "Start", StartedAt = started, Login = job.Connection.Login, ScriptCount = paths.Count, Outcome = result, DurationText = duration });
+        Fill(ex, paths, [], [], cancelFrom);
         return ex;
+    }
+
+    // Fills a finished Execution. Pass 1 runs every Script. When there is a Pass 2, it reruns the Scripts that failed in Pass 1.
+    void Fill(ExecutionRow ex, List<string> paths, int[] failedInPass1, int[] stillFailed, int cancelFrom = int.MaxValue)
+    {
+        var p1 = ex.Passes[^1];
+        var p2 = ex.Passes.Count > 1 ? ex.Passes[0] : null;
+        for (var i = 1; i <= paths.Count; i++)
+        {
+            var s = new ScriptRow { Path = paths[i - 1], Number = i };
+            var status = i >= cancelFrom ? ScriptStatus.Cancelled : failedInPass1.Contains(i) ? ScriptStatus.Failed : ScriptStatus.Succeeded;
+            string? error = status == ScriptStatus.Failed ? "Msg 1205, Level 13: Transaction was deadlocked on lock resources. Line 31 (batch 2)" : null;
+            var time = status == ScriptStatus.Cancelled ? "" : $"0:{_rng.Next(1, 40):00}";
+            s.AddAttempt(new AttemptRow { Pass = 1, Started = p1.StartedAt.AddSeconds(i * 1.5), Status = status, TimeText = time, Error = error });
+            if (p2 != null && status == ScriptStatus.Failed)
+            {
+                status = stillFailed.Contains(i) ? ScriptStatus.Failed : ScriptStatus.Succeeded;
+                error = status == ScriptStatus.Failed ? "Msg 547, Level 16: The INSERT statement conflicted with the FOREIGN KEY constraint FK_Orders_Region. Line 12 (batch 3)" : null;
+                time = $"0:{_rng.Next(1, 40):00}";
+                s.AddAttempt(new AttemptRow { Pass = 2, Started = p2.StartedAt.AddSeconds(i % 30), Status = status, TimeText = time, Error = error });
+            }
+            s.Status = status;
+            s.Error = error;
+            s.TimeText = time;
+            s.Messages = status == ScriptStatus.Cancelled ? "" : "(1 row affected)\nBatch 2 done" + (error is null ? "" : "\n" + error);
+            ex.Scripts.Add(s);
+        }
+        ex.Recount();
     }
 
     static Job MakeJob(string name, Connection c, string db, string folder, string pattern, bool subfolders, DateTime activity, string? lastPattern) =>

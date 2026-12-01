@@ -19,8 +19,8 @@
                      ToolTip.Tip="Resume and Rerun selected always use these values, even if the Job changes later." />
         </StackPanel>
         <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
-          <TextBlock HorizontalAlignment="Right" ToolTip.Tip="Time since the latest Pass started">
-            <Run Classes="muted" Text="Pass elapsed " /><Run Text="{Binding Passes[0].DurationText}" FontFamily="{StaticResource Display}" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock HorizontalAlignment="Right" ToolTip.Tip="How long the latest Pass has run, or how long it took">
+            <Run Classes="muted" Text="Latest Pass " /><Run Text="{Binding Passes[0].DurationText}" FontFamily="{StaticResource Display}" FontSize="18" FontWeight="SemiBold" />
           </TextBlock>
           <TextBlock HorizontalAlignment="Right" ToolTip.Tip="Time since the Execution started, over all its Passes">
             <Run Classes="muted" Text="Execution " /><Run Text="{Binding DurationText}" />

@@ -126,6 +126,7 @@ public sealed partial class ExecutionRow : ObservableObject
     public string ResultKey => Look.ResultKey(Result);
     public string Target => $"{TargetServer}, {TargetDatabase}";
     public string Title => $"Execution {Number}";
+    public string Summary => $"Started {StartedText}, {Passes.Count} Passes, {Scripts.Count} Scripts";
     public string StartedText => StartedAt.ToString("ddd d MMM HH:mm");
     public string PassText => Passes.FirstOrDefault() is { } p ? $"{p.Title}, started {p.StartedAt:HH:mm:ss} by {p.OsUser} as {p.Login}" : "";
     public string SettingsText => $"{Threads} threads, stop on first failure {Look.OnOff(StopOnFirstFailure)}, validate before running {Look.OnOff(ValidateBeforeRunning)}";
@@ -183,6 +184,32 @@ public sealed partial class Job : ObservableObject
     [ObservableProperty] private DateTime _lastActivity;
     [ObservableProperty] private string? _validationSummary;
     [ObservableProperty] private string _setupFilter = "All";
+    [ObservableProperty] private string _validationFilter = "All";
+
+    partial void OnValidationFilterChanged(string value) => RefreshValidation();
+    [RelayCommand] void ShowValidation(string filter) => ValidationFilter = filter;
+    public IEnumerable<ValidationRow> VisibleValidation => ValidationFilter switch
+    {
+        "Valid" => Validation.Where(v => v.Valid),
+        "Invalid" => Validation.Where(v => !v.Valid),
+        "New" => Validation.Where(v => v.IsNew),
+        _ => Validation,
+    };
+    public int ValidCount => Validation.Count(v => v.Valid);
+    public int InvalidCount => Validation.Count(v => !v.Valid);
+    public int ValidationNewCount => Validation.Count(v => v.IsNew);
+    public bool ValAll => ValidationFilter == "All";
+    public bool ValValid => ValidationFilter == "Valid";
+    public bool ValInvalid => ValidationFilter == "Invalid";
+    public bool ValNew => ValidationFilter == "New";
+    public bool HasValidation => Validation.Count > 0;
+
+    public void RefreshValidation()
+    {
+        foreach (var p in (string[])[nameof(VisibleValidation), nameof(ValidCount), nameof(InvalidCount), nameof(ValidationNewCount),
+                     nameof(ValAll), nameof(ValValid), nameof(ValInvalid), nameof(ValNew), nameof(HasValidation)])
+            OnPropertyChanged(p);
+    }
     public string? LastExecutionPattern { get; init; }
     public bool? LastExecutionIncludeSubfolders { get; init; }
     public ObservableCollection<SetupFile> SetupFiles { get; } = [];

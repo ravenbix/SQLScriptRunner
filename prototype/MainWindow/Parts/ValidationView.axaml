@@ -1,43 +1,59 @@
-<!-- Shared part. DataContext: MainViewModel. Fake Validation results; no real Validate. -->
+<!-- Shared part. DataContext: MainViewModel. The Validate tab: its action bar, then the fake results with filters. No real Validate. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="SqlScriptRunner.Prototype.ValidationView">
-  <Border Classes="pane">
-    <DockPanel DataContext="{Binding SelectedJob}">
-      <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="16,12">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <StackPanel Spacing="2">
-            <TextBlock Classes="h2" Text="{Binding ValidationSummary, TargetNullValue='Not validated yet'}" TextWrapping="Wrap" />
-            <TextBlock Classes="muted" TextWrapping="Wrap"
-                       Text="Validation checks the Connection, the files and the syntax with the saved values. It changes nothing in the database. A table that an earlier Script creates is found only when the Scripts run." />
-          </StackPanel>
-          <Button Grid.Column="1" Classes="primary" Content="Validate" VerticalAlignment="Top"
-                  Command="{Binding $parent[UserControl].DataContext.ValidateCommand}"
-                  ToolTip.Tip="{Binding $parent[UserControl].DataContext.ValidateTip}" />
-        </Grid>
-        <Border Classes="notice warn" IsVisible="{Binding PatternFolderNotice}">
-          <TextBlock TextWrapping="Wrap" Text="This pattern names a folder, but Include subfolders is off. It matches nothing." />
+  <DockPanel DataContext="{Binding SelectedJob}">
+    <Border DockPanel.Dock="Top" Classes="actions" Margin="0,0,0,12">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+        <Button Classes="primary" Content="Validate" Command="{Binding $parent[UserControl].DataContext.ValidateCommand}"
+                ToolTip.Tip="{Binding $parent[UserControl].DataContext.ValidateTip}" />
+        <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"
+                   Text="Checks the Connection, the files and the syntax with the saved values. Nothing in the database changes. Available during a Pass." />
+      </Grid>
+    </Border>
+    <Border Classes="pane">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="14,10,10,8">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Classes="h2" VerticalAlignment="Center" TextWrapping="Wrap"
+                       Text="{Binding ValidationSummary, TargetNullValue='Not validated yet. Select Validate.'}" />
+            <WrapPanel Grid.Column="1" IsVisible="{Binding HasValidation}">
+              <Button Classes="chip" Classes.on="{Binding ValAll}" Margin="4,0,0,0" Command="{Binding ShowValidationCommand}" CommandParameter="All"
+                      Content="{Binding Validation.Count, StringFormat='All {0}'}" ToolTip.Tip="Show every Script in run order" />
+              <Button Classes="chip" Classes.on="{Binding ValValid}" Margin="4,0,0,0" Command="{Binding ShowValidationCommand}" CommandParameter="Valid"
+                      Content="{Binding ValidCount, StringFormat='Valid {0}'}" ToolTip.Tip="Show only Valid Scripts" />
+              <Button Classes="chip" Classes.on="{Binding ValInvalid}" Margin="4,0,0,0" Command="{Binding ShowValidationCommand}" CommandParameter="Invalid"
+                      Content="{Binding InvalidCount, StringFormat='Invalid {0}'}" ToolTip.Tip="Show only Invalid Scripts, with the error and its line" />
+              <Button Classes="chip" Classes.on="{Binding ValNew}" Margin="4,0,0,0" Command="{Binding ShowValidationCommand}" CommandParameter="New"
+                      Content="{Binding ValidationNewCount, StringFormat='New {0}'}" ToolTip.Tip="Show only files that were not in the most recent Execution's script list" />
+            </WrapPanel>
+          </Grid>
+          <TextBlock Classes="label" TextWrapping="Wrap"
+                     Text="Validation checks syntax only. A table that an earlier Script creates is found only when the Scripts run." />
+          <Border Classes="notice warn" IsVisible="{Binding PatternFolderNotice}">
+            <TextBlock TextWrapping="Wrap" Text="This pattern names a folder, but Include subfolders is off. It matches nothing." />
+          </Border>
+          <Border Classes="notice info" IsVisible="{Binding PatternChangedNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock TextWrapping="Wrap" Text="{Binding PatternChangedNotice}" />
+          </Border>
+        </StackPanel>
+        <Border Classes="rule" BorderThickness="0,1,0,0">
+          <ListBox Classes="dense plain" ItemsSource="{Binding VisibleValidation}">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="80,*,Auto" ColumnSpacing="8">
+                  <Border Classes="pill" Tag="{Binding Label}"><TextBlock Text="{Binding Label}" /></Border>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <TextBlock Classes="code" Text="{Binding Path}" VerticalAlignment="Center" />
+                    <Border Classes="mark new" IsVisible="{Binding IsNew}"><TextBlock Text="New" /></Border>
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding Message}" Foreground="{DynamicResource FailedInk}" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
         </Border>
-        <Border Classes="notice info" IsVisible="{Binding PatternChangedNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <TextBlock TextWrapping="Wrap" Text="{Binding PatternChangedNotice}" />
-        </Border>
-      </StackPanel>
-      <Border Classes="rule" BorderThickness="0,1,0,0">
-        <ListBox Classes="dense plain" ItemsSource="{Binding Validation}">
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <Grid ColumnDefinitions="80,*,Auto" ColumnSpacing="8">
-                <Border Classes="pill" Tag="{Binding Label}"><TextBlock Text="{Binding Label}" /></Border>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                  <TextBlock Classes="code" Text="{Binding Path}" VerticalAlignment="Center" />
-                  <Border Classes="mark new" IsVisible="{Binding IsNew}"><TextBlock Text="New" /></Border>
-                </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding Message}" Foreground="{DynamicResource FailedInk}" VerticalAlignment="Center" />
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </Border>
-    </DockPanel>
-  </Border>
+      </DockPanel>
+    </Border>
+  </DockPanel>
 </UserControl>

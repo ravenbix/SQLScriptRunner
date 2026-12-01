@@ -6,7 +6,8 @@
     <Border Classes="pane">
       <DockPanel>
         <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Executions" Margin="14,12,14,8" />
-        <ListBox Classes="plain" ItemsSource="{Binding SelectedJob.Executions}" SelectedItem="{Binding SelectedHistoryExecution}">
+        <ListBox x:Name="Executions" Classes="plain" ItemsSource="{Binding SelectedJob.Executions}" SelectedItem="{Binding SelectedHistoryExecution}"
+                 ToolTip.Tip="Double-click an Execution to show its Scripts">
           <ListBox.ItemTemplate>
             <DataTemplate>
               <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="2" Margin="0,3">
@@ -23,14 +24,22 @@
     </Border>
     <Border Grid.Column="2" Classes="pane">
       <DockPanel DataContext="{Binding SelectedHistoryExecution}">
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="16,12,12,8">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="16,12,12,8">
           <StackPanel>
             <TextBlock Classes="h2" Text="{Binding Title, StringFormat='Passes of {0}'}" />
-            <TextBlock Classes="label" Text="{Binding Target, StringFormat='Target {0}'}" />
+            <TextBlock Classes="label">
+              <Run Text="{Binding Target, StringFormat='Target {0}'}" /><Run Text=". " /><Run Text="{Binding Summary}" />
+            </TextBlock>
+            <TextBlock Classes="label">
+              <Run Text="Succeeded " /><Run Text="{Binding Succeeded}" /><Run Text=", Failed " /><Run Text="{Binding Failed}" /><Run Text=", Cancelled " /><Run Text="{Binding Cancelled}" />
+            </TextBlock>
           </StackPanel>
-          <Button Grid.Column="1" Content="Export CSV…" IsEnabled="False"
+          <Button Grid.Column="1" Classes="primary" Content="Show Scripts" VerticalAlignment="Top"
+                  Command="{Binding $parent[UserControl].DataContext.OpenExecutionCommand}" CommandParameter="{Binding}"
+                  ToolTip.Tip="Open this Execution on the Execution tab, with every Script, Attempt and message" />
+          <Button Grid.Column="2" Content="Export CSV…" IsEnabled="False" VerticalAlignment="Top"
                   ToolTip.Tip="Export every Pass and Attempt of this Execution to a CSV file. Not in this prototype." />
-          <Button Grid.Column="2" Classes="danger" Content="Delete…" IsEnabled="{Binding !InProgress}"
+          <Button Grid.Column="3" Classes="danger" Content="Delete…" IsEnabled="{Binding !InProgress}" VerticalAlignment="Top"
                   ToolTip.Tip="Delete the history of this Execution after you confirm. Unavailable while the Execution is in progress." />
         </Grid>
         <Border Classes="rule" BorderThickness="0,1,0,0">
