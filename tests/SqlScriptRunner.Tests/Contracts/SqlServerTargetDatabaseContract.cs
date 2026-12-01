@@ -44,6 +44,44 @@ public sealed class SqlServerCertificateTests : IClassFixture<SqlServerFixture>
     }
 }
 
+/// <summary>Sessions and time limits against a real SQL Server. Skips when SSR_TEST_SQLSERVER is not set.</summary>
+public sealed class SqlServerSessionTests : IClassFixture<SqlServerFixture>
+{
+    private readonly SqlServerFixture fixture;
+
+    public SqlServerSessionTests(SqlServerFixture fixture)
+    {
+        Assert.SkipWhen(SqlServerFixture.Server is null, $"Set {SqlServerFixture.Variable} to run the SQL Server contract suite.");
+        this.fixture = fixture;
+    }
+
+    private Target Target => new(fixture.Template.DataSource, fixture.DatabaseName, fixture.Template.UserID, fixture.Template.Password);
+
+    [Fact]
+    public async Task Each_session_is_its_own_database_session()
+    {
+        var database = new SqlServerTargetDatabase(fixture.Template);
+        await using var first = await database.ConnectAsync(Target);
+        await using var second = await database.ConnectAsync(Target);
+
+        Assert.Null(await first.ExecuteBatchAsync("create table #mine (x int);"));
+
+        // A temporary table belongs to the session that created it.
+        Assert.Contains("#mine", (await second.ExecuteBatchAsync("select x from #mine;"))?.Message);
+        Assert.Null(await first.ExecuteBatchAsync("select x from #mine;"));
+    }
+
+    [Fact]
+    public async Task A_batch_has_no_time_limit_even_when_the_connection_sets_one()
+    {
+        // The connection's own command timeout is 1 second; the batch takes 3.
+        var database = new SqlServerTargetDatabase(new SqlConnectionStringBuilder(fixture.Template.ConnectionString) { CommandTimeout = 1 });
+        await using var session = await database.ConnectAsync(Target);
+
+        Assert.Null(await session.ExecuteBatchAsync("waitfor delay '00:00:03';"));
+    }
+}
+
 /// <summary>Creates a throwaway database for one test class and drops it afterwards.</summary>
 public sealed class SqlServerFixture : IAsyncLifetime
 {

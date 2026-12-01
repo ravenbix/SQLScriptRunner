@@ -217,7 +217,22 @@ internal sealed class Store
                 id, i, pass.Number, nameof(ScriptStatus.Queued)).ExecuteNonQuery();
         tx.Commit();
         return new Execution(id, job.Id, (int)number, connection.Name, connection.Server, job.Database,
-            paths.Select(path => new Script(path, ScriptStatus.Queued, Pass: pass.Number)).ToList(), [pass]);
+            paths.Select(path => new Script(path, ScriptStatus.Queued, Pass: pass.Number)).ToList(), [pass], settings);
+    }
+
+    public Settings GlobalDefaults()
+    {
+        using var db = Open();
+        using var reader = Command(db, "select threads, stop_on_failure, validate_before_running from settings").ExecuteReader();
+        reader.Read();
+        return new Settings(reader.GetInt32(0), reader.GetBoolean(1), reader.GetBoolean(2));
+    }
+
+    public void SaveGlobalDefaults(Settings settings)
+    {
+        using var db = Open();
+        Command(db, "update settings set threads = $0, stop_on_failure = $1, validate_before_running = $2",
+            settings.Threads, settings.StopOnFailure, settings.ValidateBeforeRunning).ExecuteNonQuery();
     }
 
     /// <summary>Saves the Script's Attempt in the Pass that <see cref="Script.Pass"/> names.</summary>
@@ -252,12 +267,14 @@ internal sealed class Store
     {
         using var db = Open();
         Execution execution;
-        using (var reader = Command(db, "select job_id, number, connection_name, server, database, result from execution where id = $0", id)
-            .ExecuteReader())
+        using (var reader = Command(db, """
+            select job_id, number, connection_name, server, database, result, threads, stop_on_failure, validate_before_running
+            from execution where id = $0
+            """, id).ExecuteReader())
         {
             if (!reader.Read()) return null;
             execution = new Execution(id, reader.GetInt64(0), reader.GetInt32(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
-                [], [], Result(reader, 5));
+                [], [], new Settings(reader.GetInt32(6), reader.GetBoolean(7), reader.GetBoolean(8)), Result(reader, 5));
         }
         var passes = new List<Pass>();
         using (var reader = Command(db, """
