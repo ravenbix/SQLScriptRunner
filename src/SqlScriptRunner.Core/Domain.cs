@@ -1,0 +1,51 @@
+namespace SqlScriptRunner.Core;
+
+/// <summary>
+/// A named, reusable server and SQL login with a default database.
+/// TrustServerCertificate accepts a server certificate that no trusted authority signed, such as a self-signed one.
+/// </summary>
+public sealed record Connection(long Id, string Name, string Server, string Login, string DefaultDatabase, bool TrustServerCertificate = false);
+
+/// <summary>A named, reusable definition of what to run: a Connection, a database and a folder.</summary>
+public sealed record Job(long Id, string Name, long ConnectionId, string Database, string Folder);
+
+public enum ScriptStatus { Queued, Running, Succeeded, Failed }
+
+public enum ExecutionResult { Succeeded, Failed }
+
+/// <summary>What started a Pass.</summary>
+public enum PassKind { Start, Resume, RerunSelected }
+
+/// <summary>One Attempt at a Script: a file in an Execution's script list, identified by its path relative to the Job's folder.</summary>
+/// <param name="StartedAt">When the Script started running; null while Queued.</param>
+/// <param name="Duration">How long the Script ran; null until it finishes.</param>
+/// <param name="Pass">The number of the Pass that made this Attempt.</param>
+public sealed record Script(
+    string Path,
+    ScriptStatus Status,
+    string? Error = null,
+    DateTimeOffset? StartedAt = null,
+    TimeSpan? Duration = null,
+    int Pass = 1);
+
+/// <summary>One Start, Resume or Rerun selected within an Execution, numbered from 1.</summary>
+/// <param name="OsUser">The user signed in to the operating system who started the Pass.</param>
+/// <param name="ServerLogin">The sign-in the server reported for the Pass (<c>SUSER_SNAME()</c>).</param>
+/// <param name="ServerName">The name the server reported for itself when the Pass connected (<c>@@SERVERNAME</c>).</param>
+/// <param name="DatabaseName">The database the server reported when the Pass connected (<c>DB_NAME()</c>).</param>
+/// <param name="Result">The outcome of the Scripts that ran in this Pass; null while it is in progress.</param>
+public sealed record Pass(
+    int Number, PassKind Kind, DateTimeOffset StartedAt, string OsUser, string ServerLogin, string ServerName, string DatabaseName,
+    ExecutionResult? Result = null);
+
+/// <summary>One start of a Job. Number counts the Job's Executions from 1. Result is null while a Pass is in progress.</summary>
+public sealed record Execution(
+    long Id,
+    long JobId,
+    int Number,
+    string ConnectionName,
+    string Server,
+    string Database,
+    IReadOnlyList<Script> Scripts,
+    IReadOnlyList<Pass> Passes,
+    ExecutionResult? Result = null);

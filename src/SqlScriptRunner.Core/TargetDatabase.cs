@@ -1,0 +1,42 @@
+namespace SqlScriptRunner.Core;
+
+/// <summary>
+/// Where and how to sign in to the target database.
+/// TrustServerCertificate accepts a server certificate that no trusted authority signed.
+/// </summary>
+public sealed record Target(string Server, string Database, string Login, string Password, bool TrustServerCertificate = false)
+{
+    // Keep the password out of logs and debugger output.
+    public override string ToString() => $"{Login}@{Server}/{Database}";
+}
+
+/// <summary>The database that scripts run against. Each session is its own database session.</summary>
+public interface ITargetDatabase
+{
+    /// <exception cref="TargetConnectionException">The connection or sign-in failed.</exception>
+    Task<ITargetSession> ConnectAsync(Target target, CancellationToken cancellationToken = default);
+}
+
+public interface ITargetSession : IAsyncDisposable
+{
+    /// <summary>
+    /// Runs one batch with no time limit and discards its result sets. Returns its error, or null when the batch
+    /// succeeds. PRINT, informational messages and "(n rows affected)" go to onMessage, in order, as they arrive.
+    /// Cancelling stops the batch on the server and throws OperationCanceledException; the session stays usable for rollback.
+    /// </summary>
+    Task<BatchFailure?> ExecuteBatchAsync(string sql, Action<string>? onMessage = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Who and where the server says this session is.</summary>
+    Task<SessionIdentity> IdentityAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>What the server reports for a session.</summary>
+/// <param name="Login">The login the session uses (<c>SUSER_SNAME()</c>).</param>
+/// <param name="ServerName">The server's own name (<c>@@SERVERNAME</c>).</param>
+/// <param name="Database">The session's database (<c>DB_NAME()</c>).</param>
+public sealed record SessionIdentity(string Login, string ServerName, string Database);
+
+/// <summary>The error of a failed batch. Line is the 1-based line in the batch where the error was raised.</summary>
+public sealed record BatchFailure(string Message, int Line);
+
+public sealed class TargetConnectionException(string reason, Exception? inner = null) : Exception(reason, inner);

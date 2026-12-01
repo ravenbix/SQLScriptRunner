@@ -1,0 +1,83 @@
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using SqlScriptRunner.Core;
+
+namespace SqlScriptRunner.App.Tests;
+
+public sealed class JobsTests : IDisposable
+{
+    private readonly Screens screens = new();
+
+    public void Dispose() => screens.Dispose();
+
+    private MainViewModel ViewModel(string? password = "pw")
+    {
+        var folder = screens.Folder("release-44", ("01_tables.sql", "create table t (x int)"), ("02_views.sql", "select * from missing"));
+        var connection = screens.Runner.AddConnection("SQL01 test", "sql01", "deploy_svc", "Sales");
+        screens.Runner.AddJob("Release 44", connection.Id, "Sales", folder);
+        return new MainViewModel(screens.Runner) { AskPassword = _ => Task.FromResult(password) };
+    }
+
+    [AvaloniaFact]
+    public void Each_job_shows_its_database_its_connection_and_a_status_pill()
+    {
+        var job = Assert.Single(ViewModel().Jobs);
+
+        Assert.Equal(("Sales on SQL01 test", "Not executed yet", "Never"), (job.ListTarget, job.ListStatus, job.ListKey));
+    }
+
+    [AvaloniaFact]
+    public async Task Start_asks_for_the_password_then_shows_each_script_status_and_the_target_the_server_reported()
+    {
+        screens.Target.ServerName = _ => "SQL01";
+        screens.Target.BatchError = sql => sql.Contains("missing") ? "Invalid object name 'missing'." : null;
+        var viewModel = ViewModel();
+        var job = viewModel.SelectedJob!;
+
+        await job.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal([("01_tables.sql", "Succeeded"), ("02_views.sql", "Failed")], job.Scripts.Select(s => (s.Path, s.StatusKey)));
+        Assert.Equal("Line 1 (batch 1): Invalid object name 'missing'.", job.Scripts[1].Error);
+        Assert.Equal(("Failed", "Failed", "Execution 1", "SQL01, Sales"), (job.ListStatus, job.ListKey, job.ExecutionTitle, job.TargetText));
+        Assert.True(job.StartCommand.CanExecute(null));
+    }
+
+    [AvaloniaFact]
+    public async Task When_the_connection_fails_at_start_no_script_runs_and_the_user_sees_the_reason()
+    {
+        screens.Target.ConnectError = _ => "Login failed for user 'deploy_svc'.";
+        var job = ViewModel().SelectedJob!;
+
+        await job.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal("Nothing ran: the connection failed. Login failed for user 'deploy_svc'.", job.StartError);
+        Assert.Empty(screens.Target.Executed);
+        Assert.False(job.HasExecution);
+    }
+
+    [AvaloniaFact]
+    public async Task Cancelling_the_sign_in_runs_nothing()
+    {
+        var job = ViewModel(password: null).SelectedJob!;
+
+        await job.StartCommand.ExecuteAsync(null);
+
+        Assert.Empty(screens.Target.Executed);
+        Assert.Null(job.StartError);
+    }
+
+    [AvaloniaFact]
+    public async Task A_restart_shows_each_jobs_most_recent_execution()
+    {
+        ViewModel();
+        var job = screens.Runner.Jobs().Single();
+        await screens.Runner.StartAsync(job.Id, _ => Task.FromResult<string?>("pw"));
+        await screens.Runner.StartAsync(job.Id, _ => Task.FromResult<string?>("pw"));
+
+        var reopened = new MainViewModel(screens.Runner).SelectedJob!;
+
+        Assert.Equal(("Execution 2", "Succeeded"), (reopened.ExecutionTitle, reopened.ListStatus));
+        Assert.Equal(2, reopened.Scripts.Count);
+    }
+}

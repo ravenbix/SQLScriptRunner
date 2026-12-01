@@ -1,0 +1,29 @@
+<!-- The app header: logo, title and the Jobs, Connections and Settings sections. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.App"
+             x:Class="SqlScriptRunner.App.TopBar"
+             x:DataType="local:MainViewModel">
+  <Border Background="{StaticResource Header}" Height="54" Padding="18,0">
+    <Grid ColumnDefinitions="Auto,Auto,*">
+      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0,0,30,0">
+        <!-- The window icon uses the same strokes (Logo.cs) -->
+        <Viewbox Width="24" Height="24">
+          <Canvas Width="24" Height="24">
+            <Path Stroke="White" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="{x:Static local:Logo.Geometry}" />
+          </Canvas>
+        </Viewbox>
+        <TextBlock Text="SQL Script Runner" FontFamily="{StaticResource Display}" FontSize="18" FontWeight="SemiBold"
+                   Foreground="{StaticResource HeaderInk}" VerticalAlignment="Center" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal">
+        <Button Classes="nav" Classes.current="{Binding IsJobs}" Content="Jobs" Command="{Binding GoCommand}" CommandParameter="jobs"
+                ToolTip.Tip="Your Jobs, their Executions and their history" />
+        <Button Classes="nav" Classes.current="{Binding IsConnections}" Content="Connections" Command="{Binding GoCommand}" CommandParameter="connections"
+                ToolTip.Tip="Servers and sign-ins that Jobs use, with their setting overrides" />
+        <Button Classes="nav" Classes.current="{Binding IsSettings}" Content="Settings" Command="{Binding GoCommand}" CommandParameter="settings"
+                ToolTip.Tip="Global defaults and appearance" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

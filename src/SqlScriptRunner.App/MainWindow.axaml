@@ -1,0 +1,17 @@
+<!-- The app header with one section under it: Jobs, Connections or Settings. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:SqlScriptRunner.App"
+        x:Class="SqlScriptRunner.App.MainWindow"
+        x:DataType="local:MainViewModel"
+        Title="SQL Script Runner" Width="1280" Height="720" MinWidth="1280" MinHeight="720"
+        WindowStartupLocation="CenterScreen">
+  <DockPanel>
+    <local:TopBar DockPanel.Dock="Top" />
+    <Panel>
+      <local:JobsView IsVisible="{Binding IsJobs}" />
+      <TextBlock Classes="h1" Text="Connections" Margin="24,16" IsVisible="{Binding IsConnections}" />
+      <TextBlock Classes="h1" Text="Settings" Margin="24,16" IsVisible="{Binding IsSettings}" />
+    </Panel>
+  </DockPanel>
+</Window>

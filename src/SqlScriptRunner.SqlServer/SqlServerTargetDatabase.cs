@@ -1,0 +1,92 @@
+using Microsoft.Data.SqlClient;
+using SqlScriptRunner.Core;
+
+namespace SqlScriptRunner.SqlServer;
+
+/// <summary>The target database adapter for SQL Server, with a SQL login.</summary>
+/// <param name="template">Extra connection settings, such as Encrypt. Server, database and sign-in come from the Target.</param>
+public sealed class SqlServerTargetDatabase(SqlConnectionStringBuilder? template = null) : ITargetDatabase
+{
+    public async Task<ITargetSession> ConnectAsync(Target target, CancellationToken cancellationToken = default)
+    {
+        var builder = new SqlConnectionStringBuilder(template?.ConnectionString ?? "")
+        {
+            DataSource = target.Server,
+            InitialCatalog = target.Database,
+            UserID = target.Login,
+            Password = target.Password,
+        };
+        // Only turns trust on, so a template that trusts the certificate keeps doing so.
+        if (target.TrustServerCertificate) builder.TrustServerCertificate = true;
+        // Messages and errors up to severity 16 arrive in order, as they happen, instead of at the end of the batch.
+        var connection = new SqlConnection(builder.ConnectionString) { FireInfoMessageEventOnUserErrors = true };
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+        catch (SqlException ex)
+        {
+            await connection.DisposeAsync();
+            throw new TargetConnectionException(ex.Message, ex);
+        }
+        return new Session(connection);
+    }
+
+    private sealed class Session(SqlConnection connection) : ITargetSession
+    {
+        public async Task<BatchFailure?> ExecuteBatchAsync(string sql, Action<string>? onMessage = null, CancellationToken cancellationToken = default)
+        {
+            var errors = new List<SqlError>();
+            void OnInfoMessage(object? sender, SqlInfoMessageEventArgs e)
+            {
+                foreach (SqlError message in e.Errors)
+                {
+                    if (message.Class > 10) errors.Add(message);
+                    else onMessage?.Invoke(message.Message);
+                }
+            }
+
+            // shortcut: an error raised inside a called procedure reports its line in that procedure;
+            // #22 reads SqlError.Procedure to say so.
+            BatchFailure? Failure(string? fatal = null, int fatalLine = 0) =>
+                errors.Count == 0 && fatal is null ? null : new BatchFailure(
+                    string.Join(Environment.NewLine, errors.Select(e => e.Message).Append(fatal).OfType<string>()),
+                    errors.Count > 0 ? errors[0].LineNumber : fatalLine);
+
+            // A Script has no time limit. Result sets are discarded.
+            await using var command = new SqlCommand(sql, connection) { CommandTimeout = 0 };
+            command.StatementCompleted += (_, e) =>
+                onMessage?.Invoke(e.RecordCount == 1 ? "(1 row affected)" : $"({e.RecordCount} rows affected)");
+            connection.InfoMessage += OnInfoMessage;
+            try
+            {
+                await command.ExecuteNonQueryAsync(cancellationToken);
+                return Failure();
+            }
+            catch (SqlException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
+            catch (SqlException ex)
+            {
+                // Severity 17 or higher still throws.
+                return Failure(ex.Message, ex.LineNumber);
+            }
+            finally
+            {
+                connection.InfoMessage -= OnInfoMessage;
+            }
+        }
+
+        public async Task<SessionIdentity> IdentityAsync(CancellationToken cancellationToken = default)
+        {
+            // @@SERVERNAME is null when no local server name is defined.
+            await using var command = new SqlCommand("select suser_sname(), isnull(@@servername, ''), db_name();", connection);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            await reader.ReadAsync(cancellationToken);
+            return new SessionIdentity(reader.GetString(0), reader.GetString(1), reader.GetString(2));
+        }
+
+        public ValueTask DisposeAsync() => connection.DisposeAsync();
+    }
+}
