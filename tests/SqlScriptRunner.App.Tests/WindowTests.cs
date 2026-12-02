@@ -19,7 +19,9 @@ public sealed class WindowTests : IDisposable
         Assert.NotNull(window.Icon);
     }
 
-    [Fact]
+    // On the UI thread: disposing Screens touches the dispatcher, and from a test thread that runs before the first AvaloniaFact it
+    // would bind the dispatcher to that thread, so later Avalonia tests fail at setup.
+    [AvaloniaFact]
     public void The_data_folder_is_the_local_application_data_folder_unless_data_folder_names_another()
     {
         var other = Path.Combine(Path.GetTempPath(), "ssr-smoke");
