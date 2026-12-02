@@ -27,14 +27,15 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <summary>
     /// Saves the Connection. Its server and sign-in change for every Job that uses it; recorded Executions keep theirs.
     /// The default database only fills in new Jobs. With <see cref="Connection.PasswordRemembered"/> and a SQL login, a
-    /// <paramref name="password"/> is remembered, and an empty one keeps the remembered password; otherwise the saved password is deleted.
+    /// <paramref name="password"/> is remembered when this computer can, and an empty one keeps the remembered password; otherwise the
+    /// saved password is deleted.
     /// Returns the Connection as saved.
     /// </summary>
     public Connection UpdateConnection(Connection connection, string? password = null)
     {
         store.UpdateConnection(connection);
         if (connection is not { SignIn: SignIn.SqlLogin, PasswordRemembered: true }) ForgetPassword(connection.Id);
-        else if (!string.IsNullOrEmpty(password)) RememberPassword(connection.Id, password);
+        else if (!string.IsNullOrEmpty(password) && CanRememberPasswords) RememberPassword(connection.Id, password);
         return store.Connections(connection.Id).Single();
     }
 
