@@ -184,7 +184,7 @@
           </DockPanel>
         </TabItem>
         <TabItem Header="Validate" ToolTip.Tip="Check the Job without changing the database">
-          <!-- shortcut: no Validate yet; #24 fills this tab. -->
+          <!-- shortcut: no Validate yet; #30 fills this tab. -->
           <Border Classes="pane" Padding="20,18" VerticalAlignment="Top">
             <TextBlock Classes="muted" TextWrapping="Wrap"
                        Text="Validate checks the Connection, the files and the syntax with saved values. It changes nothing." />
