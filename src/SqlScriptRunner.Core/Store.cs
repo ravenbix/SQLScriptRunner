@@ -163,6 +163,25 @@ internal sealed class Store
         return list;
     }
 
+    public void UpdateConnection(Connection connection)
+    {
+        using var db = Open();
+        Command(db, "update connection set name = $1, server = $2, login = $3, default_database = $4, trust_server_certificate = $5 where id = $0",
+            connection.Id, connection.Name, connection.Server, connection.Login, connection.DefaultDatabase, connection.TrustServerCertificate)
+            .ExecuteNonQuery();
+    }
+
+    /// <summary>Deletes the Connection. Returns false, deleting nothing, while a Job uses it.</summary>
+    public bool DeleteConnection(long id)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        if (Command(db, "select 1 from job where connection_id = $0", id).ExecuteScalar() is not null) return false;
+        Command(db, "delete from connection where id = $0", id).ExecuteNonQuery();
+        tx.Commit();
+        return true;
+    }
+
     public Job AddJob(string name, long connectionId, string database, string folder)
     {
         using var db = Open();

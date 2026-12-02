@@ -18,7 +18,26 @@ public sealed class ScriptRunner(string databasePath, ITargetDatabase targetData
     public Connection AddConnection(string name, string server, string login, string defaultDatabase, bool trustServerCertificate = false) =>
         store.AddConnection(name, server, login, defaultDatabase, trustServerCertificate);
 
+    /// <summary>All Connections, by name.</summary>
     public IReadOnlyList<Connection> Connections() => store.Connections();
+
+    /// <summary>
+    /// Saves the Connection. Its server and sign-in change for every Job that uses it; recorded Executions keep theirs.
+    /// The default database only fills in new Jobs.
+    /// </summary>
+    public Connection UpdateConnection(Connection connection)
+    {
+        store.UpdateConnection(connection);
+        return connection;
+    }
+
+    /// <summary>Deletes an unused Connection. The caller asks the user to confirm first.</summary>
+    /// <exception cref="InvalidOperationException">A Job uses the Connection; nothing is deleted.</exception>
+    public void DeleteConnection(long connectionId)
+    {
+        if (!store.DeleteConnection(connectionId))
+            throw new InvalidOperationException("Jobs use this Connection. Move them to another Connection first.");
+    }
 
     public Job AddJob(string name, long connectionId, string database, string folder) => store.AddJob(name, connectionId, database, folder);
 
