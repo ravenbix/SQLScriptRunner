@@ -23,11 +23,15 @@ public sealed class FailureTests : IDisposable
     {
         foreach (var name in new[] { "a", "b", "c", "d" })
             workspace.Script($"{name}.sql", $"select '{name}'");
-        // a fails while b runs; b finishes after the failure.
+        // a fails once b runs; b finishes after the failure.
+        var bRunning = new TaskCompletionSource();
         var aFailed = new TaskCompletionSource();
         target.WhileRunning = async sql =>
         {
-            if (sql == "select 'b'") await aFailed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            if (sql == "select 'a'") await bRunning.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            if (sql != "select 'b'") return;
+            bRunning.SetResult();
+            await aFailed.Task.WaitAsync(TimeSpan.FromSeconds(10));
         };
         target.BatchError = sql => sql == "select 'a'" ? "Deploy check failed" : null;
         var (runner, job) = DevJob(threads: 2);
