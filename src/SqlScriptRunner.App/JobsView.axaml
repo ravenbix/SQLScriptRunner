@@ -171,10 +171,13 @@
                     <Grid ColumnDefinitions="*,Auto">
                       <TextBlock Classes="h2" Text="{Binding SetupCountText}" VerticalAlignment="Center" />
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                        <Button Classes="chip" Classes.on="{Binding !ShowExcludedOnly}" Content="{Binding AllFilterText}"
+                        <Button Classes="chip" Classes.on="{Binding FilterSetupAll}" Content="{Binding AllFilterText}"
                                 Command="{Binding ShowSetupFilesCommand}" CommandParameter="All"
                                 ToolTip.Tip="Show every file that matches the pattern" />
-                        <Button Classes="chip" Classes.on="{Binding ShowExcludedOnly}" Content="{Binding ExcludedFilterText}"
+                        <Button Classes="chip" Classes.on="{Binding FilterSetupNew}" Content="{Binding NewFilterText}"
+                                Command="{Binding ShowSetupFilesCommand}" CommandParameter="New"
+                                ToolTip.Tip="Show the Scripts that were not in the script list of the most recent Execution" />
+                        <Button Classes="chip" Classes.on="{Binding FilterSetupExcluded}" Content="{Binding ExcludedFilterText}"
                                 Command="{Binding ShowSetupFilesCommand}" CommandParameter="Excluded"
                                 ToolTip.Tip="Show the files that match the pattern but that this Job must not run" />
                       </StackPanel>
@@ -182,6 +185,7 @@
                     <Border Classes="notice warn" IsVisible="{Binding SetupMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
                       <TextBlock TextWrapping="Wrap" Text="{Binding SetupMessage}" />
                     </Border>
+                    <ItemsControl ItemsSource="{Binding SetupPatternNotices}" ItemTemplate="{StaticResource PatternNotice}" />
                   </StackPanel>
                   <TextBlock DockPanel.Dock="Bottom" Classes="label" Margin="14,6" TextWrapping="Wrap"
                              Text="Run order compares paths one folder level at a time and ignores case. Use leading zeros: 10_ sorts before 2_." />
@@ -189,13 +193,16 @@
                     <ListBox Classes="dense plain" ItemsSource="{Binding VisibleSetupFiles}">
                       <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="local:SetupFileItem">
-                          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                          <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                             <TextBlock Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <Border Grid.Column="1" Classes="mark plain" IsVisible="{Binding IsExcluded}"
+                            <Border Grid.Column="1" Classes="mark new" IsVisible="{Binding IsNew}" ToolTip.Tip="{x:Static local:SetupFileItem.NewTip}">
+                              <TextBlock Text="New" />
+                            </Border>
+                            <Border Grid.Column="2" Classes="mark plain" IsVisible="{Binding IsExcluded}"
                                     ToolTip.Tip="This Job does not run this file. The file is not deleted.">
                               <TextBlock Text="Excluded" />
                             </Border>
-                            <CheckBox Grid.Column="2" IsChecked="{Binding IsIncluded}" MinHeight="0" Height="20" Padding="0"
+                            <CheckBox Grid.Column="3" IsChecked="{Binding IsIncluded}" MinHeight="0" Height="20" Padding="0"
                                       ToolTip.Tip="Clear to exclude this file from the Job without deleting it. Select to include it again." />
                           </Grid>
                         </DataTemplate>

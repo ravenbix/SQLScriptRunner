@@ -188,6 +188,7 @@ public sealed partial class JobItem
             Execution = null;
         }
         else if (!IsPast || shown == current.Id || History.All(e => e.Execution.Id != shown)) Show(current);
+        ShowNewMarks(); // the most recent Execution may be an older one now
         foreach (var name in new[] { nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(InProgress), nameof(ShowLatestText) })
             OnPropertyChanged(name);
     }

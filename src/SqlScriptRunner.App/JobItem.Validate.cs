@@ -11,7 +11,7 @@ public sealed partial class JobItem
     /// <summary>The latest Validation of this Job in this session, from Validate or from Validate before running; else null.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasValidation), nameof(ValidationSummary), nameof(VisibleValidationScripts), nameof(ValidationAllText),
-        nameof(ValidText), nameof(InvalidText))]
+        nameof(ValidText), nameof(InvalidText), nameof(ValidationNewText))]
     public partial Validation? Validation { get; private set; }
 
     /// <summary>Every Script of the Validation, in run order.</summary>
@@ -27,7 +27,8 @@ public sealed partial class JobItem
     [ObservableProperty] public partial string? ValidationError { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleValidationScripts), nameof(FilterValidationAll), nameof(FilterValid), nameof(FilterInvalid))]
+    [NotifyPropertyChangedFor(nameof(VisibleValidationScripts), nameof(FilterValidationAll), nameof(FilterValid), nameof(FilterInvalid),
+        nameof(FilterValidationNew))]
     public partial string ValidationFilter { get; set; } = "All";
 
     public bool HasValidation => Validation is not null;
@@ -36,16 +37,25 @@ public sealed partial class JobItem
         : Validation is { } v ? $"Validated at {v.ValidatedAt.ToLocalTime():HH:mm:ss}, with saved values: {v.Valid} Valid, {v.Invalid} Invalid"
         : "";
 
-    public IEnumerable<ValidationItem> VisibleValidationScripts =>
-        ValidationFilter == "All" ? ValidationScripts : ValidationScripts.Where(s => s.Status == ValidationFilter).ToList();
+    public IEnumerable<ValidationItem> VisibleValidationScripts => ValidationFilter switch
+    {
+        "All" => ValidationScripts,
+        "New" => ValidationScripts.Where(s => s.IsNew).ToList(),
+        _ => ValidationScripts.Where(s => s.Status == ValidationFilter).ToList(),
+    };
 
     public bool FilterValidationAll => ValidationFilter == "All";
     public bool FilterValid => ValidationFilter == ValidationItem.Valid;
     public bool FilterInvalid => ValidationFilter == ValidationItem.Invalid;
+    public bool FilterValidationNew => ValidationFilter == "New";
 
     public string ValidationAllText => $"All {ValidationScripts.Count}";
     public string ValidText => $"Valid {Validation?.Valid ?? 0}";
     public string InvalidText => $"Invalid {Validation?.Invalid ?? 0}";
+    public string ValidationNewText => $"New {ValidationScripts.Count(s => s.IsNew)}";
+
+    /// <summary>How the saved pattern and Include subfolders differ from what the most recent Execution used. Validate uses the saved Job.</summary>
+    public IReadOnlyList<string> ValidatePatternNotices => ScriptRunner.PatternNotices(Job, current);
 
     [RelayCommand]
     private void ShowValidation(string filter) => ValidationFilter = filter;
@@ -82,14 +92,40 @@ public sealed partial class JobItem
 
     private void Show(Validation validation)
     {
-        ValidationScripts = validation.Scripts.Select((s, i) => new ValidationItem(i + 1, s)).ToList();
+        ValidationScripts = Items(validation);
         ValidationFilter = "All";
         Validation = validation;
+    }
+
+    private List<ValidationItem> Items(Validation validation)
+    {
+        var news = ScriptRunner.NewScripts(validation.Scripts.Select(s => s.Path), current);
+        return validation.Scripts.Select((s, i) => new ValidationItem(i + 1, s, news.Contains(s.Path))).ToList();
+    }
+
+    /// <summary>
+    /// The most recent Execution changed: a new one started, so the marks clear, or one was deleted. Marks the Setup list and the
+    /// Validation again. A Validation that failed before a Pass records nothing, so its marks stay.
+    /// </summary>
+    private void ShowNewMarks()
+    {
+        // Marks the listed files again without reading the folder: this runs on the UI thread as a Pass starts.
+        var notInLast = ScriptRunner.NewScripts(SetupFiles.Select(f => f.RelativePath), current);
+        foreach (var file in SetupFiles) file.NotInLast = notInLast.Contains(file.RelativePath);
+        foreach (var name in new[] { nameof(NewFilterText), nameof(SetupPatternNotices), nameof(VisibleSetupFiles) }) OnPropertyChanged(name);
+        if (Validation is { } validation)
+        {
+            ValidationScripts = Items(validation);
+            OnPropertyChanged(nameof(VisibleValidationScripts));
+            OnPropertyChanged(nameof(ValidationNewText));
+        }
+        OnPropertyChanged(nameof(ValidatePatternNotices));
     }
 }
 
 /// <summary>A Script of a Validation: Valid, or Invalid with the reason and where it happened.</summary>
-public sealed class ValidationItem(int number, ScriptValidation script)
+/// <param name="isNew">The Script is not in the most recent Execution's script list (US-2).</param>
+public sealed class ValidationItem(int number, ScriptValidation script, bool isNew = false)
 {
     public const string Valid = nameof(Valid), Invalid = nameof(Invalid);
 
@@ -103,4 +139,6 @@ public sealed class ValidationItem(int number, ScriptValidation script)
 
     public string? Error => script.Error;
     public bool HasError => script.Error is not null;
+
+    public bool IsNew { get; } = isNew;
 }

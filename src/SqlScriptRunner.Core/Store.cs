@@ -350,7 +350,8 @@ internal sealed class Store
                 id, i, pass.Number, nameof(ScriptStatus.Queued)).ExecuteNonQuery();
         tx.Commit();
         return new Execution(id, job.Id, (int)number, connection.Name, connection.Server, job.Database,
-            paths.Select(path => new Script(path, ScriptStatus.Queued, Pass: pass.Number)).ToList(), [pass], settings);
+            paths.Select(path => new Script(path, ScriptStatus.Queued, Pass: pass.Number)).ToList(), [pass], settings, null,
+            job.FilePattern, job.IncludeSubfolders);
     }
 
     /// <summary>
@@ -479,13 +480,15 @@ internal sealed class Store
         using var db = Open();
         Execution execution;
         using (var reader = Command(db, """
-            select job_id, number, connection_name, server, database, result, threads, stop_on_failure, validate_before_running
+            select job_id, number, connection_name, server, database, result, threads, stop_on_failure, validate_before_running,
+                file_pattern, include_subfolders
             from execution where id = $0
             """, id).ExecuteReader())
         {
             if (!reader.Read()) return null;
             execution = new Execution(id, reader.GetInt64(0), reader.GetInt32(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
-                [], [], new Settings(reader.GetInt32(6), reader.GetBoolean(7), reader.GetBoolean(8)), Result(reader, 5));
+                [], [], new Settings(reader.GetInt32(6), reader.GetBoolean(7), reader.GetBoolean(8)), Result(reader, 5),
+                reader.GetString(9), reader.GetBoolean(10));
         }
         var passes = new List<Pass>();
         using (var reader = Command(db, """

@@ -85,8 +85,8 @@ public sealed record Pass(
     ExecutionResult? Result = null);
 
 /// <summary>
-/// One start of a Job. Number counts the Job's Executions from 1. Settings are the values recorded when it started.
-/// Result is null while a Pass is in progress.
+/// One start of a Job. Number counts the Job's Executions from 1. Settings, FilePattern and IncludeSubfolders are the values recorded
+/// when it started. Result is null while a Pass is in progress.
 /// </summary>
 public sealed record Execution(
     long Id,
@@ -98,4 +98,6 @@ public sealed record Execution(
     IReadOnlyList<Script> Scripts,
     IReadOnlyList<Pass> Passes,
     Settings Settings,
-    ExecutionResult? Result = null);
+    ExecutionResult? Result = null,
+    string FilePattern = "*.sql",
+    bool IncludeSubfolders = true);

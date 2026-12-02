@@ -120,6 +120,29 @@ public sealed class SetupScriptListTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_not_in_the_most_recent_execution_is_marked_new_with_a_filter_and_a_pattern_change_is_pointed_out()
+    {
+        workspace.Script("3_procs/p.sql", "");
+        var before = Job();
+        Assert.DoesNotContain(before.SetupFiles, f => f.IsNew);
+        Assert.Equal(("New 0", 0), (before.NewFilterText, before.SetupPatternNotices.Count));
+        await runner.StartAsync(runner.Jobs().Single().Id, TempWorkspace.Password("pw"));
+        workspace.Script("4_more/m.sql", "");
+
+        var job = Job();
+        job.ShowSetupFilesCommand.Execute("New");
+
+        Assert.Equal([$"4_more{S}m.sql"], Paths(job.VisibleSetupFiles));
+        Assert.Equal("New 1", job.NewFilterText);
+        Assert.Empty(job.SetupPatternNotices);
+        job.SetupFiles.Single(f => f.IsNew).IsIncluded = false; // an excluded file is not in the script list, so it is not New
+        Assert.Equal("New 0", job.NewFilterText);
+        Assert.Empty(job.VisibleSetupFiles);
+        job.SetupIncludeSubfolders = false;
+        Assert.Equal(["Include subfolders changed since the last Execution (it was on)."], job.SetupPatternNotices);
+    }
+
+    [Fact]
     public void When_nothing_matches_a_message_shows_and_start_is_unavailable()
     {
         var job = Job();

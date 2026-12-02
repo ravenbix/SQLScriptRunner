@@ -38,23 +38,29 @@
                       Content="{Binding ValidText}" ToolTip.Tip="Show only Valid Scripts" />
               <Button Classes="chip" Classes.on="{Binding FilterInvalid}" Command="{Binding ShowValidationCommand}" CommandParameter="Invalid"
                       Content="{Binding InvalidText}" ToolTip.Tip="Show only Invalid Scripts" />
+              <Button Classes="chip" Classes.on="{Binding FilterValidationNew}" Command="{Binding ShowValidationCommand}" CommandParameter="New"
+                      Content="{Binding ValidationNewText}" ToolTip.Tip="Show the Scripts that were not in the script list of the most recent Execution" />
             </StackPanel>
           </Grid>
           <TextBlock Classes="label" TextWrapping="Wrap"
                      Text="Validation checks syntax only. A Valid Script can still fail when it runs, for example on a missing table or column." />
+          <ItemsControl ItemsSource="{Binding ValidatePatternNotices}" ItemTemplate="{StaticResource PatternNotice}" />
         </StackPanel>
         <Border Classes="rule" BorderThickness="0,1,0,0">
           <!-- Virtualized: only the visible rows exist, so 500 Scripts stay fast. -->
           <ListBox Classes="dense plain" ItemsSource="{Binding VisibleValidationScripts}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="local:ValidationItem">
-                <Grid ColumnDefinitions="48,90,*" RowDefinitions="Auto,Auto">
+                <Grid ColumnDefinitions="48,90,*,Auto" RowDefinitions="Auto,Auto">
                   <TextBlock Classes="muted" Text="{Binding Number}" VerticalAlignment="Center" FontSize="12" />
                   <Border Grid.Column="1" Classes="pill" Tag="{Binding Status}" HorizontalAlignment="Left"
                           ToolTip.Tip="Valid: the file was read and the server found no syntax error. Invalid: see the reason below.">
                     <TextBlock Text="{Binding Status}" />
                   </Border>
                   <TextBlock Grid.Column="2" Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <Border Grid.Column="3" Classes="mark new" IsVisible="{Binding IsNew}" ToolTip.Tip="{x:Static local:SetupFileItem.NewTip}">
+                    <TextBlock Text="New" />
+                  </Border>
                   <SelectableTextBlock Grid.Row="1" Grid.Column="2" Classes="code" Text="{Binding Error}" TextWrapping="Wrap"
                                        Foreground="{DynamicResource ErrInk}" IsVisible="{Binding HasError}" Margin="0,2,0,0" />
                 </Grid>
