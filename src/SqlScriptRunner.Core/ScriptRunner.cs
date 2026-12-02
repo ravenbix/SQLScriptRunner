@@ -2,7 +2,7 @@ namespace SqlScriptRunner.Core;
 
 /// <summary>The application core: Connections, Jobs and Executions, stored in the local SQLite database.</summary>
 /// <param name="time">The clock for start times and durations. Defaults to the system clock.</param>
-public sealed class ScriptRunner(string databasePath, ITargetDatabase targetDatabase, TimeProvider? time = null)
+public sealed partial class ScriptRunner(string databasePath, ITargetDatabase targetDatabase, TimeProvider? time = null)
 {
     private readonly Store store = new(databasePath);
     private readonly TimeProvider time = time ?? TimeProvider.System;
@@ -22,9 +22,13 @@ public sealed class ScriptRunner(string databasePath, ITargetDatabase targetData
 
     public Job AddJob(string name, long connectionId, string database, string folder) => store.AddJob(name, connectionId, database, folder);
 
-    /// <summary>Saves every field of the Job. A folder that is not found can be saved.</summary>
+    /// <summary>
+    /// Saves every field of the Job. A folder that is not found can be saved. The file pattern and Exclusions are stored with '/';
+    /// the folder is stored exactly as entered.
+    /// </summary>
     public Job UpdateJob(Job job)
     {
+        job = job with { FilePattern = ToSlashes(job.FilePattern), Exclusions = job.Exclusions.Select(ToSlashes).ToArray() };
         store.UpdateJob(job);
         return job;
     }
@@ -65,9 +69,9 @@ public sealed class ScriptRunner(string databasePath, ITargetDatabase targetData
     }
 
     /// <summary>
-    /// Starts a new Execution of the Job: asks for the password, connects once, then runs every <c>*.sql</c> file in the Job's
-    /// folder, fixed at start. Scripts start in path order, as many at a time as the Global default threads, each in its own
-    /// session. Each file is one batch. Each Script's result is saved the moment it finishes, and every change is reported to
+    /// Starts a new Execution of the Job: asks for the password, connects once, then runs the Job's <see cref="ScriptList"/>,
+    /// fixed at start. Scripts start in run order, as many at a time as the Global default threads, each in its own session.
+    /// Each file is one batch. Each Script's result is saved the moment it finishes, and every change is reported to
     /// <paramref name="progress"/>, from any thread.
     /// Returns null when the user cancels the password prompt; then nothing runs.
     /// </summary>
@@ -77,8 +81,8 @@ public sealed class ScriptRunner(string databasePath, ITargetDatabase targetData
     public async Task<Execution?> StartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null)
     {
         var job = store.Jobs(jobId).Single();
-        var paths = ScriptList(job.Folder);
-        if (paths.Count == 0) throw new InvalidOperationException("No script matches the file pattern *.sql.");
+        var paths = ScriptList(job);
+        if (paths.Count == 0) throw new InvalidOperationException($"No script matches the file pattern {job.FilePattern}.");
         var connection = store.Connections(job.ConnectionId).Single();
         if (await askPassword(connection) is not { } password) return null;
         var target = new Target(connection.Server, job.Database, connection.Login, password, connection.TrustServerCertificate);
@@ -135,16 +139,6 @@ public sealed class ScriptRunner(string databasePath, ITargetDatabase targetData
         store.FinishPass(execution.Id, pass.Number, result, result);
         return execution with { Scripts = scripts, Passes = [pass with { Result = result }], Result = result };
     }
-
-    /// <summary>The paths of the <c>*.sql</c> files in the folder and its subfolders, relative to it with '/', in run order.</summary>
-    /// <exception cref="DirectoryNotFoundException">The folder is not found.</exception>
-    private static List<string> ScriptList(string folder) =>
-        // shortcut: fixed pattern and whole-path order; #21 brings the file pattern, Exclusions and per-level run order.
-        Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
-            .Where(path => Path.GetExtension(path).Equals(".sql", StringComparison.OrdinalIgnoreCase))
-            .Select(path => Path.GetRelativePath(folder, path).Replace('\\', '/'))
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .ToList();
 
     /// <summary>Runs one Script as one batch in its own session. Returns the error message, or null on success.</summary>
     private async Task<string?> RunScriptAsync(Target target, string path)

@@ -8,7 +8,20 @@ public sealed record Connection(long Id, string Name, string Server, string Logi
 
 /// <summary>A named, reusable definition of what to run: a Connection, a database, a folder and the files in it to run.</summary>
 /// <param name="FilePattern">The file names to run, with '/' for a folder level.</param>
-public sealed record Job(long Id, string Name, long ConnectionId, string Database, string Folder, string FilePattern = "*.sql", bool IncludeSubfolders = true);
+/// <param name="Exclusions">Paths relative to the folder, with '/', that match the pattern but must not run.</param>
+public sealed record Job(long Id, string Name, long ConnectionId, string Database, string Folder, string FilePattern = "*.sql", bool IncludeSubfolders = true,
+    IReadOnlyList<string>? Exclusions = null)
+{
+    public IReadOnlyList<string> Exclusions { get; init; } = Exclusions ?? [];
+
+    // Exclusions are a set: their order does not matter.
+    public bool Equals(Job? other) => other is not null &&
+        (Id, Name, ConnectionId, Database, Folder, FilePattern, IncludeSubfolders) ==
+        (other.Id, other.Name, other.ConnectionId, other.Database, other.Folder, other.FilePattern, other.IncludeSubfolders) &&
+        Exclusions.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(other.Exclusions);
+
+    public override int GetHashCode() => HashCode.Combine(Id, Name, ConnectionId, Database, Folder, FilePattern, IncludeSubfolders);
+}
 
 public enum ScriptStatus { Queued, Running, Succeeded, Failed }
 
