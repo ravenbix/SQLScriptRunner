@@ -77,8 +77,8 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
 
     /// <summary>
     /// Starts a new Execution of the Job: asks for the password, connects once, then runs the Job's <see cref="ScriptList"/>,
-    /// fixed at start, one at a time in run order. Each file is one batch. Each Script's result is saved the moment it
-    /// finishes, and every change is reported to <paramref name="progress"/>.
+    /// fixed at start, one at a time in run order. Each file is read when it starts and run batch by batch. Each Script's result is saved
+    /// the moment it finishes, and every change is reported to <paramref name="progress"/>.
     /// Returns null when the user cancels the password prompt; then nothing runs.
     /// </summary>
     /// <exception cref="InvalidOperationException">No Script matches; nothing was asked or run.</exception>
@@ -125,15 +125,24 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         return execution with { Scripts = scripts, Passes = [pass with { Result = result }], Result = result };
     }
 
-    /// <summary>Runs one Script as one batch in its own session. Returns the error message, or null on success.</summary>
+    /// <summary>
+    /// Reads one Script from disk and runs its batches in its own session. The first batch error stops the Script.
+    /// Returns the error message, or null on success.
+    /// </summary>
     private async Task<string?> RunScriptAsync(Target target, string path)
     {
         try
         {
-            var sql = await File.ReadAllTextAsync(path);
+            var batches = ScriptFile.Split(await ScriptFile.ReadAsync(path));
             await using var session = await targetDatabase.ConnectAsync(target);
-            // shortcut: one file is one batch; #22 splits on GO and reports the line in the file.
-            return await session.ExecuteBatchAsync(sql) is { } error ? $"Line {Math.Max(error.Line, 1)} (batch 1): {error.Message}" : null;
+            foreach (var batch in batches)
+                for (var run = 0; run < batch.Count; run++)
+                    if (await session.ExecuteBatchAsync(batch.Sql) is { } error) return batch.ErrorText(error);
+            return null;
+        }
+        catch (NotSupportedException ex)
+        {
+            return ex.Message;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TargetConnectionException)
         {
