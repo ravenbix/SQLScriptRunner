@@ -149,6 +149,22 @@ public sealed class ProgressTests : IDisposable
         Assert.Null(runner.RunningMessages(execution!.Id, "a.sql"));
     }
 
+    [Fact]
+    public async Task Messages_after_the_first_megabyte_are_replaced_by_one_truncation_line()
+    {
+        workspace.Script("a.sql", "select 1");
+        var line = new string('x', 999);
+        target.Messages = _ => Enumerable.Repeat(line, 1100);
+        var (runner, job) = DevJob();
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"));
+
+        // Each line takes 1000 bytes with its line break, so 1048 lines fit in 1 MB (1,048,576 bytes).
+        var expected = string.Concat(Enumerable.Repeat(line + "\n", 1048)) + "…output truncated\n";
+        Assert.Equal(expected, execution!.Scripts[0].Messages);
+        Assert.Equal(expected, workspace.Runner(target).GetExecution(execution.Id)!.Scripts[0].Messages);
+    }
+
     private (ScriptRunner Runner, Job Job) DevJob(int threads = 4, TimeProvider? time = null)
     {
         var runner = workspace.Runner(target, time: time);

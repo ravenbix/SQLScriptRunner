@@ -266,14 +266,23 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     public string? RunningMessages(long executionId, string path) =>
         runningMessages.TryGetValue((executionId, path), out var messages) ? messages.ToString() : null;
 
-    /// <summary>The messages of one Attempt, one per line. Lines can come from any thread.</summary>
+    /// <summary>The messages of one Attempt, one per line: at most 1 MB (UTF-8), then one truncation line. Lines can come from any thread.</summary>
     private sealed class MessageLog
     {
+        private const int Limit = 1024 * 1024;
         private readonly System.Text.StringBuilder text = new();
+        private int bytes;
+        private bool truncated;
 
         public void Add(string line)
         {
-            lock (text) text.Append(line).Append('\n');
+            lock (text)
+            {
+                if (truncated) return;
+                bytes += System.Text.Encoding.UTF8.GetByteCount(line) + 1;
+                truncated = bytes > Limit;
+                text.Append(truncated ? "…output truncated" : line).Append('\n');
+            }
         }
 
         public override string ToString()
