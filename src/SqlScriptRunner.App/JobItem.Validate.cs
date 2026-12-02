@@ -109,7 +109,10 @@ public sealed partial class JobItem
     /// </summary>
     private void ShowNewMarks()
     {
-        ShowFiles();
+        // Marks the listed files again without reading the folder: this runs on the UI thread as a Pass starts.
+        var notInLast = ScriptRunner.NewScripts(SetupFiles.Select(f => f.RelativePath), current);
+        foreach (var file in SetupFiles) file.NotInLast = notInLast.Contains(file.RelativePath);
+        foreach (var name in new[] { nameof(NewFilterText), nameof(SetupPatternNotices), nameof(VisibleSetupFiles) }) OnPropertyChanged(name);
         if (Validation is { } validation)
         {
             ValidationScripts = Items(validation);

@@ -722,8 +722,13 @@ public sealed partial class SetupFileItem(string relativePath, bool included, Ac
 
     public bool IsExcluded => !IsIncluded;
 
+    /// <summary>The Job has an Execution and the file is not in its script list.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNew))]
+    public partial bool NotInLast { get; set; } = notInLast;
+
     /// <summary>In the Job's script list now but not in the most recent Execution's (US-2).</summary>
-    public bool IsNew => IsIncluded && notInLast;
+    public bool IsNew => IsIncluded && NotInLast;
 
     public const string NewTip = "New: this Script was not in the script list of the most recent Execution. The marks clear when the next Execution starts.";
 
