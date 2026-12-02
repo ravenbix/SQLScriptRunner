@@ -122,6 +122,62 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Connections_tab()
+    {
+        screens.Runner.AddConnection("Archive", "sql03.corp.local", "reader", "Archive");
+        var viewModel = await FakeJobs();
+        var window = screens.MainWindow(viewModel);
+        await viewModel.GoCommand.ExecuteAsync("connections");
+        viewModel.SelectedConnection = viewModel.ConnectionItems.Single(c => c.Name == "SQL01 test");
+        screens.Target.ConnectError = _ => "Login failed for user 'deploy_svc'.";
+        await viewModel.SelectedConnection.TestCommand.ExecuteAsync(null);
+
+        Assert.True(File.Exists(Screens.Png(window, "connections-tab")));
+    }
+
+    [AvaloniaFact]
+    public async Task Connections_tab_with_unsaved_changes_on_an_unused_connection()
+    {
+        var viewModel = await FakeJobs();
+        var window = screens.MainWindow(viewModel);
+        // After the window, which sets the real dialog.
+        viewModel.AskNewConnection = () => Task.FromResult<Core.Connection?>(screens.Runner.AddConnection("Archive", "sql03.corp.local", "reader", "Archive"));
+        await viewModel.GoCommand.ExecuteAsync("connections");
+        await viewModel.NewConnectionCommand.ExecuteAsync(null);
+        viewModel.SelectedConnection!.EditServer = "sql04.corp.local";
+
+        Assert.True(File.Exists(Screens.Png(window, "connections-unsaved")));
+        viewModel.SelectedConnection.DiscardCommand.Execute(null); // so the window closes without the question
+    }
+
+    [AvaloniaFact]
+    public async Task Saving_a_connection_leaves_the_setup_form_of_its_jobs_without_changes()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = MainViewModel.SetupTab;
+        screens.MainWindow(viewModel);
+        await viewModel.GoCommand.ExecuteAsync("connections");
+        viewModel.SelectedConnection = viewModel.ConnectionItems.Single(c => c.Name == "SQL01 test");
+        viewModel.SelectedConnection.EditServer = "sql09.corp.local";
+        viewModel.SelectedConnection.SaveCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        await viewModel.GoCommand.ExecuteAsync("jobs");
+        Dispatcher.UIThread.RunJobs();
+
+        var job = viewModel.SelectedJob!;
+        Assert.Equal(("Release 44", "Sales", false), (job.Name, job.SetupDatabase, job.IsDirty));
+        Assert.Equal("sql09.corp.local, SQL login deploy_svc", job.SetupServerText);
+    }
+
+    [AvaloniaFact]
+    public void Confirm_dialog()
+    {
+        var dialog = screens.Show(new ConfirmDialog("Delete the Connection Archive?"));
+
+        Assert.True(File.Exists(Screens.Png(dialog, "dialog-confirm")));
+    }
+
+    [AvaloniaFact]
     public void Sign_in_dialog()
     {
         var connection = screens.Runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");

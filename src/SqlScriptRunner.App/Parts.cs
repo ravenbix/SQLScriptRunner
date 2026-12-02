@@ -21,3 +21,8 @@ public sealed partial class JobsView : UserControl
 {
     public JobsView() => InitializeComponent();
 }
+
+public sealed partial class ConnectionsView : UserControl
+{
+    public ConnectionsView() => InitializeComponent();
+}

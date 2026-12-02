@@ -179,7 +179,8 @@ public sealed partial class MainViewModel : ObservableObject
         Connections = Runner.Connections();
         foreach (var job in Jobs) job.Reload();
         foreach (var gone in ConnectionItems.Where(i => Connections.All(c => c.Id != i.Connection.Id)).ToList()) ConnectionItems.Remove(gone);
-        // shortcut: a renamed Connection keeps its place in the list until the app starts again; moving the selected row clears the selection.
+        // shortcut: a renamed Connection keeps its place in the list until the app starts again (moving the selected row clears the
+        // selection); sort in place, keeping the selection, when a user finds the order confusing.
         foreach (var added in Connections.Where(c => ConnectionItems.All(i => i.Connection.Id != c.Id)))
             ConnectionItems.Insert(ConnectionItems.TakeWhile(i => string.CompareOrdinal(i.Name, added.Name) < 0).Count(), new ConnectionItem(added, this));
         OnPropertyChanged(nameof(ConnectionCountText));
