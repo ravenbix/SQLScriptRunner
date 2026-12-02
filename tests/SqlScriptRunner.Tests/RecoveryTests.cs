@@ -50,6 +50,42 @@ public sealed class RecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task Recovery_that_only_cancels_queued_scripts_leaves_an_error_on_the_job()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        workspace.Script("b.sql", "select 'b'");
+        var runner = workspace.Runner(target);
+        var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
+        var job = runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder);
+        using var crash = new CrashAtFirstReport();
+        // The first report comes when the Pass is recorded, before any Script starts.
+        var pass = Task.Run(() => runner.StartAsync(job.Id, Password("pw"), crash));
+        await crash.Recorded.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        workspace.Runner(target).RecoverInterrupted();
+
+        Assert.Equal("Pass 1 of Execution 1 was interrupted: 2 Scripts were marked Cancelled.", workspace.Runner(target).LastError(job.Id));
+        crash.Release.Set();
+        await Assert.ThrowsAnyAsync<Exception>(() => pass);
+    }
+
+    /// <summary>Holds the Pass at its first report, as if the app had stopped there, and throws when released.</summary>
+    private sealed class CrashAtFirstReport : IProgress<Execution>, IDisposable
+    {
+        public TaskCompletionSource Recorded { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public ManualResetEventSlim Release { get; } = new();
+
+        public void Report(Execution value)
+        {
+            Recorded.TrySetResult();
+            Release.Wait(TimeSpan.FromSeconds(10));
+            throw new InvalidOperationException("The app crashed.");
+        }
+
+        public void Dispose() => Release.Dispose();
+    }
+
+    [Fact]
     public void Recovery_does_nothing_when_no_pass_was_in_progress()
     {
         Assert.Null(workspace.Runner(target).RecoverInterrupted());

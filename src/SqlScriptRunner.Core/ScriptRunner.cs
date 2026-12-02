@@ -313,8 +313,12 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             var changed = scripts.Select((s, i) => (Ordinal: i, Script: s)).Where(c => c.Script != execution.Scripts[c.Ordinal]).ToList();
             store.UpdateScripts(id, changed);
             store.FinishPass(id, pass.Number, Result(scripts.Where(s => s.Pass == pass.Number).ToList()), Result(scripts));
-            SetPassError(execution with { Scripts = scripts });
             var (failed, cancelled) = (changed.Count(c => c.Script.Status == ScriptStatus.Failed), changed.Count(c => c.Script.Status == ScriptStatus.Cancelled));
+            // Each Job that recovery changed keeps an error (US-7), also when no Script failed.
+            if (failed > 0) SetPassError(execution with { Scripts = scripts });
+            else if (cancelled > 0)
+                store.SetLastError(execution.JobId, $"Pass {pass.Number} of Execution {execution.Number} was interrupted: " +
+                    $"{Scripts(cancelled)} {(cancelled == 1 ? "was" : "were")} marked Cancelled.");
             interrupted += failed;
             lines.Add($"In {store.Jobs(execution.JobId).Single().Name} on {pass.ServerName}, " +
                 $"{Scripts(failed)} {(failed == 1 ? "was" : "were")} marked Failed (Interrupted) and " +
