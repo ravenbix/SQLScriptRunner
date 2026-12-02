@@ -64,8 +64,8 @@ public static partial class ScriptFile
     public static IReadOnlyList<Batch> Split(string text)
     {
         var batches = new List<Batch>();
+        if (SqlcmdRegex().IsMatch(Code(text, keepNames: true))) throw new NotSupportedException("SQLCMD syntax isn't supported");
         var code = Code(text);
-        if (SqlcmdRegex().IsMatch(code)) throw new NotSupportedException("SQLCMD syntax isn't supported");
         var start = 0;
         var startLine = 1;
         var lineNumber = 0;
@@ -112,9 +112,10 @@ public static partial class ScriptFile
 
     /// <summary>
     /// The text with every character inside a comment, a string or a quoted identifier replaced by a space, line breaks
-    /// kept. It has the same length as the text, so positions and lines match.
+    /// kept. It has the same length as the text, so positions and lines match. With <paramref name="keepNames"/>, a [quoted name]
+    /// keeps its characters: it is neither a string nor a comment, so SQLCMD replaces a variable in it.
     /// </summary>
-    private static string Code(string text)
+    private static string Code(string text, bool keepNames = false)
     {
         var code = new StringBuilder(text);
         var commentDepth = 0; // block comments nest
@@ -125,6 +126,7 @@ public static partial class ScriptFile
             var c = text[i];
             var next = i + 1 < text.Length ? text[i + 1] : '\0';
             var masked = 1;
+            var keep = keepNames && closingQuote == ']';
             if (c is '\n' or '\r')
             {
                 inLineComment = false;
@@ -145,7 +147,7 @@ public static partial class ScriptFile
             else if (c is '\'' or '"') closingQuote = c;
             else if (c == '[') closingQuote = ']';
             else continue;
-            for (var j = 0; j < masked; j++) code[i + j] = ' ';
+            if (!keep) for (var j = 0; j < masked; j++) code[i + j] = ' ';
             i += masked - 1;
         }
         return code.ToString();
