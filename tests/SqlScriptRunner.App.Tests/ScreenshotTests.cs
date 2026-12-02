@@ -480,6 +480,25 @@ public sealed class ScreenshotTests : IDisposable
         Assert.True(File.Exists(Screens.Png(window, "connections-remember-password")));
     }
 
+    [AvaloniaFact]
+    public async Task Validate_tab_before_and_after_a_validation_with_an_invalid_script()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = MainViewModel.ValidateTab;
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+        var before = Screens.Png(window, "validate-not-validated");
+        screens.Target.ParseError = sql => sql.Contains("procedure") ? "Incorrect syntax near 'select'." : null;
+        File.AppendAllText(Path.Combine(job.Job.Folder, "02_Views", "v_orders.sql"), "\nGO\nselect $(Env)\n");
+
+        await job.ValidateCommand.ExecuteAsync(null);
+
+        Assert.Equal((2, 2), (job.Validation!.Valid, job.Validation.Invalid));
+        Assert.True(File.Exists(before));
+        Assert.True(File.Exists(Screens.Png(window, "validate-results")));
+    }
+
     /// <summary>On Windows the form shows Windows sign-in without a login; elsewhere it shows the warning.</summary>
     [AvaloniaFact]
     public async Task Connections_tab_with_windows_sign_in()
