@@ -36,7 +36,9 @@ public sealed class App : Application
                 : OperatingSystem.IsLinux() ? SecretServiceSecretStore.IfAvailable()
                 : null;
             var runner = new ScriptRunner(ScriptRunner.DatabasePath(Options.DataFolder), new SqlServerTargetDatabase(), secretStore: secrets);
-            desktop.MainWindow = new MainWindow(new MainViewModel(runner)) { Title = Options.WindowTitle };
+            // Program holds the data folder for this instance, so no other window's Pass is in progress here.
+            var crashWarning = runner.RecoverInterrupted();
+            desktop.MainWindow = new MainWindow(new MainViewModel(runner) { CrashWarning = crashWarning }) { Title = Options.WindowTitle };
         }
         base.OnFrameworkInitializationCompleted();
     }
