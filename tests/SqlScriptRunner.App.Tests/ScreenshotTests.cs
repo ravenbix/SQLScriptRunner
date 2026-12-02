@@ -574,6 +574,30 @@ public sealed class ScreenshotTests : IDisposable
         Assert.True(File.Exists(Screens.Png(window, "validate-results")));
     }
 
+    [AvaloniaFact]
+    public async Task Setup_and_validate_with_new_marks_and_the_pattern_notice()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = MainViewModel.SetupTab;
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+        Directory.CreateDirectory(Path.Combine(job.Job.Folder, "04_Data"));
+        File.WriteAllText(Path.Combine(job.Job.Folder, "04_Data", "seed.sql"), "insert dbo.customers values (1)");
+        File.WriteAllText(Path.Combine(job.Job.Folder, "04_Data", "seed_orders.prc"), "insert dbo.orders values (1)");
+        job.SetupPattern = "*.sql;*.prc";
+        job.SaveCommand.Execute(null);
+
+        Assert.Equal("New 2", job.NewFilterText);
+        Assert.True(File.Exists(Screens.Png(window, "setup-new-marks")));
+        viewModel.JobTab = MainViewModel.ValidateTab;
+        await job.ValidateCommand.ExecuteAsync(null);
+
+        Assert.Equal("New 2", job.ValidationNewText);
+        Assert.Single(job.ValidatePatternNotices);
+        Assert.True(File.Exists(Screens.Png(window, "validate-new-marks")));
+    }
+
     /// <summary>On Windows the form shows Windows sign-in without a login; elsewhere it shows the warning.</summary>
     [AvaloniaFact]
     public async Task Connections_tab_with_windows_sign_in()
