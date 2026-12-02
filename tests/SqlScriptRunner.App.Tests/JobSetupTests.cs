@@ -283,6 +283,7 @@ public sealed class JobSetupTests : IDisposable
     public void A_job_whose_folder_is_not_found_cannot_start_but_can_be_edited_and_saved()
     {
         var missing = Path.Combine(workspace.ScriptFolder, "missing");
+        workspace.Script("a.sql", "select 1");
         runner.UpdateJob(Saved("Release 44") with { Folder = missing });
         var job = ViewModel().SelectedJob!;
 

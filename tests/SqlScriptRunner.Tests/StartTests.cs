@@ -166,6 +166,52 @@ public sealed class StartTests : IDisposable
     }
 
     [Fact]
+    public async Task Start_runs_the_saved_script_list_its_pattern_subfolders_and_exclusions_in_run_order()
+    {
+        workspace.Script("2_views/v.sql", "select 2");
+        workspace.Script("10_tables/t.sql", "select 10");
+        workspace.Script("10_tables/old.sql", "select 'old'");
+        workspace.Script("10_tables/notes.txt", "not a script");
+        var (runner, job) = DevJob();
+        runner.UpdateJob(job with { FilePattern = "*.sql;*.txt", Exclusions = [@"10_tables\old.sql", "10_tables/notes.txt"] });
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"));
+
+        Assert.Equal(["10_tables/t.sql", "2_views/v.sql"], execution!.Scripts.Select(s => s.Path));
+        Assert.Equal(["select 10", "select 2"], target.Executed.Select(e => e.Sql));
+    }
+
+    [Fact]
+    public async Task When_every_matching_script_is_excluded_nothing_starts()
+    {
+        workspace.Script("a.sql", "select 1");
+        var (runner, job) = DevJob();
+        runner.UpdateJob(job with { FilePattern = "a.sql", Exclusions = ["a.sql"] });
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.StartAsync(job.Id, Password("pw")));
+
+        Assert.Equal("No script matches the file pattern a.sql.", error.Message);
+    }
+
+    [Fact]
+    public async Task An_execution_fixes_its_script_list_when_it_starts()
+    {
+        workspace.Script("a.sql", "select 1");
+        target.BatchError = _ =>
+        {
+            workspace.Script("b.sql", "select 2");
+            return null;
+        };
+        var (runner, job) = DevJob();
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"));
+
+        Assert.Equal(["a.sql"], execution!.Scripts.Select(s => s.Path));
+        Assert.Equal(["a.sql"], runner.GetExecution(execution.Id)!.Scripts.Select(s => s.Path));
+        Assert.Equal(["select 1"], target.Executed.Select(e => e.Sql));
+    }
+
+    [Fact]
     public async Task A_connection_that_trusts_the_server_certificate_starts_with_a_target_that_trusts_it()
     {
         workspace.Script("a.sql", "select 1");
