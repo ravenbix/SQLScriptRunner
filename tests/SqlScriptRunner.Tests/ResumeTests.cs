@@ -92,15 +92,16 @@ public sealed class ResumeTests : IDisposable
         Assert.Equal(["select 'a'", "select 'b'"], target.Executed.Select(e => e.Sql));
         Assert.All(target.Executed, e => Assert.Equal(new Target("sql01", "AppDb", "deployer", "pw"), e.Target));
         Assert.Equal(["a.sql", "b.sql"], execution!.Scripts.Select(s => s.Path));
-        Assert.Equal(new Settings(1, false, false), execution.Settings);
+        Assert.Equal(new Settings(1, false, true), execution.Settings);
     }
 
     [Fact]
-    public async Task A_script_deleted_from_disk_fails_with_a_file_not_found_error()
+    public async Task With_validate_before_running_off_a_script_deleted_from_disk_fails_with_a_file_not_found_error()
     {
         workspace.Script("a.sql", "select 'a'");
         target.BatchError = _ => "Deploy check failed";
         var (runner, job) = DevJob();
+        runner.SaveGlobalDefaults(runner.GlobalDefaults() with { ValidateBeforeRunning = false });
         var first = await runner.StartAsync(job.Id, Password("pw"));
         File.Delete(Path.Combine(workspace.ScriptFolder, "a.sql"));
 

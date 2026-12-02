@@ -138,6 +138,10 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// Returns null when the user cancels the password prompt; then nothing runs.
     /// </summary>
     /// <exception cref="InvalidOperationException">No Script matches; nothing was asked or run.</exception>
+    /// <exception cref="ValidationFailedException">
+    /// Validate before running is on and a Script is Invalid; nothing ran and no Execution is recorded. Resume and Rerun selected validate
+    /// only the Scripts that their Pass runs, when the Execution recorded the setting on.
+    /// </exception>
     /// <exception cref="DirectoryNotFoundException">The Job's folder is not found; nothing was asked or run.</exception>
     /// <exception cref="TargetConnectionException">
     /// The connection failed, or the Connection has a <see cref="Connection.Warning"/>; no Script ran and no Execution is recorded.
@@ -150,11 +154,10 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             var paths = ScriptList(job);
             if (paths.Count == 0) throw new InvalidOperationException($"No script matches the file pattern {job.FilePattern}.");
             var connection = store.Connections(job.ConnectionId).Single();
-            // shortcut: settings come from the Global defaults only and the Pass runs without validation, and records that; #33
-            // resolves Overrides, #30 records its setting instead.
-            var settings = store.GlobalDefaults() with { ValidateBeforeRunning = false };
+            // shortcut: settings come from the Global defaults only; #33 resolves Overrides.
+            var settings = store.GlobalDefaults();
             return RunPassAsync(connection, job.Database, job.Folder, PassKind.Start, askPassword, progress,
-                pass => store.AddExecution(job, connection, paths, settings, pass));
+                settings.ValidateBeforeRunning ? paths : null, pass => store.AddExecution(job, connection, paths, settings, pass));
         });
 
     /// <summary>
@@ -194,7 +197,8 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
                 .Where(x => x.s.Status is ScriptStatus.Failed or ScriptStatus.Cancelled && chosen(x.s)).Select(x => x.i).ToList();
             if (ordinals.Count == 0) throw new InvalidOperationException("No Failed or Cancelled Script is chosen.");
             var (connection, folder) = store.Recorded(executionId);
-            return RunPassAsync(connection, connection.DefaultDatabase, folder, kind, askPassword, progress, pass =>
+            var validate = execution.Settings.ValidateBeforeRunning ? ordinals.Select(i => execution.Scripts[i].Path).ToList() : null;
+            return RunPassAsync(connection, connection.DefaultDatabase, folder, kind, askPassword, progress, validate, pass =>
             {
                 pass = pass with { Number = execution.Passes.Count + 1 };
                 store.AddPass(executionId, pass, ordinals);
@@ -229,19 +233,35 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     }
 
     /// <summary>
-    /// Signs in, connects once, then records the Pass with <paramref name="record"/>, which returns the Execution with the Pass's Scripts
-    /// Queued, and runs them. Returns null when the user cancels the password prompt.
+    /// The Target with the remembered password, or the one the user enters; Windows sign-in needs none. Null when the user cancels the
+    /// password prompt.
     /// </summary>
-    private async Task<Execution?> RunPassAsync(Connection connection, string database, string folder, PassKind kind,
-        Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress, Func<Pass, Execution> record)
+    /// <exception cref="TargetConnectionException">The Connection has a <see cref="Connection.Warning"/>.</exception>
+    private async Task<Target?> SignInAsync(Connection connection, string database, Func<Connection, Task<string?>> askPassword)
     {
         if (connection.Warning is { } warning) throw new TargetConnectionException(warning);
         var password = connection.SignIn == SignIn.Windows ? "" : RememberedPassword(connection.Id) ?? await askPassword(connection);
-        if (password is null) return null;
-        var target = new Target(connection.Server, database, connection.Login, password, connection.TrustServerCertificate, connection.SignIn);
+        return password is null ? null
+            : new Target(connection.Server, database, connection.Login, password, connection.TrustServerCertificate, connection.SignIn);
+    }
+
+    /// <summary>
+    /// Signs in, connects once and validates the <paramref name="validate"/> Scripts, if any, then records the Pass with
+    /// <paramref name="record"/>, which returns the Execution with the Pass's Scripts Queued, and runs them. Returns null when the user
+    /// cancels the password prompt.
+    /// </summary>
+    /// <exception cref="ValidationFailedException">A Script to validate is Invalid; nothing is recorded.</exception>
+    private async Task<Execution?> RunPassAsync(Connection connection, string database, string folder, PassKind kind,
+        Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress, IReadOnlyList<string>? validate, Func<Pass, Execution> record)
+    {
+        if (await SignInAsync(connection, database, askPassword) is not { } target) return null;
         SessionIdentity identity;
         await using (var session = await targetDatabase.ConnectAsync(target))
+        {
             identity = await session.IdentityAsync();
+            if (validate is not null && await ValidateAsync(session, folder, validate) is { Invalid: > 0 } validation)
+                throw new ValidationFailedException(validation);
+        }
         var execution = record(new Pass(1, kind, time.GetUtcNow(), Environment.UserName, identity.Login, identity.ServerName, identity.Database));
         var pass = execution.Passes[^1];
         var settings = execution.Settings;

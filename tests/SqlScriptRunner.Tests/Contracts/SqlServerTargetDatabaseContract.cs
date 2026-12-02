@@ -229,6 +229,48 @@ public sealed class SqlServerScriptFailureTests : IClassFixture<SqlServerFixture
     }
 }
 
+/// <summary>A Validation against a real SQL Server executes nothing (ADR-0003). Skips when SSR_TEST_SQLSERVER is not set.</summary>
+public sealed class SqlServerValidationTests : IClassFixture<SqlServerFixture>, IDisposable
+{
+    private readonly SqlServerFixture fixture;
+    private readonly TempWorkspace workspace;
+
+    public SqlServerValidationTests(SqlServerFixture fixture)
+    {
+        Assert.SkipWhen(SqlServerFixture.Server is null, $"Set {SqlServerFixture.Variable} to run the SQL Server contract suite.");
+        this.fixture = fixture;
+        workspace = new();
+    }
+
+    public void Dispose() => workspace.Dispose();
+
+    [Fact]
+    public async Task A_validation_executes_nothing_also_for_a_script_that_turns_parseonly_off()
+    {
+        var table = "validate_" + Guid.NewGuid().ToString("N");
+        workspace.Script("1_create.sql", $"create table dbo.{table}_1 (x int)\nGO\ninsert dbo.{table}_1 values (1)\n");
+        workspace.Script("2_off.sql", $"set parseonly off\ncreate table dbo.{table}_2 (x int)\n");
+        workspace.Script("3_off_alone.sql", $"SET PARSEONLY OFF\nGO\ncreate table dbo.{table}_3 (x int)\n");
+        workspace.Script("4_syntax.sql", $"create table dbo.{table}_4 (x int)\nGO\n\nselec * from dbo.{table}_4\n");
+        workspace.Script("5_last.sql", $"create table dbo.{table}_5 (x int)\n");
+        var runner = workspace.Runner(new SqlServerTargetDatabase(fixture.Template));
+        var connection = runner.AddConnection("Contract", fixture.Template.DataSource, fixture.Template.UserID, fixture.DatabaseName);
+        var job = runner.AddJob("Validate", connection.Id, fixture.DatabaseName, workspace.ScriptFolder);
+
+        var validation = await runner.ValidateAsync(job.Id, TempWorkspace.Password(fixture.Template.Password));
+
+        await using var check = new SqlConnection(
+            new SqlConnectionStringBuilder(fixture.Template.ConnectionString) { InitialCatalog = fixture.DatabaseName }.ConnectionString);
+        await check.OpenAsync();
+        await using var command = new SqlCommand($"select count(*) from sys.tables where name like '{table}%';", check);
+        Assert.Equal(0, (int)(await command.ExecuteScalarAsync())!);
+        Assert.Equal([true, false, false, false, true], validation!.Scripts.Select(s => s.IsValid));
+        Assert.StartsWith("Line 1 (batch 1): PARSEONLY", validation.Scripts[1].Error);
+        Assert.StartsWith("Line 1 (batch 1): PARSEONLY", validation.Scripts[2].Error);
+        Assert.StartsWith("Line 4 (batch 2): Incorrect syntax", validation.Scripts[3].Error);
+    }
+}
+
 /// <summary>Creates a throwaway database for one test class and drops it afterwards.</summary>
 public sealed class SqlServerFixture : IAsyncLifetime
 {
