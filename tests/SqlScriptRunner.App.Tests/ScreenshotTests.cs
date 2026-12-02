@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace SqlScriptRunner.App.Tests;
 
@@ -238,6 +239,50 @@ public sealed class ScreenshotTests : IDisposable
 
         Assert.Equal((7, 1, 52), (job.Succeeded, job.Failed, job.Cancelled));
         Assert.True(File.Exists(path));
+    }
+
+    /// <summary>
+    /// 60 Scripts on 4 threads: Script 7 failed in Pass 1, so 52 were Cancelled. First, Scripts 7 and 9 are selected for Rerun selected.
+    /// Then the Resume Pass runs with Script 7 selected: Scripts that succeeded earlier are pale green and Script 7 shows both Attempts.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Execution_resumed()
+    {
+        screens.Runner.SaveGlobalDefaults(screens.Runner.GlobalDefaults() with { Threads = 4, StopOnFailure = true });
+        screens.Target.ServerName = _ => "SQL01";
+        var broken = true;
+        screens.Target.BatchError = sql => broken && sql.Contains("dbo.missing") ? "Invalid object name 'dbo.missing'." : null;
+        var connection = screens.Runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");
+        screens.Runner.AddJob("Release 45", connection.Id, "Sales", screens.Folder("release-45", Enumerable.Range(1, 60)
+            .Select(i => ($"{(i - 1) / 20 + 1:00}_Part/{i:000}_change.sql", i == 7 ? "select * from dbo.missing where 7 = 7" : $"select {i}"))
+            .ToArray()));
+        var viewModel = new MainViewModel(screens.Runner);
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
+        list.SelectedItems!.Add(job.Scripts[6]);
+        list.SelectedItems!.Add(job.Scripts[8]);
+        var selection = Screens.Png(window, "execution-rerun-selection");
+        Assert.True(job.RerunSelectedCommand.CanExecute(null));
+
+        broken = false;
+        var hold = new TaskCompletionSource();
+        screens.Target.WhileRunning = sql => int.Parse(sql.Split(' ')[^1]) > 12 ? hold.Task : Task.CompletedTask;
+        var resume = job.ResumeCommand.ExecuteAsync(null);
+        for (var waited = 0; job.Running < 4; waited += 20)
+        {
+            Assert.True(waited < 10_000, $"The Resume did not reach 4 Running Scripts: {job.Running} running, {job.LastError}, {resume.Exception}.");
+            await Task.Delay(20);
+        }
+        job.SelectedScript = job.Scripts[6];
+        var resumed = Screens.Png(window, "execution-resumed");
+        hold.SetResult();
+        await resume;
+
+        Assert.Equal(["Pass 1: Failed", "Pass 2: Succeeded"], job.Scripts[6].Attempts.Select(a => a.Text));
+        Assert.True(File.Exists(selection) && File.Exists(resumed));
     }
 
     /// <summary>60 Scripts on 4 threads: the user cancelled while 5 to 8 run, so the band says Cancelling… and the rest are Cancelled.</summary>

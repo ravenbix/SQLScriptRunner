@@ -143,43 +143,108 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// The connection failed, or the Connection has a <see cref="Connection.Warning"/>; no Script ran and no Execution is recorded.
     /// </exception>
     /// <remarks>A Pass that fails to start or ends with a failed Script leaves its error on the Job: see <see cref="LastError"/>.</remarks>
-    public async Task<Execution?> StartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null)
+    public Task<Execution?> StartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null) =>
+        WithLastErrorAsync(jobId, () =>
+        {
+            var job = store.Jobs(jobId).Single();
+            var paths = ScriptList(job);
+            if (paths.Count == 0) throw new InvalidOperationException($"No script matches the file pattern {job.FilePattern}.");
+            var connection = store.Connections(job.ConnectionId).Single();
+            // shortcut: settings come from the Global defaults only and the Pass runs without validation, and records that; #33
+            // resolves Overrides, #30 records its setting instead.
+            var settings = store.GlobalDefaults() with { ValidateBeforeRunning = false };
+            return RunPassAsync(connection, job.Database, job.Folder, PassKind.Start, askPassword, progress,
+                pass => store.AddExecution(job, connection, paths, settings, pass));
+        });
+
+    /// <summary>
+    /// Starts a Resume Pass of the Execution: like <see cref="StartAsync"/>, but it runs only the Failed and Cancelled Scripts, each in a
+    /// new Attempt, with the script list, Connection, database and settings that the Execution recorded. Succeeded Scripts keep their
+    /// status. Returns null when the user cancels the password prompt; then nothing runs.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The Execution is not the Job's most recent, has a Pass in progress, or has no Failed or Cancelled Script; nothing ran.
+    /// </exception>
+    /// <exception cref="TargetConnectionException">The connection failed; no Script ran and no Pass is recorded.</exception>
+    public Task<Execution?> ResumeAsync(long executionId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null) =>
+        RerunAsync(executionId, PassKind.Resume, _ => true, askPassword, progress);
+
+    /// <summary>
+    /// Starts a Rerun selected Pass of the Execution: like <see cref="ResumeAsync"/>, but it runs only the chosen Scripts that are Failed or
+    /// Cancelled. <paramref name="paths"/> are Script paths as the Execution lists them.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">As for <see cref="ResumeAsync"/>, or no chosen Script is Failed or Cancelled.</exception>
+    public Task<Execution?> RerunSelectedAsync(long executionId, IEnumerable<string> paths, Func<Connection, Task<string?>> askPassword,
+        IProgress<Execution>? progress = null)
+    {
+        var chosen = paths.ToHashSet();
+        return RerunAsync(executionId, PassKind.RerunSelected, s => chosen.Contains(s.Path), askPassword, progress);
+    }
+
+    private Task<Execution?> RerunAsync(long executionId, PassKind kind, Func<Script, bool> chosen, Func<Connection, Task<string?>> askPassword,
+        IProgress<Execution>? progress)
+    {
+        var execution = store.GetExecution(executionId) ?? throw new InvalidOperationException("The Execution is not found.");
+        return WithLastErrorAsync(execution.JobId, () =>
+        {
+            if (store.LastExecutionId(execution.JobId) != execution.Id)
+                throw new InvalidOperationException("Only the most recent Execution can be resumed.");
+            if (execution.Result is null) throw new InvalidOperationException("The Execution has a Pass in progress.");
+            var ordinals = execution.Scripts.Select((s, i) => (s, i))
+                .Where(x => x.s.Status is ScriptStatus.Failed or ScriptStatus.Cancelled && chosen(x.s)).Select(x => x.i).ToList();
+            if (ordinals.Count == 0) throw new InvalidOperationException("No Failed or Cancelled Script is chosen.");
+            var (connection, folder) = store.Recorded(executionId);
+            return RunPassAsync(connection, connection.DefaultDatabase, folder, kind, askPassword, progress, pass =>
+            {
+                pass = pass with { Number = execution.Passes.Count + 1 };
+                store.AddPass(executionId, pass, ordinals);
+                var scripts = execution.Scripts.ToArray();
+                foreach (var i in ordinals)
+                    scripts[i] = new Script(scripts[i].Path, ScriptStatus.Queued, Pass: pass.Number,
+                        EarlierAttempts: [.. scripts[i].EarlierAttempts, scripts[i] with { EarlierAttempts = [], Messages = "" }]);
+                return execution with { Scripts = scripts, Passes = [.. execution.Passes, pass], Result = null };
+            });
+        });
+    }
+
+    /// <summary>Keeps the error of a Pass that fails to start or ends with a failed Script on the Job: see <see cref="LastError"/>.</summary>
+    private async Task<Execution?> WithLastErrorAsync(long jobId, Func<Task<Execution?>> run)
     {
         Execution? execution;
         try
         {
-            execution = await RunStartAsync(jobId, askPassword, progress);
+            execution = await run();
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or TargetConnectionException)
         {
             store.SetLastError(jobId, ex is TargetConnectionException ? $"Nothing ran: the connection failed. {ex.Message}" : $"Nothing ran. {ex.Message}");
             throw;
         }
-        if (execution?.Scripts.Where(s => s.Status == ScriptStatus.Failed && s.Error != Script.ForceStopped).ToList() is [var first, ..] failed)
-            store.SetLastError(jobId, $"Pass {execution.Passes[^1].Number} of Execution {execution.Number} failed: " +
+        if (execution?.Passes[^1] is { } pass &&
+            execution.Scripts.Where(s => s.Pass == pass.Number && s.Status == ScriptStatus.Failed && s.Error != Script.ForceStopped).ToList()
+                is [var first, ..] failed)
+            store.SetLastError(jobId, $"Pass {pass.Number} of Execution {execution.Number} failed: " +
                 $"{failed.Count} Script{(failed.Count == 1 ? "" : "s")} failed. First: {first.Path}");
         return execution;
     }
 
-    private async Task<Execution?> RunStartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress)
+    /// <summary>
+    /// Signs in, connects once, then records the Pass with <paramref name="record"/>, which returns the Execution with the Pass's Scripts
+    /// Queued, and runs them. Returns null when the user cancels the password prompt.
+    /// </summary>
+    private async Task<Execution?> RunPassAsync(Connection connection, string database, string folder, PassKind kind,
+        Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress, Func<Pass, Execution> record)
     {
-        var job = store.Jobs(jobId).Single();
-        var paths = ScriptList(job);
-        if (paths.Count == 0) throw new InvalidOperationException($"No script matches the file pattern {job.FilePattern}.");
-        var connection = store.Connections(job.ConnectionId).Single();
         if (connection.Warning is { } warning) throw new TargetConnectionException(warning);
         var password = connection.SignIn == SignIn.Windows ? "" : RememberedPassword(connection.Id) ?? await askPassword(connection);
         if (password is null) return null;
-        var target = new Target(connection.Server, job.Database, connection.Login, password, connection.TrustServerCertificate, connection.SignIn);
+        var target = new Target(connection.Server, database, connection.Login, password, connection.TrustServerCertificate, connection.SignIn);
         SessionIdentity identity;
         await using (var session = await targetDatabase.ConnectAsync(target))
             identity = await session.IdentityAsync();
-        var pass = new Pass(1, PassKind.Start, time.GetUtcNow(), Environment.UserName, identity.Login, identity.ServerName, identity.Database);
-
-        // shortcut: settings come from the Global defaults only and the Pass runs without validation, and records that; #33
-        // resolves Overrides, #30 records its setting instead.
-        var settings = store.GlobalDefaults() with { ValidateBeforeRunning = false };
-        var execution = store.AddExecution(job, connection, paths, settings, pass);
+        var execution = record(new Pass(1, kind, time.GetUtcNow(), Environment.UserName, identity.Login, identity.ServerName, identity.Database));
+        var pass = execution.Passes[^1];
+        var settings = execution.Settings;
         var scripts = execution.Scripts.ToArray();
         void Update(Func<int, Script, Script> change)
         {
@@ -204,20 +269,19 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             activePasses.TryRemove(execution.Id, out _);
         }
 
-        var result = Result(scripts);
-        store.FinishPass(execution.Id, pass.Number, result, result);
-        return execution with { Scripts = scripts, Passes = [pass with { Result = result }], Result = result };
+        var (passResult, result) = (Result(scripts.Where(s => s.Pass == pass.Number).ToList()), Result(scripts));
+        store.FinishPass(execution.Id, pass.Number, passResult, result);
+        return execution with { Scripts = scripts, Passes = [.. execution.Passes.SkipLast(1), pass with { Result = passResult }], Result = result };
 
-        // Scripts start in run order, each when a thread is free. After a failure with Stop on first failure, or after Cancel or
-        // Force stop, the queued ones are Cancelled and none starts.
+        // The Pass's Scripts start in run order, each when a thread is free. After a failure with Stop on first failure, or after Cancel
+        // or Force stop, the queued ones are Cancelled and none starts.
         async Task RunScriptsAsync()
         {
             using var threads = new SemaphoreSlim(settings.Threads);
             var running = new List<Task>();
-            for (var i = 0; i < scripts.Length; i++)
+            foreach (var index in Enumerable.Range(0, scripts.Length).Where(i => scripts[i].Pass == pass.Number).ToList())
             {
                 await threads.WaitAsync();
-                var index = i;
                 Update((j, s) => j == index && s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() } : s);
                 if (scripts[index].Status != ScriptStatus.Running) break;
                 running.Add(Task.Run(async () =>
@@ -227,7 +291,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
                     runningMessages[key] = messages;
                     try
                     {
-                        var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[index].Path), messages.Add, active.ForceStop.Token);
+                        var error = await RunScriptAsync(target, Path.Combine(folder, scripts[index].Path), messages.Add, active.ForceStop.Token);
                         var stop = error is not null && settings.StopOnFailure;
                         Update((j, s) => j == index ? s with
                         {

@@ -22,6 +22,8 @@
     <Border DockPanel.Dock="Top" Classes="actions" Margin="0,0,0,12">
       <StackPanel Orientation="Horizontal" Spacing="6">
         <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding StartTip}" />
+        <Button Content="Resume" Command="{Binding ResumeCommand}" ToolTip.Tip="{Binding ResumeTip}" />
+        <Button Content="Rerun selected" Command="{Binding RerunSelectedCommand}" ToolTip.Tip="{Binding RerunSelectedTip}" />
         <Border Classes="rule" BorderThickness="1,0,0,0" Margin="6,3" />
         <Button Content="Cancel…" Command="{Binding CancelCommand}" ToolTip.Tip="{Binding CancelTip}" />
         <Button Content="Force stop…" Classes="danger" Command="{Binding ForceStopCommand}" ToolTip.Tip="{Binding ForceStopTip}" />
@@ -129,8 +131,8 @@
               <TextBlock Grid.Column="4" Classes="colhead" Text="Time" HorizontalAlignment="Right" ToolTip.Tip="Elapsed time while running; duration when finished" />
             </Grid>
           </Border>
-          <!-- Virtualized: only the visible rows exist, so 500 Scripts stay fast. -->
-          <ListBox x:Name="ScriptsList" Classes="dense plain" ItemsSource="{Binding VisibleScripts}">
+          <!-- Virtualized: only the visible rows exist, so 500 Scripts stay fast. Ctrl or Shift selects more than one, for Rerun selected. -->
+          <ListBox x:Name="ScriptsList" Classes="dense plain" ItemsSource="{Binding VisibleScripts}" SelectionMode="Multiple">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="local:ScriptItem">
                 <Grid ColumnDefinitions="48,*,140,70,72" RowDefinitions="Auto,Auto">
@@ -166,6 +168,19 @@
                 <TextBlock VerticalAlignment="Center" Text="{Binding TimeText}" FontFamily="{StaticResource Display}" FontSize="15"
                            ToolTip.Tip="Elapsed time while running; duration when finished" />
               </StackPanel>
+              <!-- Every Attempt, oldest first -->
+              <ItemsControl ItemsSource="{Binding Attempts}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="local:AttemptItem">
+                    <Border Classes="pill" Tag="{Binding Key}" Margin="0,0,6,4" ToolTip.Tip="{Binding Tip}">
+                      <TextBlock Text="{Binding Text}" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
             <Border Grid.Row="1" Classes="notice error" Margin="16,0,16,8" MaxHeight="88" IsVisible="{Binding HasError}">
               <ScrollViewer>
