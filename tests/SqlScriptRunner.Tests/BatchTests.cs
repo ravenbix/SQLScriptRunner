@@ -123,6 +123,24 @@ public sealed class BatchTests : IDisposable
         Assert.Equal(["select 'café'"], ExecutedSql());
     }
 
+    [Theory]
+    [InlineData(":setvar Env Prod")]
+    [InlineData("  :r other.sql")]
+    [InlineData(":connect sql02")]
+    [InlineData("!! dir")]
+    [InlineData("select * from $(Table)")]
+    public async Task A_script_with_SQLCMD_syntax_fails_at_start_and_none_of_its_batches_run(string command)
+    {
+        workspace.Script("a.sql", $"select 1\nGO\n{command}\nselect 2\n");
+        workspace.Script("b.sql", "/*\n:setvar InComment 1\n$(InComment)\n*/\nprint '\n!! in a string $(x)\n' -- $(y)\nexec [$(z)]");
+
+        var execution = await Start();
+
+        Assert.Equal((ScriptStatus.Failed, "SQLCMD syntax isn't supported"), (execution.Scripts[0].Status, execution.Scripts[0].Error));
+        Assert.Equal(ScriptStatus.Succeeded, execution.Scripts[1].Status);
+        Assert.DoesNotContain(ExecutedSql(), sql => sql.Contains("select"));
+    }
+
     private string[] ExecutedSql() => target.Executed.Select(e => e.Sql).ToArray();
 
     private async Task<Execution> Start()

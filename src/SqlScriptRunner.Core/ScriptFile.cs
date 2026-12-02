@@ -47,10 +47,14 @@ public static partial class ScriptFile
     }
 
     /// <summary>Splits a Script on lines that hold only GO or GO n. Batches with only whitespace are dropped.</summary>
+    /// <exception cref="NotSupportedException">
+    /// A line starts with a SQLCMD command, such as :setvar, :r or !!, or code uses a SQLCMD variable such as $(Env).
+    /// </exception>
     public static IReadOnlyList<Batch> Split(string text)
     {
         var batches = new List<Batch>();
         var code = Code(text);
+        if (SqlcmdRegex().IsMatch(code)) throw new NotSupportedException("SQLCMD syntax isn't supported");
         var start = 0;
         var startLine = 1;
         var lineNumber = 0;
@@ -119,4 +123,8 @@ public static partial class ScriptFile
 
     [GeneratedRegex(@"^\s*GO(?:\s+([1-9][0-9]{0,8}))?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex GoRegex();
+
+    // T-SQL never starts a line with ":word" or "!!", so such a line is a SQLCMD command. $(name) is a SQLCMD variable.
+    [GeneratedRegex(@"^[ \t]*(:[a-z]|!!)|\$\(\w+\)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex SqlcmdRegex();
 }
