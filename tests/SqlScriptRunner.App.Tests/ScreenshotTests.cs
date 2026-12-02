@@ -53,6 +53,35 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Crash_recovery_warning_under_the_header_until_it_is_dismissed()
+    {
+        await FakeJobs();
+        var runner = screens.Runner;
+        runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = 1 });
+        var crashed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        screens.Target.WhileRunning = _ =>
+        {
+            crashed.TrySetResult();
+            return new TaskCompletionSource().Task; // the app "crashes" while the first Script runs
+        };
+        var job = runner.AddJob("Index rebuild", runner.Connections()[0].Id, "Sales", screens.Folder("rebuild",
+            ("01_drop.sql", "drop index ix on dbo.orders"), ("02_rebuild.sql", "alter index all on dbo.orders rebuild"),
+            ("03_stats.sql", "update statistics dbo.orders")));
+        _ = runner.StartAsync(job.Id, _ => Task.FromResult<string?>("pw"));
+        await crashed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var warning = runner.RecoverInterrupted(); // at startup, before the window opens
+        var viewModel = new MainViewModel(runner) { JobTab = MainViewModel.ExecutionTab, CrashWarning = warning };
+        var window = screens.MainWindow(viewModel);
+        var band = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "CrashBand");
+
+        Assert.True(band.IsVisible);
+        Assert.True(File.Exists(Screens.Png(window, "crash-warning")));
+        viewModel.DismissCrashWarningCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(band.IsVisible);
+    }
+
+    [AvaloniaFact]
     public async Task Setup_tab_with_unsaved_changes()
     {
         var viewModel = await FakeJobs();

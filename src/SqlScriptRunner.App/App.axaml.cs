@@ -1,6 +1,8 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using SqlScriptRunner.Core;
 using SqlScriptRunner.SqlServer;
 
@@ -9,6 +11,17 @@ namespace SqlScriptRunner.App;
 public sealed class App : Application
 {
     public static AppOptions Options { get; set; } = AppOptions.Parse([]);
+
+    /// <summary>Brings the main window to the front, from any thread. Does nothing before the main window exists.</summary>
+    public static void BringToFront()
+    {
+        if (Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: { } window }) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.Activate();
+        });
+    }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -23,7 +36,9 @@ public sealed class App : Application
                 : OperatingSystem.IsLinux() ? SecretServiceSecretStore.IfAvailable()
                 : null;
             var runner = new ScriptRunner(ScriptRunner.DatabasePath(Options.DataFolder), new SqlServerTargetDatabase(), secretStore: secrets);
-            desktop.MainWindow = new MainWindow(new MainViewModel(runner)) { Title = Options.WindowTitle };
+            // Program holds the data folder for this instance, so no other window's Pass is in progress here.
+            var crashWarning = runner.RecoverInterrupted();
+            desktop.MainWindow = new MainWindow(new MainViewModel(runner) { CrashWarning = crashWarning }) { Title = Options.WindowTitle };
         }
         base.OnFrameworkInitializationCompleted();
     }

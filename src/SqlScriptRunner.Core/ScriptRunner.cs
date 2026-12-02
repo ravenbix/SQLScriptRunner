@@ -244,12 +244,55 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         {
             busyJobs.TryRemove(jobId, out _);
         }
-        if (execution?.Passes[^1] is { } pass &&
-            execution.Scripts.Where(s => s.Pass == pass.Number && s.Status == ScriptStatus.Failed && s.Error != Script.ForceStopped).ToList()
-                is [var first, ..] failed)
-            store.SetLastError(jobId, $"Pass {pass.Number} of Execution {execution.Number} failed: " +
-                $"{failed.Count} Script{(failed.Count == 1 ? "" : "s")} failed. First: {first.Path}");
+        if (execution is not null) SetPassError(execution);
         return execution;
+    }
+
+    /// <summary>Keeps the error of the Execution's latest Pass on its Job when a Script of that Pass failed, except by a force stop.</summary>
+    private void SetPassError(Execution execution)
+    {
+        var pass = execution.Passes[^1];
+        if (execution.Scripts.Where(s => s.Pass == pass.Number && s.Status == ScriptStatus.Failed && s.Error != Script.ForceStopped).ToList()
+                is [var first, ..] failed)
+            store.SetLastError(execution.JobId, $"Pass {pass.Number} of Execution {execution.Number} failed: " +
+                $"{failed.Count} Script{(failed.Count == 1 ? "" : "s")} failed. First: {first.Path}");
+    }
+
+    /// <summary>
+    /// Crash recovery: ends every Pass that the app left in progress when it closed unexpectedly. Its Running Scripts become Failed with
+    /// <see cref="Script.Interrupted"/> and its Queued Scripts become Cancelled, so Resume reruns them. Call it once at startup, before the main
+    /// window opens and before any Pass starts, and only while this instance holds the data folder. Returns the warning for the user,
+    /// or null when no Pass was in progress.
+    /// </summary>
+    public string? RecoverInterrupted()
+    {
+        var lines = new List<string>();
+        var interrupted = 0;
+        foreach (var id in store.InProgressExecutionIds())
+        {
+            var execution = store.GetExecution(id)!;
+            var pass = execution.Passes[^1];
+            var scripts = execution.Scripts.Select(s => s.Status switch
+            {
+                ScriptStatus.Running => s with { Status = ScriptStatus.Failed, Error = Script.Interrupted },
+                ScriptStatus.Queued => s with { Status = ScriptStatus.Cancelled },
+                _ => s,
+            }).ToArray();
+            var changed = scripts.Select((s, i) => (Ordinal: i, Script: s)).Where(c => c.Script != execution.Scripts[c.Ordinal]).ToList();
+            store.UpdateScripts(id, changed);
+            store.FinishPass(id, pass.Number, Result(scripts.Where(s => s.Pass == pass.Number).ToList()), Result(scripts));
+            SetPassError(execution with { Scripts = scripts });
+            var (failed, cancelled) = (changed.Count(c => c.Script.Status == ScriptStatus.Failed), changed.Count(c => c.Script.Status == ScriptStatus.Cancelled));
+            interrupted += failed;
+            lines.Add($"In {store.Jobs(execution.JobId).Single().Name} on {pass.ServerName}, " +
+                $"{Scripts(failed)} {(failed == 1 ? "was" : "were")} marked Failed (Interrupted) and " +
+                $"{Scripts(cancelled)} {(cancelled == 1 ? "was" : "were")} marked Cancelled.");
+        }
+        if (lines.Count == 0) return null;
+        return string.Join(" ", ["SQL Script Runner closed unexpectedly last time.", .. lines,
+            .. interrupted > 0 ? ["The interrupted Scripts may be partly applied."] : Array.Empty<string>()]);
+
+        static string Scripts(int count) => $"{count} Script{(count == 1 ? "" : "s")}";
     }
 
     /// <summary>
