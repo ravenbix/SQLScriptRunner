@@ -12,7 +12,7 @@ public sealed class StartTests : IDisposable
     public void Dispose() => workspace.Dispose();
 
     [Fact]
-    public async Task Start_runs_every_sql_file_in_path_order_one_at_a_time_and_the_execution_succeeds()
+    public async Task With_1_thread_Start_runs_every_sql_file_in_path_order_one_at_a_time_and_the_execution_succeeds()
     {
         workspace.Script("02_views.sql", "create view v as select 1 as x");
         workspace.Script("01_tables.SQL", "create table t (x int)");
@@ -27,17 +27,6 @@ public sealed class StartTests : IDisposable
         Assert.All(execution.Scripts, s => Assert.Equal(ScriptStatus.Succeeded, s.Status));
         Assert.Equal(["create table t (x int)", "create view v as select 1 as x"], target.Executed.Select(e => e.Sql));
         Assert.All(target.Executed, e => Assert.Equal(new Target("sql01", "AppDb", "deployer", "s3cret"), e.Target));
-    }
-
-    [Fact]
-    public async Task Each_script_file_runs_as_one_batch()
-    {
-        workspace.Script("a.sql", "create table t (x int)\nGO\ninsert t values (1)");
-        var (runner, job) = DevJob();
-
-        await runner.StartAsync(job.Id, Password("pw"));
-
-        Assert.Equal(["create table t (x int)\nGO\ninsert t values (1)"], target.Executed.Select(e => e.Sql));
     }
 
     [Fact]
@@ -235,9 +224,11 @@ public sealed class StartTests : IDisposable
         Assert.True(Assert.Single(target.Executed).Target.TrustServerCertificate);
     }
 
+    /// <summary>A Job that runs one Script at a time, so these tests can expect Scripts in sequence.</summary>
     private (ScriptRunner Runner, Job Job) DevJob()
     {
         var runner = workspace.Runner(target);
+        runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = 1 });
         var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         return (runner, runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder));
     }

@@ -44,6 +44,97 @@ public sealed class SqlServerCertificateTests : IClassFixture<SqlServerFixture>
     }
 }
 
+/// <summary>Sessions and time limits against a real SQL Server. Skips when SSR_TEST_SQLSERVER is not set.</summary>
+public sealed class SqlServerSessionTests : IClassFixture<SqlServerFixture>
+{
+    private readonly SqlServerFixture fixture;
+
+    public SqlServerSessionTests(SqlServerFixture fixture)
+    {
+        Assert.SkipWhen(SqlServerFixture.Server is null, $"Set {SqlServerFixture.Variable} to run the SQL Server contract suite.");
+        this.fixture = fixture;
+    }
+
+    private Target Target => new(fixture.Template.DataSource, fixture.DatabaseName, fixture.Template.UserID, fixture.Template.Password);
+
+    [Fact]
+    public async Task Each_session_is_its_own_database_session()
+    {
+        var database = new SqlServerTargetDatabase(fixture.Template);
+        await using var first = await database.ConnectAsync(Target);
+        await using var second = await database.ConnectAsync(Target);
+
+        Assert.Null(await first.ExecuteBatchAsync("create table #mine (x int);"));
+
+        // A temporary table belongs to the session that created it.
+        Assert.Contains("#mine", (await second.ExecuteBatchAsync("select x from #mine;"))?.Message);
+        Assert.Null(await first.ExecuteBatchAsync("select x from #mine;"));
+    }
+
+    [Fact]
+    public async Task A_batch_has_no_time_limit_even_when_the_connection_sets_one()
+    {
+        // The connection's own command timeout is 1 second; the batch takes 3.
+        var database = new SqlServerTargetDatabase(new SqlConnectionStringBuilder(fixture.Template.ConnectionString) { CommandTimeout = 1 });
+        await using var session = await database.ConnectAsync(Target);
+
+        Assert.Null(await session.ExecuteBatchAsync("waitfor delay '00:00:03';"));
+    }
+}
+
+/// <summary>Where a Script's error happened, as SQL Server reports it. Skips when SSR_TEST_SQLSERVER is not set.</summary>
+public sealed class SqlServerErrorLineTests : IClassFixture<SqlServerFixture>, IDisposable
+{
+    private readonly SqlServerFixture fixture;
+    private readonly TempWorkspace workspace;
+
+    public SqlServerErrorLineTests(SqlServerFixture fixture)
+    {
+        Assert.SkipWhen(SqlServerFixture.Server is null, $"Set {SqlServerFixture.Variable} to run the SQL Server contract suite.");
+        this.fixture = fixture;
+        workspace = new();
+    }
+
+    public void Dispose() => workspace.Dispose();
+
+    [Fact]
+    public async Task An_error_in_the_procedure_that_the_batch_creates_gives_the_line_in_the_file()
+    {
+        var error = await RunAsync(
+            "create table dbo.Orders (id int)\nGO\n\ncreate procedure dbo.LoadOrders as\nbegin\n  select missing_column from dbo.Orders\nend\nGO\n");
+
+        Assert.StartsWith("Line 6 (batch 2): Invalid column name 'missing_column'.", error);
+    }
+
+    [Fact]
+    public async Task An_error_in_a_called_procedure_gives_the_batch_the_procedure_and_its_line()
+    {
+        var error = await RunAsync(
+            "create procedure dbo.CheckOrders as\nbegin\n  raiserror('Check failed', 16, 1);\nend\nGO\nselect 1\nexec dbo.CheckOrders\n");
+
+        Assert.Equal("Batch 2, in `dbo.CheckOrders`, line 3: Check failed", error);
+    }
+
+    [Fact]
+    public async Task An_error_past_the_end_of_the_batch_is_inside_dynamic_SQL()
+    {
+        var error = await RunAsync(
+            "select 1\nGO\ndeclare @sql nvarchar(max) = replicate(nchar(10), 40) + N'raiserror(''Dynamic failed'', 16, 1)';\nexec (@sql);\n");
+
+        Assert.Equal("Batch 2, line 41 (inside dynamic SQL): Dynamic failed", error);
+    }
+
+    private async Task<string?> RunAsync(string script)
+    {
+        workspace.Script("a.sql", script);
+        var runner = workspace.Runner(new SqlServerTargetDatabase(fixture.Template));
+        var connection = runner.AddConnection("Contract", fixture.Template.DataSource, fixture.Template.UserID, fixture.DatabaseName);
+        var job = runner.AddJob("Error lines", connection.Id, fixture.DatabaseName, workspace.ScriptFolder);
+        var execution = await runner.StartAsync(job.Id, TempWorkspace.Password(fixture.Template.Password));
+        return execution!.Scripts[0].Error;
+    }
+}
+
 /// <summary>Creates a throwaway database for one test class and drops it afterwards.</summary>
 public sealed class SqlServerFixture : IAsyncLifetime
 {

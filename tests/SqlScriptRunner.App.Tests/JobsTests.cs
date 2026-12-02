@@ -91,7 +91,7 @@ public sealed class JobsTests : IDisposable
 
         await job.StartCommand.ExecuteAsync(null);
 
-        Assert.Equal("Nothing ran: the connection failed. Login failed for user 'deploy_svc'.", job.StartError);
+        Assert.Equal("Nothing ran: the connection failed. Login failed for user 'deploy_svc'.", job.LastError);
         Assert.Empty(screens.Target.Executed);
         Assert.False(job.HasExecution);
     }
@@ -104,7 +104,7 @@ public sealed class JobsTests : IDisposable
         await job.StartCommand.ExecuteAsync(null);
 
         Assert.Empty(screens.Target.Executed);
-        Assert.Null(job.StartError);
+        Assert.Null(job.LastError);
     }
 
     [AvaloniaFact]

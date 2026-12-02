@@ -105,7 +105,7 @@ public sealed class SignInTests : IDisposable
         viewModel.AskPassword = _ => throw new InvalidOperationException("The password was asked for again.");
         await job.StartCommand.ExecuteAsync(null);
 
-        Assert.Null(job.StartError);
+        Assert.Null(job.LastError);
         Assert.Equal(["s3cret", "s3cret"], target.Executed.Select(e => e.Target.Password));
     }
 

@@ -1,0 +1,178 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+namespace SqlScriptRunner.App.Tests;
+
+/// <summary>US-9: the user finds and manages Jobs in the job list.</summary>
+public sealed class ManageJobsTests : IDisposable
+{
+    private readonly Screens screens = new();
+    private readonly List<string> asked = [];
+
+    public void Dispose() => screens.Dispose();
+
+    /// <summary>Three Jobs on two Connections; Release 44 is added last, so it is first and selected.</summary>
+    private MainViewModel ViewModel(bool confirm = true)
+    {
+        var folder = screens.Folder("release-44", ("01_tables.sql", "create table t (x int)"));
+        var test = screens.Runner.AddConnection("SQL01 test", "sql01", "deploy_svc", "Sales");
+        var docker = screens.Runner.AddConnection("Local Docker", "localhost", "sa", "Sales_Dev");
+        screens.Runner.AddJob("Nightly maintenance", test.Id, "Reporting", folder);
+        screens.Runner.AddJob("Hotfix 43.2", docker.Id, "Sales_Dev", folder);
+        screens.Runner.AddJob("Release 44", test.Id, "Sales", folder);
+        return new MainViewModel(screens.Runner)
+        {
+            AskPassword = _ => Task.FromResult<string?>("pw"),
+            AskConfirm = question =>
+            {
+                asked.Add(question);
+                return Task.FromResult(confirm);
+            },
+        };
+    }
+
+    private static JobItem Job(MainViewModel viewModel, string name) => viewModel.Jobs.Single(j => j.Name == name);
+
+    [AvaloniaFact]
+    public void The_search_box_finds_jobs_by_name_database_or_connection_and_ignores_case()
+    {
+        var viewModel = ViewModel();
+        Assert.Equal("3", viewModel.JobCountText);
+
+        string[] Found() => viewModel.Jobs.Where(j => j.InSearch).Select(j => j.Name).ToArray();
+        viewModel.JobSearch = "hotfix";
+        Assert.Equal(["Hotfix 43.2"], Found());
+        viewModel.JobSearch = "REPORTING";
+        Assert.Equal(["Nightly maintenance"], Found());
+        viewModel.JobSearch = "sql01 ";
+        Assert.Equal(["Release 44", "Nightly maintenance"], Found());
+        viewModel.JobSearch = "";
+        Assert.Equal(["Release 44", "Hotfix 43.2", "Nightly maintenance"], Found());
+    }
+
+    [AvaloniaFact]
+    public void A_search_hides_the_other_jobs_in_the_list_and_keeps_the_selected_job_open()
+    {
+        var window = screens.MainWindow(ViewModel());
+        var viewModel = (MainViewModel)window.DataContext!;
+        var selected = viewModel.SelectedJob;
+
+        viewModel.JobSearch = "docker";
+        Dispatcher.UIThread.RunJobs();
+
+        var shown = window.GetVisualDescendants().OfType<ListBoxItem>().Where(i => i.DataContext is JobItem && i.IsVisible)
+            .Select(i => ((JobItem)i.DataContext!).Name);
+        Assert.Equal(["Hotfix 43.2"], shown);
+        Assert.Same(selected, viewModel.SelectedJob);
+    }
+
+    [AvaloniaFact]
+    public async Task Copy_adds_the_same_job_under_a_new_name_first_in_the_list_and_opens_it_on_setup()
+    {
+        var viewModel = ViewModel();
+        viewModel.JobTab = MainViewModel.ExecutionTab;
+
+        await Job(viewModel, "Hotfix 43.2").CopyCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Hotfix 43.2 (copy)", "Release 44", "Hotfix 43.2", "Nightly maintenance"], viewModel.Jobs.Select(j => j.Name));
+        Assert.Equal("4", viewModel.JobCountText);
+        Assert.Same(viewModel.Jobs[0], viewModel.SelectedJob);
+        Assert.Equal(("Sales_Dev on Local Docker", MainViewModel.SetupTab), (viewModel.SelectedJob!.ListTarget, viewModel.JobTab));
+        Assert.Equal("Hotfix 43.2 (copy)", screens.Runner.Jobs()[0].Name);
+    }
+
+    [AvaloniaFact]
+    public void Rename_on_setup_renames_the_job_in_the_list_after_save()
+    {
+        var job = ViewModel().SelectedJob!;
+
+        job.SetupName = "Release 45";
+        Assert.Equal("Release 44", job.Name);
+        job.SaveCommand.Execute(null);
+
+        Assert.Equal("Release 45", job.Name);
+        Assert.Equal("Release 45", screens.Runner.Jobs()[0].Name);
+    }
+
+    [AvaloniaFact]
+    public async Task Delete_asks_first_then_deletes_the_job_with_its_history_and_opens_the_next_job()
+    {
+        var viewModel = ViewModel();
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+        var execution = job.Execution!.Id;
+
+        await job.DeleteCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Delete the Job Release 44 and all of its Execution history? This cannot be undone."], asked);
+        Assert.Equal(["Hotfix 43.2", "Nightly maintenance"], viewModel.Jobs.Select(j => j.Name));
+        Assert.Equal(("2", "Hotfix 43.2"), (viewModel.JobCountText, viewModel.SelectedJob?.Name));
+        Assert.Null(screens.Runner.GetExecution(execution));
+    }
+
+    [AvaloniaFact]
+    public async Task Delete_that_is_not_confirmed_deletes_nothing()
+    {
+        var viewModel = ViewModel(confirm: false);
+
+        await viewModel.SelectedJob!.DeleteCommand.ExecuteAsync(null);
+
+        Assert.Single(asked);
+        Assert.Equal(3, viewModel.Jobs.Count);
+        Assert.Equal(3, screens.Runner.Jobs().Count);
+    }
+
+    [AvaloniaFact]
+    public async Task Delete_is_unavailable_while_a_pass_is_in_progress_and_says_why()
+    {
+        var viewModel = ViewModel();
+        var job = viewModel.SelectedJob!;
+        Assert.Equal("Delete this Job and all of its Execution history, after you confirm.", job.DeleteTip);
+        (bool, string)? during = null;
+        screens.Target.BatchError = _ =>
+        {
+            during = Dispatcher.UIThread.Invoke(() => (job.DeleteCommand.CanExecute(null), job.DeleteTip));
+            return null;
+        };
+
+        await job.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal((false, "Unavailable while a Pass is in progress."), during);
+        Assert.True(job.DeleteCommand.CanExecute(null));
+    }
+
+    [AvaloniaFact]
+    public async Task A_pass_that_fails_to_start_marks_the_job_until_the_user_dismisses_the_error()
+    {
+        screens.Target.ConnectError = _ => "Login failed for user 'deploy_svc'.";
+        var viewModel = ViewModel();
+        var job = viewModel.SelectedJob!;
+
+        await job.StartCommand.ExecuteAsync(null);
+        viewModel.SelectedJob = Job(viewModel, "Hotfix 43.2");
+
+        Assert.True(job.HasError);
+        Assert.Equal("Nothing ran: the connection failed. Login failed for user 'deploy_svc'.", job.LastError);
+        var reopened = Job(new MainViewModel(screens.Runner), "Release 44");
+        Assert.Equal(job.LastError, reopened.LastError); // the mark survives a restart
+
+        reopened.DismissErrorCommand.Execute(null);
+
+        Assert.False(reopened.HasError);
+        Assert.Null(Job(new MainViewModel(screens.Runner), "Release 44").LastError);
+    }
+
+    [AvaloniaFact]
+    public async Task A_pass_that_ends_with_an_error_marks_the_job()
+    {
+        screens.Target.BatchError = _ => "Invalid object name 'missing'.";
+        var job = ViewModel().SelectedJob!;
+
+        await job.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("Pass 1 of Execution 1 failed: 1 Script failed. First: 01_tables.sql", job.LastError);
+    }
+}

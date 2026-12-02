@@ -81,8 +81,36 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <summary>All Jobs, the most recent activity (added, edited or started) first.</summary>
     public IReadOnlyList<Job> Jobs() => store.Jobs();
 
+    /// <summary>Adds a Job with the same definition under a new name. Its history and its error are not copied.</summary>
+    public Job CopyJob(long jobId, string name) => store.Jobs(store.CopyJob(jobId, name)).Single();
+
+    /// <summary>Deletes the Job and its history. The caller asks the user to confirm first.</summary>
+    /// <exception cref="InvalidOperationException">The Job has an Active pass; nothing is deleted.</exception>
+    public void DeleteJob(long jobId)
+    {
+        if (!store.DeleteJob(jobId))
+            throw new InvalidOperationException("The Job has a Pass in progress. Delete it after the Pass ends.");
+    }
+
+    /// <summary>The error of the Job's last Pass that failed to start or ended with an error, kept until it is dismissed; else null.</summary>
+    public string? LastError(long jobId) => store.LastError(jobId);
+
+    public void DismissError(long jobId) => store.SetLastError(jobId, null);
+
     /// <summary>The Execution with each Script's latest Attempt and every Pass, or null when it is not found.</summary>
     public Execution? GetExecution(long id) => store.GetExecution(id);
+
+    /// <summary>The values of the settings that no Connection or Job overrides.</summary>
+    public Settings GlobalDefaults() => store.GlobalDefaults();
+
+    /// <summary>Saves the Global defaults. They apply from the next Execution.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Threads is not 1 to 32.</exception>
+    public void SaveGlobalDefaults(Settings settings)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(settings.Threads, 1, nameof(settings.Threads));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.Threads, 32, nameof(settings.Threads));
+        store.SaveGlobalDefaults(settings);
+    }
 
     /// <summary>The Job's most recent Execution, or null before its first.</summary>
     public Execution? LastExecution(long jobId) => store.LastExecutionId(jobId) is { } id ? store.GetExecution(id) : null;
@@ -103,15 +131,37 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     }
 
     /// <summary>
-    /// Starts a new Execution of the Job: uses the remembered password or asks for it (Windows sign-in needs none), connects once, then runs the Job's <see cref="ScriptList"/>,
-    /// fixed at start, one at a time in run order. Each file is one batch. Each Script's result is saved the moment it
-    /// finishes, and every change is reported to <paramref name="progress"/>.
+    /// Starts a new Execution of the Job: uses the remembered password or asks for it (Windows sign-in needs none), connects once,
+    /// then runs the Job's <see cref="ScriptList"/>, fixed at start. Scripts start in run order, as many at a time as the Global
+    /// default threads, each in its own session. Each file is read when it starts and run batch by batch. Each Script's result is
+    /// saved the moment it finishes, and every change is reported to <paramref name="progress"/>, from any thread.
     /// Returns null when the user cancels the password prompt; then nothing runs.
     /// </summary>
     /// <exception cref="InvalidOperationException">No Script matches; nothing was asked or run.</exception>
     /// <exception cref="DirectoryNotFoundException">The Job's folder is not found; nothing was asked or run.</exception>
-    /// <exception cref="TargetConnectionException">The connection failed, or the Connection has a <see cref="Connection.Warning"/>; no Script ran and nothing is recorded.</exception>
+    /// <exception cref="TargetConnectionException">
+    /// The connection failed, or the Connection has a <see cref="Connection.Warning"/>; no Script ran and no Execution is recorded.
+    /// </exception>
+    /// <remarks>A Pass that fails to start or ends with a failed Script leaves its error on the Job: see <see cref="LastError"/>.</remarks>
     public async Task<Execution?> StartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null)
+    {
+        Execution? execution;
+        try
+        {
+            execution = await RunStartAsync(jobId, askPassword, progress);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or TargetConnectionException)
+        {
+            store.SetLastError(jobId, ex is TargetConnectionException ? $"Nothing ran: the connection failed. {ex.Message}" : $"Nothing ran. {ex.Message}");
+            throw;
+        }
+        if (execution?.Scripts.Where(s => s.Status == ScriptStatus.Failed).ToList() is [var first, ..] failed)
+            store.SetLastError(jobId, $"Pass {execution.Passes[^1].Number} of Execution {execution.Number} failed: " +
+                $"{failed.Count} Script{(failed.Count == 1 ? "" : "s")} failed. First: {first.Path}");
+        return execution;
+    }
+
+    private async Task<Execution?> RunStartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress)
     {
         var job = store.Jobs(jobId).Single();
         var paths = ScriptList(job);
@@ -126,43 +176,73 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             identity = await session.IdentityAsync();
         var pass = new Pass(1, PassKind.Start, time.GetUtcNow(), Environment.UserName, identity.Login, identity.ServerName, identity.Database);
 
-        // shortcut: the skeleton runs one Script at a time, without stop on failure or validation, and records that;
-        // #23, #25 and #30 record the resolved settings instead.
-        var execution = store.AddExecution(job, connection, paths, new Settings(1, false, false), pass);
+        // shortcut: threads come from the Global default only and the Pass runs without stop on failure or validation, and records
+        // that; #33 resolves Overrides, #25 and #30 record their settings instead.
+        var settings = store.GlobalDefaults() with { StopOnFailure = false, ValidateBeforeRunning = false };
+        var execution = store.AddExecution(job, connection, paths, settings, pass);
         progress?.Report(execution);
         var scripts = execution.Scripts.ToArray();
-        void Update(int i, Script script)
+        void Update(int i, Func<Script, Script> change)
         {
-            scripts[i] = script;
-            store.UpdateScript(execution.Id, i, script);
-            progress?.Report(execution with { Scripts = scripts.ToArray() });
+            // Serialized, so snapshots and saved rows change one Script at a time, in order.
+            lock (scripts)
+            {
+                scripts[i] = change(scripts[i]);
+                store.UpdateScript(execution.Id, i, scripts[i]);
+                progress?.Report(execution with { Scripts = scripts.ToArray() });
+            }
         }
+        // Scripts start in run order, each when a thread is free.
+        using var threads = new SemaphoreSlim(settings.Threads);
+        var running = new List<Task>();
         for (var i = 0; i < scripts.Length; i++)
         {
-            Update(i, scripts[i] with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() });
-            var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[i].Path));
-            Update(i, scripts[i] with
+            await threads.WaitAsync();
+            var index = i;
+            Update(index, s => s with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() });
+            running.Add(Task.Run(async () =>
             {
-                Status = error is null ? ScriptStatus.Succeeded : ScriptStatus.Failed,
-                Error = error,
-                Duration = time.GetUtcNow() - scripts[i].StartedAt,
-            });
+                try
+                {
+                    var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[index].Path));
+                    Update(index, s => s with
+                    {
+                        Status = error is null ? ScriptStatus.Succeeded : ScriptStatus.Failed,
+                        Error = error,
+                        Duration = time.GetUtcNow() - s.StartedAt,
+                    });
+                }
+                finally
+                {
+                    threads.Release();
+                }
+            }));
         }
+        await Task.WhenAll(running);
 
         var result = scripts.All(s => s.Status == ScriptStatus.Succeeded) ? ExecutionResult.Succeeded : ExecutionResult.Failed;
         store.FinishPass(execution.Id, pass.Number, result, result);
         return execution with { Scripts = scripts, Passes = [pass with { Result = result }], Result = result };
     }
 
-    /// <summary>Runs one Script as one batch in its own session. Returns the error message, or null on success.</summary>
+    /// <summary>
+    /// Reads one Script from disk and runs its batches in its own session. The first batch error stops the Script.
+    /// Returns the error message, or null on success.
+    /// </summary>
     private async Task<string?> RunScriptAsync(Target target, string path)
     {
         try
         {
-            var sql = await File.ReadAllTextAsync(path);
+            var batches = ScriptFile.Split(await ScriptFile.ReadAsync(path));
             await using var session = await targetDatabase.ConnectAsync(target);
-            // shortcut: one file is one batch; #22 splits on GO and reports the line in the file.
-            return await session.ExecuteBatchAsync(sql) is { } error ? $"Line {Math.Max(error.Line, 1)} (batch 1): {error.Message}" : null;
+            foreach (var batch in batches)
+                for (var run = 0; run < batch.Count; run++)
+                    if (await session.ExecuteBatchAsync(batch.Sql) is { } error) return batch.ErrorText(error);
+            return null;
+        }
+        catch (NotSupportedException ex)
+        {
+            return ex.Message;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TargetConnectionException)
         {

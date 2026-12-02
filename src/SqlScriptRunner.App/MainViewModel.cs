@@ -59,6 +59,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string JobCountText => $"{Jobs.Count}";
 
+    /// <summary>The job list search: name, database or Connection. The list hides each Job that is not <see cref="JobItem.InSearch"/>.</summary>
+    [ObservableProperty] public partial string JobSearch { get; set; } = "";
+
+    partial void OnJobSearchChanged(string value)
+    {
+        foreach (var job in Jobs) job.SearchChanged();
+    }
+
     [ObservableProperty] public partial JobItem? SelectedJob { get; set; }
 
     /// <summary>The selected Job tab; it stays when another Job opens.</summary>
@@ -137,10 +145,43 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!await ConfirmUnsavedAsync() || await AskAddJob() is not { } job) return;
         ReloadConnections(); // the dialog can add a Connection
-        // A new Job has the most recent activity, so it goes first.
+        Open(job);
+    }
+
+    /// <summary>Copies the saved Job as "name (copy)" and opens the copy on Setup, so the user can rename it.</summary>
+    internal async Task CopyAsync(JobItem job)
+    {
+        if (!await ConfirmUnsavedAsync()) return;
+        Open(Runner.CopyJob(job.Job.Id, $"{job.Name} (copy)"));
+        JobTab = SetupTab;
+    }
+
+    // A new Job has the most recent activity, so it goes first.
+    private void Open(Job job)
+    {
         Jobs.Insert(0, new JobItem(job, Connections.Single(c => c.Id == job.ConnectionId), null, this));
         OnPropertyChanged(nameof(JobCountText));
         SelectedJob = Jobs[0];
+    }
+
+    /// <summary>Asks, then deletes the Job and its history and opens the Job that took its place in the list.</summary>
+    internal async Task DeleteAsync(JobItem job)
+    {
+        if (!await AskConfirm($"Delete the Job {job.Name} and all of its Execution history? This cannot be undone.")) return;
+        try
+        {
+            Runner.DeleteJob(job.Job.Id);
+        }
+        catch (InvalidOperationException ex)
+        {
+            job.ShowDeleteError(ex.Message);
+            return;
+        }
+        job.Editor.Discard(); // its unsaved edits go with it, so removing it does not ask
+        var i = Jobs.IndexOf(job);
+        Jobs.Remove(job);
+        OnPropertyChanged(nameof(JobCountText));
+        if (SelectedJob == job || SelectedJob is null) SelectedJob = Jobs.Count == 0 ? null : Jobs[Math.Min(i, Jobs.Count - 1)];
     }
 
     [RelayCommand]

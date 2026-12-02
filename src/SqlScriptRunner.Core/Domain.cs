@@ -63,7 +63,10 @@ public sealed record Pass(
     int Number, PassKind Kind, DateTimeOffset StartedAt, string OsUser, string ServerLogin, string ServerName, string DatabaseName,
     ExecutionResult? Result = null);
 
-/// <summary>One start of a Job. Number counts the Job's Executions from 1. Result is null while a Pass is in progress.</summary>
+/// <summary>
+/// One start of a Job. Number counts the Job's Executions from 1. Settings are the values recorded when it started.
+/// Result is null while a Pass is in progress.
+/// </summary>
 public sealed record Execution(
     long Id,
     long JobId,
@@ -73,4 +76,5 @@ public sealed record Execution(
     string Database,
     IReadOnlyList<Script> Scripts,
     IReadOnlyList<Pass> Passes,
+    Settings Settings,
     ExecutionResult? Result = null);
