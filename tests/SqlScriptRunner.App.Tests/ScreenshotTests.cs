@@ -587,4 +587,64 @@ public sealed class ScreenshotTests : IDisposable
         Assert.Equal("Windows sign-in", viewModel.SelectedConnection.SignInText);
         Assert.True(File.Exists(Screens.Png(window, OperatingSystem.IsWindows() ? "connections-windows-sign-in" : "connections-windows-sign-in-warning")));
     }
+
+    [AvaloniaFact]
+    public async Task Settings_tab_light_and_dark()
+    {
+        screens.Runner.SaveGlobalDefaults(new Core.Settings(6, false, true));
+        var viewModel = await FakeJobs();
+        var window = screens.MainWindow(viewModel);
+        await viewModel.GoCommand.ExecuteAsync("settings");
+        var light = Screens.Png(window, "settings-tab");
+
+        viewModel.SettingsTab.AppearanceIndex = 2; // applies at once through the window
+
+        Assert.Equal(ThemeVariant.Dark, Application.Current!.RequestedThemeVariant);
+        Assert.True(File.Exists(light));
+        Assert.True(File.Exists(Screens.Png(window, "settings-tab-dark")));
+    }
+
+    [AvaloniaFact]
+    public async Task Connections_tab_with_a_settings_override()
+    {
+        var viewModel = await FakeJobs();
+        var window = screens.MainWindow(viewModel);
+        window.Height = 1100; // the settings pane is below the sign-in
+        await viewModel.GoCommand.ExecuteAsync("connections");
+        viewModel.SelectedConnection = viewModel.ConnectionItems.Single(c => c.Name == "SQL01 test");
+        Dispatcher.UIThread.RunJobs();
+        var threads = window.GetVisualDescendants().OfType<SettingRows>().Single(r => r.IsEffectivelyVisible)
+            .GetVisualDescendants().OfType<NumericUpDown>().Single();
+
+        threads.Value = 8; // as the user types it
+
+        Assert.Equal(("Overridden", "Use global default (4)"),
+            (viewModel.SelectedConnection.EditSettings.Threads.Source, viewModel.SelectedConnection.EditSettings.Threads.FallbackText));
+        Assert.True(File.Exists(Screens.Png(window, "connections-settings")));
+        viewModel.SelectedConnection.DiscardCommand.Execute(null); // so the window closes without the question
+    }
+
+    [AvaloniaFact]
+    public async Task Setup_tab_with_the_settings_pane_collapsed_then_open()
+    {
+        var runner = screens.Runner;
+        var viewModel = await FakeJobs();
+        var test = runner.Connections().Single(c => c.Name == "SQL01 test");
+        runner.UpdateConnection(test with { Overrides = new Core.Overrides(Threads: 8) });
+        var release = runner.Jobs().Single(j => j.Name == "Release 44");
+        runner.UpdateJob(release with { Overrides = new Core.Overrides(StopOnFailure: false) });
+        viewModel = new MainViewModel(runner) { JobTab = MainViewModel.SetupTab };
+        viewModel.SelectedJob = viewModel.Jobs.Single(j => j.Name == "Release 44");
+        var window = screens.MainWindow(viewModel);
+        window.Height = 1000;
+        var expander = window.GetVisualDescendants().OfType<Expander>().Single(e => e.IsEffectivelyVisible);
+
+        Assert.False(expander.IsExpanded);
+        Assert.Equal("8 threads, stop on first failure off, validate before running on", viewModel.SelectedJob.SetupSettings.Summary);
+        var collapsed = Screens.Png(window, "setup-settings-collapsed");
+        expander.IsExpanded = true;
+
+        Assert.True(File.Exists(collapsed));
+        Assert.True(File.Exists(Screens.Png(window, "setup-settings-open")));
+    }
 }

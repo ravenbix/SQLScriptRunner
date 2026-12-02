@@ -19,6 +19,16 @@ public sealed partial class TargetBar : UserControl
     public TargetBar() => InitializeComponent();
 }
 
+public sealed partial class SettingRows : UserControl
+{
+    public SettingRows() => InitializeComponent();
+}
+
+public sealed partial class SettingsView : UserControl
+{
+    public SettingsView() => InitializeComponent();
+}
+
 public sealed partial class JobsView : UserControl
 {
     public JobsView() => InitializeComponent();

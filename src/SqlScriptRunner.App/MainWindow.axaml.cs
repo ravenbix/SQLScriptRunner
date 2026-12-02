@@ -29,6 +29,8 @@ public sealed partial class MainWindow : Window
                 Title = "Export the Execution to CSV", SuggestedFileName = name, DefaultExtension = "csv",
                 FileTypeChoices = [new FilePickerFileType("CSV file") { Patterns = ["*.csv"] }],
             }) is { } file ? file.TryGetLocalPath() : null;
+        viewModel.ApplyAppearance = App.Apply;
+        viewModel.ShowFolder = folder => Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder));
         // There is no file-system watcher: the folder state is read again when the window gets focus.
         Activated += (_, _) => viewModel.RefreshFolders();
     }
