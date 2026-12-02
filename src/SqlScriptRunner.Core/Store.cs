@@ -404,6 +404,16 @@ internal sealed class Store
         tx.Commit();
     }
 
+    /// <summary>The Executions with a Pass that has not ended.</summary>
+    public List<long> InProgressExecutionIds()
+    {
+        using var db = Open();
+        using var reader = Command(db, "select distinct execution_id from pass where result is null order by execution_id").ExecuteReader();
+        var ids = new List<long>();
+        while (reader.Read()) ids.Add(reader.GetInt64(0));
+        return ids;
+    }
+
     public long? LastExecutionId(long jobId)
     {
         using var db = Open();
