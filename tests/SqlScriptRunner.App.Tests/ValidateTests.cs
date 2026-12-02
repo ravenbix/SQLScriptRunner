@@ -87,6 +87,54 @@ public sealed class ValidateTests : IDisposable
         Assert.Empty(screens.Target.Executed);
     }
 
+    [AvaloniaFact]
+    public async Task A_script_not_in_the_most_recent_execution_is_new_on_validate_with_the_pattern_notice_until_the_next_execution_starts()
+    {
+        var job = ViewModel().SelectedJob!;
+        screens.Target.ParseError = _ => null;
+        await job.ValidateCommand.ExecuteAsync(null);
+        Assert.Equal("New 0", job.ValidationNewText); // nothing is New before the first Execution
+        await job.StartCommand.ExecuteAsync(null);
+        File.WriteAllText(Path.Combine(job.Job.Folder, "4.sql"), "select 4");
+        job.RefreshFolder();
+        (job.SetupIncludeSubfolders, job.SetupPattern) = (false, "*.SQL");
+        job.SaveCommand.Execute(null);
+
+        await job.ValidateCommand.ExecuteAsync(null);
+        job.ShowValidationCommand.Execute("New");
+
+        Assert.Equal(("New 1", true), (job.ValidationNewText, job.FilterValidationNew));
+        Assert.Equal([(4, true)], job.VisibleValidationScripts.Select(s => (s.Number, s.IsNew)));
+        Assert.Equal(["Include subfolders changed since the last Execution (it was on)."], job.ValidatePatternNotices);
+        Assert.Equal(["4.sql"], job.SetupFiles.Where(f => f.IsNew).Select(f => f.Path));
+
+        await job.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, job.Execution!.Number);
+        Assert.Equal("New 0", job.ValidationNewText);
+        Assert.Empty(job.VisibleValidationScripts);
+        Assert.Empty(job.ValidatePatternNotices);
+        Assert.DoesNotContain(job.SetupFiles, f => f.IsNew);
+    }
+
+    [AvaloniaFact]
+    public async Task A_failed_validation_before_running_keeps_the_new_marks()
+    {
+        var job = ViewModel().SelectedJob!;
+        screens.Target.ParseError = _ => null;
+        await job.StartCommand.ExecuteAsync(null);
+        File.WriteAllText(Path.Combine(job.Job.Folder, "4.sql"), "selec 4");
+        job.RefreshFolder();
+        screens.Target.ParseError = sql => sql.Contains("selec ") ? "Incorrect syntax near '4'." : null;
+
+        await job.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, job.Execution!.Number);
+        Assert.Equal("New 1", job.ValidationNewText);
+        Assert.True(job.ValidationScripts.Single(s => s.IsNew) is { Number: 4, Status: ValidationItem.Invalid });
+        Assert.Equal("New 1", job.NewFilterText);
+    }
+
     private static async Task WaitUntil(Func<bool> condition)
     {
         var timeout = Stopwatch.StartNew();

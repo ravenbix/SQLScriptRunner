@@ -10,6 +10,12 @@
       <FontFamily x:Key="Body">Segoe UI Variable Text, Segoe UI, Inter, sans-serif</FontFamily>
       <FontFamily x:Key="Code">Cascadia Mono, Consolas, Menlo, monospace</FontFamily>
       <Color x:Key="SystemAccentColor">#2F5FC4</Color>
+      <!-- A pattern notice on Setup and Validate: the file pattern or Include subfolders changed since the last Execution (US-2). -->
+      <DataTemplate x:Key="PatternNotice" x:DataType="x:String">
+        <Border Classes="notice info" Margin="0,0,0,4" ToolTip.Tip="New marks show the files that this change adds">
+          <TextBlock TextWrapping="Wrap" Text="{Binding}" />
+        </Border>
+      </DataTemplate>
       <SolidColorBrush x:Key="Header" Color="#1B2A3A" />
       <SolidColorBrush x:Key="HeaderInk" Color="#FFFFFF" />
       <SolidColorBrush x:Key="HeaderSoft" Color="#AFC0D2" />

@@ -26,6 +26,7 @@ public sealed partial class JobItem : ObservableObject
         (Job, Connection, this.owner) = (job, connection, owner);
         editor = new(Draft, SaveDraft, Show);
         FolderMissing = !Directory.Exists(job.Folder);
+        current = execution; // before the folder is read, for the New marks
         editor.Load(job); // reads the folder's files
         if (execution is not null) Show(execution);
         LastError = owner.Runner.LastError(job.Id);
@@ -33,7 +34,7 @@ public sealed partial class JobItem : ObservableObject
 
     /// <summary>The saved Job. Start and the header use it; the Setup form shows the edits.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Name), nameof(Database), nameof(ListTarget), nameof(InSearch))]
+    [NotifyPropertyChangedFor(nameof(Name), nameof(Database), nameof(ListTarget), nameof(InSearch), nameof(ValidatePatternNotices))]
     public partial Job Job { get; private set; }
 
     /// <summary>The saved Job's Connection.</summary>
@@ -215,18 +216,31 @@ public sealed partial class JobItem : ObservableObject
     public ObservableCollection<SetupFileItem> SetupFiles { get; } = [];
 
     /// <summary>The files the chosen filter shows.</summary>
-    public IReadOnlyList<SetupFileItem> VisibleSetupFiles => ShowExcludedOnly ? SetupFiles.Where(f => f.IsExcluded).ToList() : SetupFiles;
+    public IReadOnlyList<SetupFileItem> VisibleSetupFiles => SetupFilter switch
+    {
+        "New" => SetupFiles.Where(f => f.IsNew).ToList(),
+        "Excluded" => SetupFiles.Where(f => f.IsExcluded).ToList(),
+        _ => SetupFiles,
+    };
 
-    /// <summary>True when the Excluded filter is on; else All.</summary>
+    /// <summary>All, New or Excluded.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleSetupFiles))]
-    public partial bool ShowExcludedOnly { get; private set; }
+    [NotifyPropertyChangedFor(nameof(VisibleSetupFiles), nameof(FilterSetupAll), nameof(FilterSetupNew), nameof(FilterSetupExcluded))]
+    public partial string SetupFilter { get; private set; } = "All";
+
+    public bool FilterSetupAll => SetupFilter == "All";
+    public bool FilterSetupNew => SetupFilter == "New";
+    public bool FilterSetupExcluded => SetupFilter == "Excluded";
 
     public string SetupCountText => SetupFiles.Count == 0 ? "No files match the pattern"
         : SetupFiles.Count(f => f.IsIncluded) is var n && n == 1 ? "1 Script in run order" : $"{n} Scripts in run order";
 
     public string AllFilterText => $"All {SetupFiles.Count}";
     public string ExcludedFilterText => $"Excluded {SetupFiles.Count(f => f.IsExcluded)}";
+    public string NewFilterText => $"New {SetupFiles.Count(f => f.IsNew)}";
+
+    /// <summary>How the pattern and Include subfolders on the form differ from what the most recent Execution used.</summary>
+    public IReadOnlyList<string> SetupPatternNotices => ScriptRunner.PatternNotices(Draft(), current);
 
     /// <summary>Why the list has no Script to run; else null. The folder not found notice covers a missing folder.</summary>
     [ObservableProperty] public partial string? SetupMessage { get; private set; }
@@ -237,7 +251,7 @@ public sealed partial class JobItem : ObservableObject
     private bool HasScripts => SetupFiles.Any(f => f.IsIncluded);
 
     [RelayCommand]
-    private void ShowSetupFiles(string filter) => ShowExcludedOnly = filter == "Excluded";
+    private void ShowSetupFiles(string filter) => SetupFilter = filter;
 
     private void ShowFiles()
     {
@@ -249,8 +263,13 @@ public sealed partial class JobItem : ObservableObject
         try
         {
             if (!FolderMissing)
-                foreach (var path in ScriptRunner.MatchingFiles(draft))
-                    SetupFiles.Add(new SetupFileItem(path, !draft.Exclusions.Contains(path, StringComparer.OrdinalIgnoreCase), OnIncludedChanged));
+            {
+                var files = ScriptRunner.MatchingFiles(draft);
+                var notInLast = ScriptRunner.NewScripts(files, current);
+                foreach (var path in files)
+                    SetupFiles.Add(new SetupFileItem(path, !draft.Exclusions.Contains(path, StringComparer.OrdinalIgnoreCase), OnIncludedChanged,
+                        notInLast.Contains(path)));
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -272,7 +291,7 @@ public sealed partial class JobItem : ObservableObject
             : SetupFiles.Count == 0 ? $"No file matches the file pattern {SetupPattern.Trim()}. Start is unavailable."
             : "Every matching file is excluded. Start is unavailable.");
         foreach (var name in new[] { nameof(VisibleSetupFiles), nameof(SetupCountText), nameof(AllFilterText), nameof(ExcludedFilterText),
-                     nameof(PatternNamesFolder), nameof(StartTip) })
+                     nameof(NewFilterText), nameof(SetupPatternNotices), nameof(PatternNamesFolder), nameof(StartTip) })
             OnPropertyChanged(name);
         StartCommand.NotifyCanExecuteChanged();
     }
@@ -630,9 +649,11 @@ public sealed partial class JobItem : ObservableObject
         // A snapshot can arrive after the final result of its Pass; keep the one with the most progress.
         if (current is { } shown && shown.Id == execution.Id && shown.Result is not null && execution.Result is null
             && shown.Passes.Count == execution.Passes.Count) return;
+        var newList = current?.Id != execution.Id;
         current = execution;
         IsPast = false;
         Display(execution);
+        if (newList) ShowNewMarks();
     }
 
     /// <summary>Shows the Execution on the Execution tab: the most recent, or a past one from History.</summary>
@@ -686,7 +707,9 @@ public sealed partial class JobItem : ObservableObject
 }
 
 /// <summary>A file in the Setup list: it matches the pattern on the form. Clearing <see cref="IsIncluded"/> makes an Exclusion.</summary>
-public sealed partial class SetupFileItem(string relativePath, bool included, Action<SetupFileItem> includedChanged) : ObservableObject
+/// <param name="notInLast">The Job has an Execution and the file is not in its script list.</param>
+public sealed partial class SetupFileItem(string relativePath, bool included, Action<SetupFileItem> includedChanged, bool notInLast = false)
+    : ObservableObject
 {
     /// <summary>The path relative to the Job's folder, with '/'.</summary>
     public string RelativePath { get; } = relativePath;
@@ -694,10 +717,15 @@ public sealed partial class SetupFileItem(string relativePath, bool included, Ac
     public string Path { get; } = relativePath.Replace('/', System.IO.Path.DirectorySeparatorChar);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsExcluded))]
+    [NotifyPropertyChangedFor(nameof(IsExcluded), nameof(IsNew))]
     public partial bool IsIncluded { get; set; } = included;
 
     public bool IsExcluded => !IsIncluded;
+
+    /// <summary>In the Job's script list now but not in the most recent Execution's (US-2).</summary>
+    public bool IsNew => IsIncluded && notInLast;
+
+    public const string NewTip = "New: this Script was not in the script list of the most recent Execution. The marks clear when the next Execution starts.";
 
     partial void OnIsIncludedChanged(bool value) => includedChanged(this);
 }
