@@ -245,8 +245,9 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         : ExecutionResult.Succeeded;
 
     /// <summary>
-    /// Reads one Script from disk and runs its batches in its own session. The first batch error stops the Script.
-    /// Returns the error message, or null on success.
+    /// Reads one Script from disk and runs its batches in its own session, with no transaction around them, so finished batches stay
+    /// committed. The first batch error stops the Script. A transaction that the Script leaves open is rolled back before the session
+    /// closes; a Script that otherwise succeeded then fails. Returns the error message, or null on success.
     /// </summary>
     private async Task<string?> RunScriptAsync(Target target, string path, Action<string> onMessage)
     {
@@ -254,10 +255,16 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         {
             var batches = ScriptFile.Split(await ScriptFile.ReadAsync(path));
             await using var session = await targetDatabase.ConnectAsync(target);
-            foreach (var batch in batches)
-                for (var run = 0; run < batch.Count; run++)
-                    if (await session.ExecuteBatchAsync(batch.Sql, onMessage) is { } error) return batch.ErrorText(error);
-            return null;
+            var error = await RunBatchesAsync();
+            return await session.RollbackAsync() && error is null ? "Script left a transaction open; rolled back" : error;
+
+            async Task<string?> RunBatchesAsync()
+            {
+                foreach (var batch in batches)
+                    for (var run = 0; run < batch.Count; run++)
+                        if (await session.ExecuteBatchAsync(batch.Sql, onMessage) is { } failure) return batch.ErrorText(failure);
+                return null;
+            }
         }
         catch (NotSupportedException ex)
         {

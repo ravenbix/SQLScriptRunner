@@ -58,6 +58,34 @@ public sealed class FailureTests : IDisposable
         Assert.False(execution.Settings.StopOnFailure);
     }
 
+    [Fact]
+    public async Task A_script_that_finishes_without_errors_but_leaves_a_transaction_open_is_rolled_back_and_fails()
+    {
+        workspace.Script("a.sql", "create table t (x int)\nGO\nbegin transaction; insert t values (1);\n");
+        target.OpensTransaction = sql => sql.StartsWith("begin transaction");
+        var (runner, job) = DevJob(threads: 1);
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"));
+
+        Assert.Equal((ScriptStatus.Failed, "Script left a transaction open; rolled back"), (execution!.Scripts[0].Status, execution.Scripts[0].Error));
+        Assert.Equal([target.Executed[^1].Session], target.RolledBack);
+        Assert.Equal(ExecutionResult.Failed, execution.Result);
+    }
+
+    [Fact]
+    public async Task A_failed_script_that_leaves_a_transaction_open_is_rolled_back_and_keeps_its_error()
+    {
+        workspace.Script("a.sql", "begin transaction; insert t values (1);\nGO\nraiserror('Deploy check failed', 16, 1)\n");
+        target.OpensTransaction = sql => sql.StartsWith("begin transaction");
+        target.BatchError = sql => sql.StartsWith("raiserror") ? "Deploy check failed" : null;
+        var (runner, job) = DevJob(threads: 1);
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"));
+
+        Assert.Equal((ScriptStatus.Failed, "Line 3 (batch 2): Deploy check failed"), (execution!.Scripts[0].Status, execution.Scripts[0].Error));
+        Assert.Equal([target.Executed[^1].Session], target.RolledBack);
+    }
+
     private (ScriptRunner Runner, Job Job) DevJob(int threads, bool stopOnFailure = true)
     {
         var runner = workspace.Runner(target);

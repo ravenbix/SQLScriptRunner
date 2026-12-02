@@ -91,6 +91,18 @@ public abstract class TargetDatabaseContract
     }
 
     [Fact]
+    public async Task Rollback_ends_a_transaction_that_a_batch_left_open_and_says_whether_one_was_open()
+    {
+        await using var session = await Database.ConnectAsync(ValidTarget);
+        Assert.False(await session.RollbackAsync());
+
+        Assert.Null(await session.ExecuteBatchAsync("begin transaction;"));
+
+        Assert.True(await session.RollbackAsync());
+        Assert.False(await session.RollbackAsync());
+    }
+
+    [Fact]
     public async Task A_finished_batch_stays_committed_for_the_next_session()
     {
         var table = "contract_" + Guid.NewGuid().ToString("N");

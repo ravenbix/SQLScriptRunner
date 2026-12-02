@@ -27,6 +27,12 @@ public interface ITargetSession : IAsyncDisposable
     /// </summary>
     Task<BatchFailure?> ExecuteBatchAsync(string sql, Action<string>? onMessage = null, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Rolls back the transaction that this session's batches left open, if any, so it holds no locks. Returns true when one was
+    /// open. A session whose connection is broken has none.
+    /// </summary>
+    Task<bool> RollbackAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Who and where the server says this session is.</summary>
     Task<SessionIdentity> IdentityAsync(CancellationToken cancellationToken = default);
 }
