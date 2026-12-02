@@ -26,6 +26,26 @@ public sealed partial class ScriptRunner
             .ToList();
     }
 
+    /// <summary>The paths that are New: not in the script list of the Job's most recent Execution. None before its first.</summary>
+    public static IReadOnlySet<string> NewScripts(IEnumerable<string> paths, Execution? last) => last is null
+        ? new HashSet<string>()
+        : paths.Except(last.Scripts.Select(s => s.Path), StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A notice for each of the file pattern and Include subfolders that differs from what the Job's most recent Execution used. None
+    /// before its first. Patterns compare ignoring case and the folder separator, as matching does.
+    /// </summary>
+    public static IReadOnlyList<string> PatternNotices(Job job, Execution? last)
+    {
+        if (last is null) return [];
+        var notices = new List<string>();
+        if (!string.Equals(ToSlashes(job.FilePattern.Trim()), last.FilePattern, StringComparison.OrdinalIgnoreCase))
+            notices.Add($"Pattern changed since the last Execution (it used {last.FilePattern}).");
+        if (job.IncludeSubfolders != last.IncludeSubfolders)
+            notices.Add($"Include subfolders changed since the last Execution (it was {(last.IncludeSubfolders ? "on" : "off")}).");
+        return notices;
+    }
+
     /// <summary>True when Include subfolders is off and a pattern names a folder, so that pattern matches nothing.</summary>
     public static bool PatternNamesFolderWithoutSubfolders(Job job) => !job.IncludeSubfolders && Patterns(job).Any(p => p.Contains('/'));
 

@@ -143,6 +143,44 @@ public sealed class ScriptListTests : IDisposable
         Assert.NotEqual(job with { Exclusions = ["a.sql"] }, job);
     }
 
+    [Fact]
+    public async Task A_script_not_in_the_most_recent_execution_is_new_and_nothing_is_new_before_the_first()
+    {
+        workspace.Script("a.sql", "select 1");
+        var runner = workspace.Runner(target);
+        var job = NewJob();
+        Assert.Empty(ScriptRunner.NewScripts(["a.sql", "b.sql"], runner.LastExecution(job.Id)));
+
+        await runner.StartAsync(job.Id, TempWorkspace.Password("pw"));
+        workspace.Script("b.sql", "select 2");
+
+        Assert.Equal(["b.sql"], ScriptRunner.NewScripts(ScriptRunner.ScriptList(job), runner.LastExecution(job.Id)));
+        Assert.Empty(ScriptRunner.NewScripts(["A.SQL"], runner.LastExecution(job.Id)));
+
+        await runner.StartAsync(job.Id, TempWorkspace.Password("pw"));
+
+        Assert.Empty(ScriptRunner.NewScripts(ScriptRunner.ScriptList(job), runner.LastExecution(job.Id)));
+    }
+
+    [Fact]
+    public async Task A_pattern_or_subfolder_change_since_the_most_recent_execution_is_pointed_out()
+    {
+        workspace.Script("a.sql", "select 1");
+        var runner = workspace.Runner(target);
+        var job = NewJob();
+        Assert.Empty(ScriptRunner.PatternNotices(job with { FilePattern = "a.sql" }, runner.LastExecution(job.Id)));
+
+        await runner.StartAsync(job.Id, TempWorkspace.Password("pw"));
+        var last = runner.LastExecution(job.Id);
+
+        Assert.Empty(ScriptRunner.PatternNotices(job, last));
+        Assert.Empty(ScriptRunner.PatternNotices(job with { FilePattern = " *.SQL " }, last));
+        Assert.Equal(["Pattern changed since the last Execution (it used *.sql)."],
+            ScriptRunner.PatternNotices(job with { FilePattern = "a.sql" }, last));
+        Assert.Equal(["Pattern changed since the last Execution (it used *.sql).", "Include subfolders changed since the last Execution (it was on)."],
+            ScriptRunner.PatternNotices(job with { FilePattern = @"sub\*.sql", IncludeSubfolders = false }, last));
+    }
+
     private Job NewJob()
     {
         var runner = workspace.Runner(target);
