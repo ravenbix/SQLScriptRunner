@@ -14,19 +14,33 @@
         <Button Grid.Column="1" Classes="primary" Content="Add job…" Command="{Binding AddJobCommand}"
                 ToolTip.Tip="Add a Job in its own dialog. The selected Job does not change." />
       </Grid>
+      <TextBox Text="{Binding JobSearch}" PlaceholderText="Search name, database or Connection"
+               ToolTip.Tip="Show only the Jobs whose name, database or Connection contains this text. Case is ignored." />
       <TextBlock Classes="label" Text="Most recent activity first" />
     </StackPanel>
+    <!-- The search hides items, so the selection, and the Job open on the right, stays. -->
     <ListBox Classes="plain" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}" Margin="6,0">
+      <ListBox.Styles>
+        <Style Selector="ListBoxItem" x:DataType="local:JobItem">
+          <Setter Property="IsVisible" Value="{Binding InSearch}" />
+        </Style>
+      </ListBox.Styles>
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="local:JobItem">
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="3" Margin="2,5">
             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             <TextBlock Grid.Column="1" Classes="label" Text="{Binding ListWhen}" Margin="8,0,0,0" />
             <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="label" Text="{Binding ListTarget}" TextTrimming="CharacterEllipsis" />
-            <Border Grid.Row="2" Grid.ColumnSpan="2" Classes="pill" Tag="{Binding ListKey}" Margin="0,2,0,0"
-                    ToolTip.Tip="The result of the most recent Execution, or the progress of its Active pass">
-              <TextBlock Text="{Binding ListStatus}" />
-            </Border>
+            <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,2,0,0">
+              <Border Classes="pill" Tag="{Binding ListKey}"
+                      ToolTip.Tip="The result of the most recent Execution, or the progress of its Active pass">
+                <TextBlock Text="{Binding ListStatus}" />
+              </Border>
+              <Border Classes="pill" Tag="Failed" IsVisible="{Binding HasError}"
+                      ToolTip.Tip="{Binding LastError, StringFormat='{}{0} Open the Job and dismiss the error to clear this mark.'}">
+                <TextBlock Text="Error to review" />
+              </Border>
+            </StackPanel>
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>

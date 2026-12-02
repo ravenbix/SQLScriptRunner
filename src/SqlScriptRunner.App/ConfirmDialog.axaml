@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SqlScriptRunner.App.ConfirmDialog"
+        Title="Delete" Width="440" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="12">
+    <TextBlock x:Name="Question" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="Delete" Click="Delete" ToolTip.Tip="Delete it. This cannot be undone." />
+      <Button Content="Cancel" IsCancel="True" IsDefault="True" Click="Cancel" ToolTip.Tip="Keep it and close this question" />
+    </StackPanel>
+  </StackPanel>
+</Window>
