@@ -12,7 +12,7 @@ public sealed class StartTests : IDisposable
     public void Dispose() => workspace.Dispose();
 
     [Fact]
-    public async Task Start_runs_every_sql_file_in_path_order_one_at_a_time_and_the_execution_succeeds()
+    public async Task With_1_thread_Start_runs_every_sql_file_in_path_order_one_at_a_time_and_the_execution_succeeds()
     {
         workspace.Script("02_views.sql", "create view v as select 1 as x");
         workspace.Script("01_tables.SQL", "create table t (x int)");
@@ -224,9 +224,11 @@ public sealed class StartTests : IDisposable
         Assert.True(Assert.Single(target.Executed).Target.TrustServerCertificate);
     }
 
+    /// <summary>A Job that runs one Script at a time, so these tests can expect Scripts in sequence.</summary>
     private (ScriptRunner Runner, Job Job) DevJob()
     {
         var runner = workspace.Runner(target);
+        runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = 1 });
         var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         return (runner, runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder));
     }

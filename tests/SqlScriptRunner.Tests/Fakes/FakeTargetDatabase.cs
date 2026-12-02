@@ -26,22 +26,29 @@ public sealed class FakeTargetDatabase : ITargetDatabase
     /// <summary>Returns the name the server reports for itself (<c>@@SERVERNAME</c>). Defaults to the server the target names.</summary>
     public Func<Target, string> ServerName { get; set; } = t => t.Server;
 
-    public List<(Target Target, string Sql)> Executed { get; } = [];
+    /// <summary>Runs while a batch executes, after it is recorded and before its result. Lets a test hold batches open.</summary>
+    public Func<string, Task> WhileRunning { get; set; } = _ => Task.CompletedTask;
+
+    /// <summary>Every batch in the order it started, with the number of the session that ran it. Sessions count from 1.</summary>
+    public List<(Target Target, string Sql, int Session)> Executed { get; } = [];
+
+    private int sessions;
 
     public Task<ITargetSession> ConnectAsync(Target target, CancellationToken cancellationToken = default)
     {
         if (ConnectError(target) is { } reason)
             throw new TargetConnectionException(reason);
-        return Task.FromResult<ITargetSession>(new Session(this, target));
+        return Task.FromResult<ITargetSession>(new Session(this, target, Interlocked.Increment(ref sessions)));
     }
 
-    private sealed class Session(FakeTargetDatabase database, Target target) : ITargetSession
+    private sealed class Session(FakeTargetDatabase database, Target target, int number) : ITargetSession
     {
-        public Task<BatchFailure?> ExecuteBatchAsync(string sql, Action<string>? onMessage = null, CancellationToken cancellationToken = default)
+        public async Task<BatchFailure?> ExecuteBatchAsync(string sql, Action<string>? onMessage = null, CancellationToken cancellationToken = default)
         {
-            lock (database.Executed) database.Executed.Add((target, sql));
+            lock (database.Executed) database.Executed.Add((target, sql, number));
             foreach (var line in database.Messages(sql)) onMessage?.Invoke(line);
-            return Task.FromResult(database.BatchError(sql) is { } message ? new BatchFailure(message, database.ErrorLine(sql), database.Procedure(sql)) : null);
+            await database.WhileRunning(sql);
+            return database.BatchError(sql) is { } message ? new BatchFailure(message, database.ErrorLine(sql), database.Procedure(sql)) : null;
         }
 
         public Task<SessionIdentity> IdentityAsync(CancellationToken cancellationToken = default) =>

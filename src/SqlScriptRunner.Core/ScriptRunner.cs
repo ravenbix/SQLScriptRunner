@@ -74,6 +74,18 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <summary>The Execution with each Script's latest Attempt and every Pass, or null when it is not found.</summary>
     public Execution? GetExecution(long id) => store.GetExecution(id);
 
+    /// <summary>The values of the settings that no Connection or Job overrides.</summary>
+    public Settings GlobalDefaults() => store.GlobalDefaults();
+
+    /// <summary>Saves the Global defaults. They apply from the next Execution.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Threads is not 1 to 32.</exception>
+    public void SaveGlobalDefaults(Settings settings)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(settings.Threads, 1, nameof(settings.Threads));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.Threads, 32, nameof(settings.Threads));
+        store.SaveGlobalDefaults(settings);
+    }
+
     /// <summary>The Job's most recent Execution, or null before its first.</summary>
     public Execution? LastExecution(long jobId) => store.LastExecutionId(jobId) is { } id ? store.GetExecution(id) : null;
 
@@ -93,8 +105,9 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
 
     /// <summary>
     /// Starts a new Execution of the Job: asks for the password, connects once, then runs the Job's <see cref="ScriptList"/>,
-    /// fixed at start, one at a time in run order. Each file is read when it starts and run batch by batch. Each Script's result is saved
-    /// the moment it finishes, and every change is reported to <paramref name="progress"/>.
+    /// fixed at start. Scripts start in run order, as many at a time as the Global default threads, each in its own session.
+    /// Each file is read when it starts and run batch by batch. Each Script's result is saved the moment it finishes, and every
+    /// change is reported to <paramref name="progress"/>, from any thread.
     /// Returns null when the user cancels the password prompt; then nothing runs.
     /// </summary>
     /// <exception cref="InvalidOperationException">No Script matches; nothing was asked or run.</exception>
@@ -132,28 +145,49 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             identity = await session.IdentityAsync();
         var pass = new Pass(1, PassKind.Start, time.GetUtcNow(), Environment.UserName, identity.Login, identity.ServerName, identity.Database);
 
-        // shortcut: the skeleton runs one Script at a time, without stop on failure or validation, and records that;
-        // #23, #25 and #30 record the resolved settings instead.
-        var execution = store.AddExecution(job, connection, paths, new Settings(1, false, false), pass);
+        // shortcut: threads come from the Global default only and the Pass runs without stop on failure or validation, and records
+        // that; #33 resolves Overrides, #25 and #30 record their settings instead.
+        var settings = store.GlobalDefaults() with { StopOnFailure = false, ValidateBeforeRunning = false };
+        var execution = store.AddExecution(job, connection, paths, settings, pass);
         progress?.Report(execution);
         var scripts = execution.Scripts.ToArray();
-        void Update(int i, Script script)
+        void Update(int i, Func<Script, Script> change)
         {
-            scripts[i] = script;
-            store.UpdateScript(execution.Id, i, script);
-            progress?.Report(execution with { Scripts = scripts.ToArray() });
+            // Serialized, so snapshots and saved rows change one Script at a time, in order.
+            lock (scripts)
+            {
+                scripts[i] = change(scripts[i]);
+                store.UpdateScript(execution.Id, i, scripts[i]);
+                progress?.Report(execution with { Scripts = scripts.ToArray() });
+            }
         }
+        // Scripts start in run order, each when a thread is free.
+        using var threads = new SemaphoreSlim(settings.Threads);
+        var running = new List<Task>();
         for (var i = 0; i < scripts.Length; i++)
         {
-            Update(i, scripts[i] with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() });
-            var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[i].Path));
-            Update(i, scripts[i] with
+            await threads.WaitAsync();
+            var index = i;
+            Update(index, s => s with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() });
+            running.Add(Task.Run(async () =>
             {
-                Status = error is null ? ScriptStatus.Succeeded : ScriptStatus.Failed,
-                Error = error,
-                Duration = time.GetUtcNow() - scripts[i].StartedAt,
-            });
+                try
+                {
+                    var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[index].Path));
+                    Update(index, s => s with
+                    {
+                        Status = error is null ? ScriptStatus.Succeeded : ScriptStatus.Failed,
+                        Error = error,
+                        Duration = time.GetUtcNow() - s.StartedAt,
+                    });
+                }
+                finally
+                {
+                    threads.Release();
+                }
+            }));
         }
+        await Task.WhenAll(running);
 
         var result = scripts.All(s => s.Status == ScriptStatus.Succeeded) ? ExecutionResult.Succeeded : ExecutionResult.Failed;
         store.FinishPass(execution.Id, pass.Number, result, result);

@@ -191,45 +191,7 @@
           </Border>
         </TabItem>
         <TabItem Header="Execution" ToolTip.Tip="The most recent Execution, live while a Pass runs">
-          <DockPanel>
-            <Border DockPanel.Dock="Top" Classes="actions" Margin="0,0,0,12">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding StartTip}" />
-              </StackPanel>
-            </Border>
-            <Border DockPanel.Dock="Top" Classes="pane" Padding="20,18" IsVisible="{Binding !HasExecution}">
-              <StackPanel Spacing="4">
-                <TextBlock Classes="h2" Text="This Job has not been executed yet" />
-                <TextBlock Classes="muted" Text="Select Start to begin the first Execution. Its Scripts and their status show here." />
-              </StackPanel>
-            </Border>
-            <Border Classes="pane" IsVisible="{Binding HasExecution}">
-              <DockPanel>
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="14,10">
-                  <TextBlock Classes="h2" Text="{Binding ExecutionTitle}" VerticalAlignment="Center" />
-                  <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The result of this Execution, or the progress of its Active pass">
-                    <TextBlock Text="{Binding ListStatus}" />
-                  </Border>
-                </StackPanel>
-                <Border DockPanel.Dock="Top" Classes="rule" BorderThickness="0,1,0,0" />
-                <ListBox Classes="plain dense" ItemsSource="{Binding Scripts}">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="local:ScriptItem">
-                      <Grid ColumnDefinitions="36,*,Auto" RowDefinitions="Auto,Auto" Margin="4,2">
-                        <TextBlock Classes="label" Text="{Binding Number}" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <Border Grid.Column="2" Classes="pill" Tag="{Binding StatusKey}" ToolTip.Tip="The status of the latest Attempt">
-                          <TextBlock Text="{Binding StatusKey}" />
-                        </Border>
-                        <SelectableTextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="code" Text="{Binding Error}" TextWrapping="Wrap"
-                                             Foreground="{DynamicResource ErrInk}" IsVisible="{Binding HasError}" Margin="0,2,0,0" />
-                      </Grid>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-              </DockPanel>
-            </Border>
-          </DockPanel>
+          <local:ExecutionView />
         </TabItem>
         <TabItem Header="History" ToolTip.Tip="Every Execution of this Job, with every Pass">
           <!-- shortcut: no History yet; #28 fills this tab. -->

@@ -6,11 +6,20 @@ using SqlScriptRunner.Core;
 
 namespace SqlScriptRunner.App;
 
-/// <summary>A Job in the job list, with its Setup form and its most recent Execution.</summary>
+/// <summary>A Job in the job list, with its Setup form and its most recent Execution as the Execution tab shows it.</summary>
 public sealed partial class JobItem : ObservableObject
 {
     private readonly MainViewModel owner;
     private readonly Editor<Job> editor;
+
+    // Shows the newest progress report and the running times. Under 1 s, so the screen updates at least once a second.
+    // Made on first Start, so a JobItem built off the UI thread does not tie the dispatcher to that thread.
+    private DispatcherTimer? clock;
+
+    // The newest progress report that is not shown yet. The core writes it from its threads; the clock takes it.
+    private Execution? latest;
+
+    private int running, queued, succeeded, failed;
 
     public JobItem(Job job, Connection connection, Execution? execution, MainViewModel owner)
     {
@@ -263,11 +272,18 @@ public sealed partial class JobItem : ObservableObject
     /// <summary>The Job's most recent Execution, live while its Pass runs; null before its first.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasExecution), nameof(ExecutionTitle), nameof(TargetText), nameof(InProgress),
-        nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(StartTip), nameof(DeleteTip))]
+        nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(StartTip), nameof(DeleteTip), nameof(PassText),
+        nameof(SettingsText), nameof(ThreadsTip))]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand))]
     public partial Execution? Execution { get; private set; }
 
-    public ObservableCollection<ScriptItem> Scripts { get; } = [];
+    /// <summary>
+    /// Every Script of the Execution, in run order. Replaced as a whole for a new Execution, so the rows and cells are built in
+    /// one pass; 500 single adds block the UI thread for seconds.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleScripts))]
+    public partial IReadOnlyList<ScriptItem> Scripts { get; private set; } = [];
 
     /// <summary>True from Start until the Pass ends, including while the password is asked.</summary>
     [ObservableProperty]
@@ -289,10 +305,10 @@ public sealed partial class JobItem : ObservableObject
     {
         null => "Not executed yet",
         { Result: { } result } => $"{result}",
-        { } running => $"Pass {running.Passes.Count}, {100 * running.Scripts.Count(s => s.Status is ScriptStatus.Succeeded or ScriptStatus.Failed) / running.Scripts.Count}%",
+        { } running => $"Pass {running.Passes.Count}, {ProgressPercentText}",
     };
 
-    public string ListKey => FolderMissing ? "Warning" : Execution switch { null => "Never", { Result: { } result } => $"{result}", _ => "Running" };
+    public string ListKey => FolderMissing ? "Warning" : ResultKey;
 
     public string ListWhen => Execution?.Passes is not [var first, ..] ? ""
         : InProgress ? "Now"
@@ -305,6 +321,68 @@ public sealed partial class JobItem : ObservableObject
         : !HasScripts ? "Unavailable: no Script matches the file pattern. Change the pattern or the Exclusions on Setup."
         : "Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now.";
 
+    // Progress band.
+    public string ResultText => Execution?.Result is { } result ? $"{result}" : "In progress";
+    public string ResultKey => Execution switch { null => "Never", { Result: { } result } => $"{result}", _ => "Running" };
+
+    /// <summary>Goes up on each progress report, so the Script strip draws again.</summary>
+    public int StripVersion { get; private set; }
+
+    public int Running => running;
+    public int Queued => queued;
+    public int Succeeded => succeeded;
+    public int Failed => failed;
+    // shortcut: no Script is Cancelled yet; #25 and #26 add the Cancelled status and count it here.
+    public int Cancelled => 0;
+    private int Finished => succeeded + failed + Cancelled;
+
+    public double Progress => Scripts.Count == 0 ? 0 : 100.0 * Finished / Scripts.Count;
+    public string ProgressPercentText => $"{Progress:0}%";
+    public string ProgressText => $"{Finished} of {Scripts.Count} Scripts finished";
+
+    public string PassText => Execution?.Passes is [.., var pass]
+        ? $"Pass {pass.Number}: {(pass.Kind == PassKind.RerunSelected ? "Rerun selected" : pass.Kind)}, " +
+          $"started {pass.StartedAt.ToLocalTime():HH:mm:ss} by {pass.OsUser} as {pass.ServerLogin}"
+        : "";
+
+    public string SettingsText => Execution?.Settings is { } s
+        ? $"Recorded at start: {s.Threads} {(s.Threads == 1 ? "thread" : "threads")}, stop on first failure {OnOff(s.StopOnFailure)}, " +
+          $"validate before running {OnOff(s.ValidateBeforeRunning)}"
+        : "";
+
+    public string ThreadsTip => $"Scripts start in run order. With {Execution?.Settings.Threads} threads, a later Script can start before an earlier one finishes.";
+
+    /// <summary>How long the latest Pass has run, or how long it took.</summary>
+    public string PassTimeText => Execution?.Passes is [.., var pass] ? ScriptItem.Format(End(Execution) - pass.StartedAt) : "";
+
+    /// <summary>Time from the start of the first Pass to now, or to the end of the latest Pass.</summary>
+    public string ExecutionTimeText => Execution?.Passes is [var first, ..] ? ScriptItem.Format(End(Execution) - first.StartedAt) : "";
+
+    // Scripts pane filters.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleScripts), nameof(FilterAll), nameof(FilterRunning), nameof(FilterQueued),
+        nameof(FilterSucceeded), nameof(FilterFailed), nameof(FilterCancelled))]
+    public partial string ScriptFilter { get; set; } = "All";
+
+    public IEnumerable<ScriptItem> VisibleScripts => ScriptFilter == "All" ? Scripts : Scripts.Where(s => s.StatusKey == ScriptFilter).ToList();
+
+    public bool FilterAll => ScriptFilter == "All";
+    public bool FilterRunning => ScriptFilter == nameof(ScriptStatus.Running);
+    public bool FilterQueued => ScriptFilter == nameof(ScriptStatus.Queued);
+    public bool FilterSucceeded => ScriptFilter == nameof(ScriptStatus.Succeeded);
+    public bool FilterFailed => ScriptFilter == nameof(ScriptStatus.Failed);
+    public bool FilterCancelled => ScriptFilter == "Cancelled";
+
+    public string AllText => $"All {Scripts.Count}";
+    public string RunningText => $"Running {Running}";
+    public string QueuedText => $"Queued {Queued}";
+    public string SucceededText => $"Succeeded {Succeeded}";
+    public string FailedText => $"Failed {Failed}";
+    public string CancelledText => $"Cancelled {Cancelled}";
+
+    [RelayCommand]
+    private void ShowScripts(string status) => ScriptFilter = status;
+
     private bool CanStart() => !Starting && !InProgress && !FolderMissing && HasScripts;
 
     /// <summary>Asks about unsaved changes first, then opens the Execution tab and starts.</summary>
@@ -314,13 +392,15 @@ public sealed partial class JobItem : ObservableObject
         if (!await owner.ConfirmUnsavedAsync() || !CanStart()) return; // a saved folder can be missing
         owner.JobTab = MainViewModel.ExecutionTab;
         Starting = true;
+        latest = null;
+        clock ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => Refresh());
+        clock.Start();
         try
         {
-            // Created on the UI thread, so reports arrive on the UI thread.
-            var progress = new Progress<Execution>(Show);
             // The core's file and database work runs off the UI thread; the Sign in dialog comes back to it.
             var execution = await Task.Run(() => owner.Runner.StartAsync(Job.Id,
-                connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection)), progress));
+                connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection)), new Latest(this)));
+            latest = null;
             if (execution is not null) Show(execution);
         }
         catch (Exception ex) when (ex is TargetConnectionException or InvalidOperationException or IOException)
@@ -329,9 +409,26 @@ public sealed partial class JobItem : ObservableObject
         }
         finally
         {
+            clock?.Stop();
             Starting = false;
             LastError = owner.Runner.LastError(Job.Id);
         }
+    }
+
+    /// <summary>Keeps only the newest report, so the UI thread does one update per tick however fast Scripts finish.</summary>
+    private sealed class Latest(JobItem job) : IProgress<Execution>
+    {
+        public void Report(Execution value) => Interlocked.Exchange(ref job.latest, value);
+    }
+
+    private void Refresh()
+    {
+        if (Interlocked.Exchange(ref latest, null) is { } execution) Show(execution);
+        var now = DateTimeOffset.UtcNow;
+        foreach (var script in Scripts)
+            if (script.Script.Status == ScriptStatus.Running) script.Tick(now);
+        OnPropertyChanged(nameof(PassTimeText));
+        OnPropertyChanged(nameof(ExecutionTimeText));
     }
 
     private void Show(Execution execution)
@@ -340,14 +437,36 @@ public sealed partial class JobItem : ObservableObject
         if (Execution is { } shown && shown.Id == execution.Id && shown.Result is not null && execution.Result is null) return;
         Execution = execution;
         if (Scripts.Count != execution.Scripts.Count || Scripts.Where((s, i) => s.Script.Path != execution.Scripts[i].Path).Any())
-        {
-            Scripts.Clear();
-            for (var i = 0; i < execution.Scripts.Count; i++) Scripts.Add(new ScriptItem(i + 1, execution.Scripts[i]));
-        }
+            Scripts = execution.Scripts.Select((s, i) => new ScriptItem(i + 1, s)).ToList();
         else
+            // An unchanged Script is the same instance, so only changed rows update.
             for (var i = 0; i < execution.Scripts.Count; i++) Scripts[i].Script = execution.Scripts[i];
-        OnPropertyChanged(nameof(ListStatus));
+        (running, queued, succeeded, failed) = (0, 0, 0, 0);
+        foreach (var script in execution.Scripts)
+            switch (script.Status)
+            {
+                case ScriptStatus.Running: running++; break;
+                case ScriptStatus.Queued: queued++; break;
+                case ScriptStatus.Succeeded: succeeded++; break;
+                case ScriptStatus.Failed: failed++; break;
+            }
+        StripVersion++;
+        foreach (var name in (string[])[nameof(StripVersion), nameof(Running), nameof(Queued), nameof(Succeeded), nameof(Failed), nameof(Progress),
+            nameof(ProgressPercentText), nameof(ProgressText), nameof(ResultText), nameof(ResultKey), nameof(ListStatus),
+            nameof(PassTimeText), nameof(ExecutionTimeText), nameof(AllText), nameof(RunningText), nameof(QueuedText),
+            nameof(SucceededText), nameof(FailedText)])
+            OnPropertyChanged(name);
+        if (!FilterAll) OnPropertyChanged(nameof(VisibleScripts));
     }
+
+    /// <summary>Now while the Pass runs; else when the last Script of the latest Pass finished.</summary>
+    private static DateTimeOffset End(Execution execution) => execution.Result is null
+        ? DateTimeOffset.UtcNow
+        : execution.Scripts.Where(s => s.Pass == execution.Passes[^1].Number && s is { StartedAt: not null, Duration: not null })
+            .Select(s => s.StartedAt!.Value + s.Duration!.Value)
+            .DefaultIfEmpty(execution.Passes[^1].StartedAt).Max();
+
+    private static string OnOff(bool value) => value ? "on" : "off";
 }
 
 /// <summary>A file in the Setup list: it matches the pattern on the form. Clearing <see cref="IsIncluded"/> makes an Exclusion.</summary>
@@ -368,18 +487,48 @@ public sealed partial class SetupFileItem(string relativePath, bool included, Ac
 }
 
 /// <summary>A Script of the shown Execution, with its latest Attempt.</summary>
-public sealed partial class ScriptItem(int number, Script script) : ObservableObject
+public sealed partial class ScriptItem : ObservableObject
 {
-    public int Number { get; } = number;
-    // Stored with /, shown with the platform separator.
-    public string Path { get; } = script.Path.Replace('/', System.IO.Path.DirectorySeparatorChar);
+    public ScriptItem(int number, Script script)
+    {
+        Number = number;
+        // Stored with /, shown with the platform separator.
+        Path = script.Path.Replace('/', System.IO.Path.DirectorySeparatorChar);
+        Script = script;
+    }
+
+    public int Number { get; }
+    public string Path { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusKey), nameof(Error), nameof(HasError))]
-    public partial Script Script { get; set; } = script;
+    [NotifyPropertyChangedFor(nameof(StatusKey), nameof(StatusLabel), nameof(CellTip), nameof(AttemptsText), nameof(Error), nameof(HasError))]
+    public partial Script Script { get; set; }
+
+    partial void OnScriptChanged(Script value) => Tick(DateTimeOffset.UtcNow);
 
     /// <summary>The status as text. Status styles use it as their tag.</summary>
     public string StatusKey => $"{Script.Status}";
+    public string StatusLabel => StatusKey;
+    public string CellTip => $"{Number}. {Path}\n{StatusLabel}";
+    // shortcut: counts only the latest Attempt; #27 counts every Attempt over all Passes.
+    public string AttemptsText => Script.Status == ScriptStatus.Queued ? "0" : "1";
     public string? Error => Script.Error;
     public bool HasError => Script.Error is not null;
+
+    /// <summary>Elapsed time while running; duration when finished; empty while Queued.</summary>
+    [ObservableProperty] public partial string TimeText { get; private set; } = "";
+
+    public void Tick(DateTimeOffset now) => TimeText = Script switch
+    {
+        { Duration: { } duration } => Format(duration),
+        { Status: ScriptStatus.Running, StartedAt: { } started } => Format(now - started),
+        _ => "",
+    };
+
+    // Hours are not cut at 24, so a long duration shows in full.
+    internal static string Format(TimeSpan time)
+    {
+        if (time < TimeSpan.Zero) time = TimeSpan.Zero;
+        return time.TotalHours >= 1 ? $@"{(int)time.TotalHours}:{time:mm\:ss}" : time.ToString(@"m\:ss\.f");
+    }
 }

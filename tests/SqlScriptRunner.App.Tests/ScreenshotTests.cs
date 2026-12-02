@@ -147,6 +147,56 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Main_window_tall_with_the_full_progress_band()
+    {
+        var window = screens.MainWindow(await FakeJobs());
+        window.Height = 900;
+
+        Assert.True(File.Exists(Screens.Png(window, "main-window-tall")));
+    }
+
+    [AvaloniaFact]
+    public async Task Job_never_executed()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.SelectedJob = viewModel.Jobs.Single(j => j.Name == "Nightly maintenance");
+        var window = screens.MainWindow(viewModel);
+
+        Assert.True(File.Exists(Screens.Png(window, "job-never-executed")));
+    }
+
+    /// <summary>60 Scripts on 4 threads: 20 finished, one of them Failed, 4 Running and the rest Queued.</summary>
+    [AvaloniaFact]
+    public async Task Execution_in_progress()
+    {
+        screens.Runner.SaveGlobalDefaults(screens.Runner.GlobalDefaults() with { Threads = 4 });
+        screens.Target.ServerName = _ => "SQL01";
+        screens.Target.BatchError = sql => sql.Contains("dbo.missing") ? "Invalid object name 'dbo.missing'." : null;
+        var hold = new TaskCompletionSource();
+        screens.Target.WhileRunning = sql => int.Parse(sql.Split(' ')[^1]) > 20 ? hold.Task : Task.CompletedTask;
+        var connection = screens.Runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");
+        screens.Runner.AddJob("Release 45", connection.Id, "Sales", screens.Folder("release-45", Enumerable.Range(1, 60)
+            .Select(i => ($"{(i - 1) / 20 + 1:00}_Part/{i:000}_change.sql", i == 7 ? "select * from dbo.missing where 7 = 7" : $"select {i}"))
+            .ToArray()));
+        var viewModel = new MainViewModel(screens.Runner);
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+
+        var start = job.StartCommand.ExecuteAsync(null);
+        for (var waited = 0; job.Running < 4 || job.Succeeded + job.Failed < 20; waited += 20)
+        {
+            Assert.True(waited < 10_000, $"The Execution did not reach 4 Running Scripts: {job.Running} running, {job.Succeeded + job.Failed} finished, {job.LastError}, {start.Exception}.");
+            await Task.Delay(20);
+        }
+        var path = Screens.Png(window, "execution-in-progress");
+        hold.SetResult();
+        await start;
+
+        Assert.True(File.Exists(path));
+    }
+
+    [AvaloniaFact]
     public void Main_window_without_jobs()
     {
         var window = screens.MainWindow();

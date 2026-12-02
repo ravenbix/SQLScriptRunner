@@ -1,0 +1,189 @@
+using System.Diagnostics;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using SqlScriptRunner.Core;
+
+namespace SqlScriptRunner.App.Tests;
+
+/// <summary>Runs alone: the other test classes share the one UI thread, so their work would count as blocked time.</summary>
+[CollectionDefinition(nameof(UiTiming), DisableParallelization = true)]
+public sealed class UiTiming;
+
+/// <summary>The Execution tab: action bar, progress band and Scripts pane (US-3, US-4).</summary>
+[Collection(nameof(UiTiming))]
+public sealed class ExecutionTests : IDisposable
+{
+    private readonly Screens screens = new();
+
+    public void Dispose() => screens.Dispose();
+
+    private MainViewModel ViewModel(int scripts, int threads)
+    {
+        var folder = screens.Folder("release", Enumerable.Range(1, scripts).Select(i => ($"{i:000}.sql", $"select {i}")).ToArray());
+        screens.Runner.SaveGlobalDefaults(screens.Runner.GlobalDefaults() with { Threads = threads });
+        var connection = screens.Runner.AddConnection("SQL01 test", "sql01", "deploy_svc", "Sales");
+        screens.Runner.AddJob("Release 44", connection.Id, "Sales", folder);
+        return new MainViewModel(screens.Runner) { AskPassword = _ => Task.FromResult<string?>("pw") };
+    }
+
+    [AvaloniaFact]
+    public async Task Five_hundred_scripts_on_8_threads_never_block_the_UI_thread_for_more_than_250_ms_and_the_screen_updates_every_second()
+    {
+        // The first layout and JIT of a running Execution tab took 130-290 ms of the measured pass, so pay them first.
+        using (var warmUp = new Screens())
+        {
+            var folder = warmUp.Folder("warm-up", Enumerable.Range(1, 20).Select(i => ($"{i:000}.sql", $"select {i}")).ToArray());
+            var connection = warmUp.Runner.AddConnection("Warm-up", "sql01", "deploy_svc", "Sales");
+            warmUp.Runner.AddJob("Warm-up", connection.Id, "Sales", folder);
+            var warmUpModel = new MainViewModel(warmUp.Runner);
+            warmUp.MainWindow(warmUpModel);
+            warmUpModel.AskPassword = _ => Task.FromResult<string?>("pw");
+            var shown = new TaskCompletionSource();
+            warmUp.Target.WhileRunning = _ => shown.Task;
+            var warmUpJob = warmUpModel.SelectedJob!;
+            var warmUpStart = warmUpJob.StartCommand.ExecuteAsync(null);
+            while (!warmUpStart.IsCompleted)
+            {
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                if (warmUpJob.Running > 0) shown.TrySetResult(); // Running and Queued rows are on the screen.
+                await Task.Delay(10);
+            }
+            await warmUpStart;
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+        var viewModel = ViewModel(scripts: 500, threads: 8);
+        screens.Target.WhileRunning = _ => Task.Delay(20);
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+        var clock = Stopwatch.StartNew();
+        var updates = new List<TimeSpan>();
+        job.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(JobItem.ProgressText)) updates.Add(clock.Elapsed); };
+
+        var start = job.StartCommand.ExecuteAsync(null);
+        var longest = TimeSpan.Zero;
+        while (!start.IsCompleted)
+        {
+            // How long a posted job waits is how long the UI thread is busy with other work.
+            var posted = clock.Elapsed;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Default);
+            var rendered = clock.Elapsed;
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            longest = new[] { longest, rendered - posted, clock.Elapsed - rendered }.Max();
+            await Task.Delay(10);
+        }
+        await start;
+
+        Assert.True(longest < TimeSpan.FromMilliseconds(250), $"The UI thread was blocked for {longest.TotalMilliseconds:0} ms.");
+        Assert.True(updates.Count >= 2, $"The screen updated {updates.Count} times.");
+        var gaps = updates.Zip(updates.Skip(1), (a, b) => b - a).DefaultIfEmpty();
+        Assert.True(gaps.Max() <= TimeSpan.FromSeconds(1), $"The screen did not update for {gaps.Max().TotalMilliseconds:0} ms.");
+        Assert.Equal((500, 0, 0, "100%"), (job.Succeeded, job.Running, job.Queued, job.ProgressPercentText));
+        // The list is virtualized: only the visible rows exist.
+        Assert.InRange(window.GetVisualDescendants().OfType<ListBoxItem>().Count(), 1, 100);
+    }
+
+    [AvaloniaFact]
+    public async Task While_scripts_run_the_band_shows_the_counters_the_latest_pass_and_the_settings_recorded_at_start()
+    {
+        var viewModel = ViewModel(scripts: 6, threads: 2);
+        var release = new TaskCompletionSource();
+        screens.Target.WhileRunning = sql => sql == "select 1" ? Task.CompletedTask : release.Task;
+        screens.Target.ServerLogin = _ => "deploy_svc";
+        var job = viewModel.SelectedJob!;
+
+        var start = job.StartCommand.ExecuteAsync(null);
+        await WaitUntil(() => job.Running == 2 && job.Succeeded == 1);
+
+        Assert.Equal((2, 3, 1, 0, 0), (job.Running, job.Queued, job.Succeeded, job.Failed, job.Cancelled));
+        Assert.Equal(("17%", "1 of 6 Scripts finished", "In progress", "Running"),
+            (job.ProgressPercentText, job.ProgressText, job.ResultText, job.ResultKey));
+        Assert.Matches($@"^Pass 1: Start, started \d\d:\d\d:\d\d by {Environment.UserName} as deploy_svc$", job.PassText);
+        Assert.Equal("Recorded at start: 2 threads, stop on first failure off, validate before running off", job.SettingsText);
+        Assert.Equal(["Succeeded", "Running", "Running", "Queued", "Queued", "Queued"], job.Scripts.Select(s => s.StatusKey));
+        Assert.Equal(["1", "1", "1", "0", "0", "0"], job.Scripts.Select(s => s.AttemptsText));
+        Assert.All(job.Scripts.Skip(1).Take(2), s => Assert.Matches(@"^0:\d\d\.\d$", s.TimeText));
+        Assert.Equal("", job.Scripts[3].TimeText);
+        Assert.False(job.StartCommand.CanExecute(null));
+
+        release.SetResult();
+        await start;
+
+        Assert.Equal(("100%", "Succeeded", "Succeeded"), (job.ProgressPercentText, job.ResultText, job.ResultKey));
+    }
+
+    [AvaloniaFact]
+    public async Task The_status_filters_show_their_counts_and_only_the_scripts_with_that_status()
+    {
+        var viewModel = ViewModel(scripts: 3, threads: 1);
+        screens.Target.BatchError = sql => sql == "select 2" ? "Invalid object name 'missing'." : null;
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(["All 3", "Running 0", "Queued 0", "Succeeded 2", "Failed 1", "Cancelled 0"],
+            new[] { job.AllText, job.RunningText, job.QueuedText, job.SucceededText, job.FailedText, job.CancelledText });
+        Assert.Equal(3, job.VisibleScripts.Count());
+
+        job.ShowScriptsCommand.Execute("Failed");
+
+        Assert.Equal(["002.sql"], job.VisibleScripts.Select(s => s.Path));
+        Assert.True(job.FilterFailed);
+
+        job.ShowScriptsCommand.Execute("All");
+
+        Assert.Equal(3, job.VisibleScripts.Count());
+    }
+
+    [AvaloniaFact]
+    public void A_running_script_shows_its_elapsed_time_and_a_finished_one_its_duration()
+    {
+        var started = new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
+        var running = new ScriptItem(1, new Script("a.sql", ScriptStatus.Running, StartedAt: started));
+        var finished = new ScriptItem(2, new Script("b.sql", ScriptStatus.Succeeded, StartedAt: started, Duration: TimeSpan.FromMinutes(61.5)));
+
+        running.Tick(started.AddSeconds(75.25));
+        finished.Tick(started.AddHours(5));
+
+        Assert.Equal(("1:15.2", "1:01:30"), (running.TimeText, finished.TimeText));
+    }
+
+    [AvaloniaFact]
+    public void Below_760_pixels_of_window_height_the_band_is_compact()
+    {
+        var viewModel = ViewModel(scripts: 1, threads: 1);
+        viewModel.JobTab = MainViewModel.ExecutionTab;
+        var window = screens.MainWindow(viewModel);
+        var band = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Band");
+
+        Assert.Contains("compact", band.Classes);
+
+        window.Height = 900;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.DoesNotContain("compact", band.Classes);
+    }
+
+    [AvaloniaFact]
+    public void A_job_that_was_never_executed_says_so()
+    {
+        var viewModel = ViewModel(scripts: 1, threads: 1);
+        viewModel.JobTab = MainViewModel.ExecutionTab;
+        var window = screens.MainWindow(viewModel);
+
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
+            t => t.IsEffectivelyVisible && t.Text == "This Job has not been executed yet");
+    }
+
+    private static async Task WaitUntil(Func<bool> condition)
+    {
+        var timeout = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.True(timeout.Elapsed < TimeSpan.FromSeconds(10), "The condition did not come true within 10 seconds.");
+            await Task.Delay(20);
+        }
+    }
+}
