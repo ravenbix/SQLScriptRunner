@@ -14,7 +14,9 @@ public sealed partial class MainWindow : Window
         Icon = Logo.WindowIcon();
         DataContext = viewModel;
         viewModel.AskAddJob = () => new AddJobDialog(viewModel.Runner).ShowDialog<Core.Job?>(this);
-        viewModel.AskPassword = connection => new SignInDialog(connection).ShowDialog<string?>(this);
+        viewModel.AskPassword = async connection =>
+            await new SignInDialog(connection, viewModel.Runner.CanRememberPasswords).ShowDialog<SignInAnswer?>(this) is { } answer
+                ? viewModel.SignedIn(connection, answer) : null;
         viewModel.AskUnsaved = () => new UnsavedDialog().ShowDialog<UnsavedChoice>(this);
         viewModel.AskNewConnection = () => new ConnectionDialog(viewModel.Runner).ShowDialog<Core.Connection?>(this);
         viewModel.AskConfirm = question => new ConfirmDialog(question).ShowDialog<bool>(this);

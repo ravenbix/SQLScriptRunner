@@ -37,6 +37,20 @@ jobs:
           docker logs mssql
           exit 1
 
+      # The Windows sign-in contract runs only where SSR_TEST_WINDOWS_SQLSERVER is set: on Windows, against LocalDB.
+      - name: Start SQL Server LocalDB for the Windows sign-in contract
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command sqllocaldb -ErrorAction SilentlyContinue)) {
+            choco install sqllocaldb -y --no-progress
+            $env:Path += ";" + (Get-ChildItem "$env:ProgramFiles\Microsoft SQL Server\*\Tools\Binn" -Directory | Select-Object -Last 1).FullName
+          }
+          sqllocaldb create MSSQLLocalDB 2>$null
+          sqllocaldb start MSSQLLocalDB
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          'SSR_TEST_WINDOWS_SQLSERVER=(localdb)\MSSQLLocalDB' >> $env:GITHUB_ENV
+
       - name: Test
         run: dotnet test --configuration Release
 

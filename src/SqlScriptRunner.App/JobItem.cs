@@ -38,7 +38,8 @@ public sealed partial class JobItem : ObservableObject
 
     /// <summary>The saved Job's Connection.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SignInText), nameof(ListTarget), nameof(InSearch))]
+    [NotifyPropertyChangedFor(nameof(SignInText), nameof(ListTarget), nameof(InSearch), nameof(StartTip))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     public partial Connection Connection { get; private set; }
 
     /// <summary>True when the job list search is empty or the name, database or Connection contains it, ignoring case.</summary>
@@ -82,7 +83,8 @@ public sealed partial class JobItem : ObservableObject
     public string Database => Job.Database;
     public string SignInText => SignIn(Connection);
 
-    internal static string SignIn(Connection connection) => $"SQL login {connection.Login}";
+    internal static string SignIn(Connection connection) =>
+        connection.SignIn == Core.SignIn.Windows ? "Windows sign-in" : $"SQL login {connection.Login}";
 
     /// <summary>Shows the saved Job with the Connections as they are saved now. Callers ask about unsaved changes first.</summary>
     public void Reload()
@@ -317,6 +319,7 @@ public sealed partial class JobItem : ObservableObject
 
     public string StartTip => Starting || InProgress
         ? "Unavailable while a Pass is in progress."
+        : Connection.Warning is { } warning ? $"Unavailable: {warning}. Change the Connection to a SQL login."
         : FolderMissing ? "Unavailable: the folder is not found. Change the folder on Setup and save."
         : !HasScripts ? "Unavailable: no Script matches the file pattern. Change the pattern or the Exclusions on Setup."
         : "Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now.";
@@ -383,7 +386,7 @@ public sealed partial class JobItem : ObservableObject
     [RelayCommand]
     private void ShowScripts(string status) => ScriptFilter = status;
 
-    private bool CanStart() => !Starting && !InProgress && !FolderMissing && HasScripts;
+    private bool CanStart() => !Starting && !InProgress && Connection.Warning is null && !FolderMissing && HasScripts;
 
     /// <summary>Asks about unsaved changes first, then opens the Execution tab and starts.</summary>
     [RelayCommand(CanExecute = nameof(CanStart))]

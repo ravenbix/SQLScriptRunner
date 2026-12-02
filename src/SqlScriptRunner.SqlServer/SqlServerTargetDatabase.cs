@@ -3,7 +3,7 @@ using SqlScriptRunner.Core;
 
 namespace SqlScriptRunner.SqlServer;
 
-/// <summary>The target database adapter for SQL Server, with a SQL login.</summary>
+/// <summary>The target database adapter for SQL Server, with a SQL login or Windows sign-in.</summary>
 /// <param name="template">Extra connection settings, such as Encrypt. Server, database and sign-in come from the Target.</param>
 public sealed class SqlServerTargetDatabase(SqlConnectionStringBuilder? template = null) : ITargetDatabase
 {
@@ -13,9 +13,10 @@ public sealed class SqlServerTargetDatabase(SqlConnectionStringBuilder? template
         {
             DataSource = target.Server,
             InitialCatalog = target.Database,
-            UserID = target.Login,
-            Password = target.Password,
         };
+        // Windows sign-in uses the user who is signed in to Windows.
+        if (target.SignIn == SignIn.Windows) builder.IntegratedSecurity = true;
+        else (builder.UserID, builder.Password) = (target.Login, target.Password);
         // Only turns trust on, so a template that trusts the certificate keeps doing so.
         if (target.TrustServerCertificate) builder.TrustServerCertificate = true;
         // Messages and errors up to severity 16 arrive in order, as they happen, instead of at the end of the batch.

@@ -4,7 +4,7 @@ using SqlScriptRunner.Tests.Fakes;
 
 namespace SqlScriptRunner.Tests.Contracts;
 
-/// <summary>What the core expects of every secret store (ADR-0002). Real stores subclass this when they exist.</summary>
+/// <summary>What the core expects of every secret store (ADR-0002). Each real store subclasses it.</summary>
 public abstract class SecretStoreContract
 {
     protected abstract ISecretStore Store { get; }
@@ -30,4 +30,13 @@ public abstract class SecretStoreContract
 public sealed class FakeSecretStoreContract : SecretStoreContract
 {
     protected override ISecretStore Store { get; } = new FakeSecretStore();
+}
+
+/// <summary>The real store on Windows: DPAPI for the current user.</summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+public sealed class WindowsSecretStoreContract : SecretStoreContract
+{
+    public WindowsSecretStoreContract() => Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is available only on Windows.");
+
+    protected override ISecretStore Store { get; } = new WindowsSecretStore();
 }

@@ -15,7 +15,7 @@ public sealed class Screens : IDisposable
     private readonly string root = Directory.CreateTempSubdirectory("ssr-app-test-").FullName;
     private readonly List<Window> windows = [];
 
-    public Screens() => Runner = new ScriptRunner(ScriptRunner.DatabasePath(root), Target);
+    public Screens() => Runner = new ScriptRunner(ScriptRunner.DatabasePath(root), Target, secretStore: new FakeSecretStore());
 
     public FakeTargetDatabase Target { get; } = new();
 

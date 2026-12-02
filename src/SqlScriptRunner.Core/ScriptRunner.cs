@@ -2,7 +2,9 @@ namespace SqlScriptRunner.Core;
 
 /// <summary>The application core: Connections, Jobs and Executions, stored in the local SQLite database.</summary>
 /// <param name="time">The clock for start times and durations. Defaults to the system clock.</param>
-public sealed partial class ScriptRunner(string databasePath, ITargetDatabase targetDatabase, TimeProvider? time = null)
+/// <param name="secretStore">Encrypts remembered passwords (ADR-0002). Null when this computer cannot remember them.</param>
+public sealed partial class ScriptRunner(string databasePath, ITargetDatabase targetDatabase, TimeProvider? time = null,
+    ISecretStore? secretStore = null)
 {
     private readonly Store store = new(databasePath);
     private readonly TimeProvider time = time ?? TimeProvider.System;
@@ -15,21 +17,45 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <summary>The SQLite file in a data folder.</summary>
     public static string DatabasePath(string dataFolder) => Path.Combine(dataFolder, "SqlScriptRunner.db");
 
-    public Connection AddConnection(string name, string server, string login, string defaultDatabase, bool trustServerCertificate = false) =>
-        store.AddConnection(name, server, login, defaultDatabase, trustServerCertificate);
+    public Connection AddConnection(string name, string server, string login, string defaultDatabase, bool trustServerCertificate = false,
+        SignIn signIn = SignIn.SqlLogin) =>
+        store.AddConnection(name, server, login, defaultDatabase, trustServerCertificate, signIn);
 
     /// <summary>All Connections, by name.</summary>
     public IReadOnlyList<Connection> Connections() => store.Connections();
 
     /// <summary>
     /// Saves the Connection. Its server and sign-in change for every Job that uses it; recorded Executions keep theirs.
-    /// The default database only fills in new Jobs.
+    /// The default database only fills in new Jobs. With <see cref="Connection.PasswordRemembered"/> and a SQL login, a
+    /// <paramref name="password"/> is remembered when this computer can, and an empty one keeps the remembered password; otherwise the
+    /// saved password is deleted.
+    /// Returns the Connection as saved.
     /// </summary>
-    public Connection UpdateConnection(Connection connection)
+    public Connection UpdateConnection(Connection connection, string? password = null)
     {
         store.UpdateConnection(connection);
-        return connection;
+        if (connection is not { SignIn: SignIn.SqlLogin, PasswordRemembered: true }) ForgetPassword(connection.Id);
+        else if (!string.IsNullOrEmpty(password) && CanRememberPasswords) RememberPassword(connection.Id, password);
+        return store.Connections(connection.Id).Single();
     }
+
+    /// <summary>False when this computer has no secret store, so passwords are asked for each time.</summary>
+    public bool CanRememberPasswords => secretStore is not null;
+
+    /// <summary>Saves the password encrypted, so a Pass on the Connection does not ask for it.</summary>
+    /// <exception cref="InvalidOperationException">This computer cannot remember passwords.</exception>
+    public void RememberPassword(long connectionId, string password) =>
+        store.SetProtectedPassword(connectionId, (secretStore ?? throw new InvalidOperationException("This computer cannot remember passwords."))
+            .Protect(System.Text.Encoding.UTF8.GetBytes(password)));
+
+    /// <summary>Deletes the remembered password, if any.</summary>
+    public void ForgetPassword(long connectionId) => store.SetProtectedPassword(connectionId, null);
+
+    /// <summary>The remembered password, or null when none is saved or it cannot be decrypted, for example on another computer.</summary>
+    private string? RememberedPassword(long connectionId) =>
+        store.ProtectedPassword(connectionId) is { } saved && secretStore?.Unprotect(saved) is { } password
+            ? System.Text.Encoding.UTF8.GetString(password)
+            : null;
 
     /// <summary>Deletes an unused Connection. The caller asks the user to confirm first.</summary>
     /// <exception cref="InvalidOperationException">A Job uses the Connection; nothing is deleted.</exception>
@@ -92,6 +118,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <summary>Connects once with what the user entered. Returns the reason the connection failed, or null.</summary>
     public async Task<string?> TestConnectionAsync(Target target, CancellationToken cancellationToken = default)
     {
+        if (target.SignIn == SignIn.Windows && !OperatingSystem.IsWindows()) return Connection.WindowsOnly;
         try
         {
             await using (await targetDatabase.ConnectAsync(target, cancellationToken)) { }
@@ -104,15 +131,17 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     }
 
     /// <summary>
-    /// Starts a new Execution of the Job: asks for the password, connects once, then runs the Job's <see cref="ScriptList"/>,
-    /// fixed at start. Scripts start in run order, as many at a time as the Global default threads, each in its own session.
-    /// Each file is read when it starts and run batch by batch. Each Script's result is saved the moment it finishes, and every
-    /// change is reported to <paramref name="progress"/>, from any thread.
+    /// Starts a new Execution of the Job: uses the remembered password or asks for it (Windows sign-in needs none), connects once,
+    /// then runs the Job's <see cref="ScriptList"/>, fixed at start. Scripts start in run order, as many at a time as the Global
+    /// default threads, each in its own session. Each file is read when it starts and run batch by batch. Each Script's result is
+    /// saved the moment it finishes, and every change is reported to <paramref name="progress"/>, from any thread.
     /// Returns null when the user cancels the password prompt; then nothing runs.
     /// </summary>
     /// <exception cref="InvalidOperationException">No Script matches; nothing was asked or run.</exception>
     /// <exception cref="DirectoryNotFoundException">The Job's folder is not found; nothing was asked or run.</exception>
-    /// <exception cref="TargetConnectionException">The connection failed; no Script ran and no Execution is recorded.</exception>
+    /// <exception cref="TargetConnectionException">
+    /// The connection failed, or the Connection has a <see cref="Connection.Warning"/>; no Script ran and no Execution is recorded.
+    /// </exception>
     /// <remarks>A Pass that fails to start or ends with a failed Script leaves its error on the Job: see <see cref="LastError"/>.</remarks>
     public async Task<Execution?> StartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null)
     {
@@ -138,8 +167,10 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         var paths = ScriptList(job);
         if (paths.Count == 0) throw new InvalidOperationException($"No script matches the file pattern {job.FilePattern}.");
         var connection = store.Connections(job.ConnectionId).Single();
-        if (await askPassword(connection) is not { } password) return null;
-        var target = new Target(connection.Server, job.Database, connection.Login, password, connection.TrustServerCertificate);
+        if (connection.Warning is { } warning) throw new TargetConnectionException(warning);
+        var password = connection.SignIn == SignIn.Windows ? "" : RememberedPassword(connection.Id) ?? await askPassword(connection);
+        if (password is null) return null;
+        var target = new Target(connection.Server, job.Database, connection.Login, password, connection.TrustServerCertificate, connection.SignIn);
         SessionIdentity identity;
         await using (var session = await targetDatabase.ConnectAsync(target))
             identity = await session.IdentityAsync();

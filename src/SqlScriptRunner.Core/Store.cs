@@ -141,34 +141,52 @@ internal sealed class Store
         }
     }
 
-    public Connection AddConnection(string name, string server, string login, string defaultDatabase, bool trustServerCertificate)
+    public Connection AddConnection(string name, string server, string login, string defaultDatabase, bool trustServerCertificate, SignIn signIn)
     {
         using var db = Open();
-        var id = Insert(db, "insert into connection (name, server, login, default_database, trust_server_certificate) values ($0, $1, $2, $3, $4)",
-            name, server, login, defaultDatabase, trustServerCertificate);
-        return new Connection(id, name, server, login, defaultDatabase, trustServerCertificate);
+        var id = Insert(db, """
+            insert into connection (name, server, login, default_database, trust_server_certificate, sign_in) values ($0, $1, $2, $3, $4, $5)
+            """, name, server, login, defaultDatabase, trustServerCertificate, signIn.ToString());
+        return new Connection(id, name, server, login, defaultDatabase, trustServerCertificate, signIn);
     }
 
     public List<Connection> Connections(long? id = null)
     {
         using var db = Open();
         using var reader = Command(db, """
-            select id, name, server, login, default_database, trust_server_certificate
+            select id, name, server, login, default_database, trust_server_certificate, sign_in, protected_password is not null
             from connection where $0 is null or id = $0 order by name
             """, id).ExecuteReader();
         var list = new List<Connection>();
         while (reader.Read())
             list.Add(new Connection(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
-                reader.GetBoolean(5)));
+                reader.GetBoolean(5), Enum.Parse<SignIn>(reader.GetString(6)), reader.GetBoolean(7)));
         return list;
     }
 
+    /// <summary>Saves every field except the remembered password; <see cref="SetProtectedPassword"/> saves that.</summary>
     public void UpdateConnection(Connection connection)
     {
         using var db = Open();
-        Command(db, "update connection set name = $1, server = $2, login = $3, default_database = $4, trust_server_certificate = $5 where id = $0",
-            connection.Id, connection.Name, connection.Server, connection.Login, connection.DefaultDatabase, connection.TrustServerCertificate)
-            .ExecuteNonQuery();
+        Command(db, """
+            update connection set name = $1, server = $2, login = $3, default_database = $4, trust_server_certificate = $5, sign_in = $6
+            where id = $0
+            """,
+            connection.Id, connection.Name, connection.Server, connection.Login, connection.DefaultDatabase, connection.TrustServerCertificate,
+            connection.SignIn.ToString()).ExecuteNonQuery();
+    }
+
+    /// <summary>Saves the encrypted password. Null deletes it.</summary>
+    public void SetProtectedPassword(long connectionId, byte[]? protectedPassword)
+    {
+        using var db = Open();
+        Command(db, "update connection set protected_password = $1 where id = $0", connectionId, protectedPassword).ExecuteNonQuery();
+    }
+
+    public byte[]? ProtectedPassword(long connectionId)
+    {
+        using var db = Open();
+        return Command(db, "select protected_password from connection where id = $0", connectionId).ExecuteScalar() as byte[];
     }
 
     /// <summary>Deletes the Connection. Returns false, deleting nothing, while a Job uses it.</summary>

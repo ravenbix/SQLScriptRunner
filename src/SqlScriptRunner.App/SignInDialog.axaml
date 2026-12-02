@@ -15,7 +15,8 @@
       <TextBlock Grid.Row="1" Text="Password" VerticalAlignment="Center" />
       <TextBox Grid.Row="1" Grid.Column="1" x:Name="Password" PasswordChar="•" />
     </Grid>
-    <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" Text="The password is not saved. You are asked for it each time a Pass starts." />
+    <CheckBox x:Name="Remember" Content="Remember password" />
+    <TextBlock x:Name="Note" Classes="muted" FontSize="11" TextWrapping="Wrap" Text="The password is not saved. You are asked for it each time a Pass starts." />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button Content="Sign in" Classes="primary" IsDefault="True" Click="OnSignIn" ToolTip.Tip="Connect and start the Pass" />
       <Button Content="Cancel" IsCancel="True" Click="OnCancel" ToolTip.Tip="Close without connecting. Nothing runs." />
