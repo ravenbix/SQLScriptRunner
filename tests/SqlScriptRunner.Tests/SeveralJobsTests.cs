@@ -82,6 +82,25 @@ public sealed class SeveralJobsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_pass_stopped_while_the_same_target_warning_is_open_records_nothing()
+    {
+        second = runner.UpdateJob(second with { Database = "AppDb" });
+        var running = await StartFirstAsync();
+        using var stop = new CancellationTokenSource();
+
+        var other = await runner.StartAsync(second.Id, Password("pw"), confirmSameTarget: _ =>
+        {
+            stop.Cancel();
+            return new TaskCompletionSource<bool>().Task; // the warning stays open
+        }, cancellationToken: stop.Token).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Null(other);
+        Assert.Null(runner.LastExecution(second.Id));
+        release.SetResult();
+        await running;
+    }
+
+    [Fact]
     public async Task After_the_warning_the_user_can_continue()
     {
         // The same Target in another case: the server compares names without case.

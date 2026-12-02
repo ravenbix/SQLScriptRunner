@@ -41,6 +41,9 @@ public sealed class FakeTargetDatabase : ITargetDatabase
     /// <summary>Returns true when a batch leaves a transaction open.</summary>
     public Func<string, bool> OpensTransaction { get; set; } = _ => false;
 
+    /// <summary>Thrown by every rollback when set, like a connection that breaks while it rolls back.</summary>
+    public Exception? RollbackError { get; set; }
+
     /// <summary>The number of each session that rolled back an open transaction.</summary>
     public List<int> RolledBack { get; } = [];
 
@@ -81,6 +84,7 @@ public sealed class FakeTargetDatabase : ITargetDatabase
 
         public Task<bool> RollbackAsync(CancellationToken cancellationToken = default)
         {
+            if (database.RollbackError is { } error) throw error;
             if (!transactionOpen) return Task.FromResult(false);
             transactionOpen = false;
             lock (database.RolledBack) database.RolledBack.Add(number);

@@ -167,6 +167,121 @@ public sealed class FailureTests : IDisposable
         Assert.Equal(ExecutionResult.Failed, execution.Result);
     }
 
+    [Fact]
+    public async Task An_unexpected_error_in_a_script_fails_it_with_the_error_and_the_pass_still_ends()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        workspace.Script("b.sql", "select 'b'");
+        target.RollbackError = new TimeoutException("The rollback timed out.");
+        var (runner, job) = DevJob(threads: 1, stopOnFailure: false);
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"));
+
+        Assert.Equal([(ScriptStatus.Failed, "The rollback timed out."), (ScriptStatus.Failed, "The rollback timed out.")],
+            execution!.Scripts.Select(s => (s.Status, s.Error)));
+        var saved = workspace.Runner(target).GetExecution(execution.Id)!;
+        Assert.Equal((ExecutionResult.Failed, ExecutionResult.Failed), (saved.Result, saved.Passes.Single().Result));
+        Assert.Equal("Pass 1 of Execution 1 failed: 2 Scripts failed. First: a.sql", runner.LastError(job.Id));
+    }
+
+    [Fact]
+    public async Task An_unexpected_error_outside_a_script_still_ends_the_pass_and_the_job_keeps_the_error()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        workspace.Script("b.sql", "select 'b'");
+        var (runner, job) = DevJob(threads: 1);
+        var progress = new Reports(e =>
+        {
+            if (e.Scripts[0].Status == ScriptStatus.Running) throw new TimeoutException("The screen did not answer.");
+        });
+
+        await Assert.ThrowsAsync<TimeoutException>(() => runner.StartAsync(job.Id, Password("pw"), progress));
+
+        var saved = workspace.Runner(target).GetExecution(runner.LastExecution(job.Id)!.Id)!;
+        Assert.Equal([(ScriptStatus.Failed, "The screen did not answer."), (ScriptStatus.Cancelled, null)], saved.Scripts.Select(s => (s.Status, s.Error)));
+        Assert.Equal((ExecutionResult.Failed, ExecutionResult.Failed), (saved.Result, saved.Passes.Single().Result));
+        Assert.Equal("The Pass stopped on an unexpected error. The screen did not answer.", runner.LastError(job.Id));
+        await runner.StartAsync(job.Id, Password("pw")); // the Job is free again
+    }
+
+    [Fact]
+    public async Task A_pass_stopped_while_it_signs_in_records_nothing_and_runs_nothing()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        var (runner, job) = DevJob(threads: 1);
+        using var stop = new CancellationTokenSource();
+
+        // The Sign in dialog stays open: the stop does not wait for it.
+        var execution = await runner.StartAsync(job.Id, _ =>
+        {
+            stop.Cancel();
+            return new TaskCompletionSource<string?>().Task;
+        }, cancellationToken: stop.Token).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Null(execution);
+        Assert.Null(runner.LastExecution(job.Id));
+        Assert.Empty(target.Executed);
+        Assert.Null(runner.LastError(job.Id));
+    }
+
+    [Fact]
+    public async Task A_pass_stopped_while_it_validates_before_running_records_nothing_and_runs_nothing()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        workspace.Script("b.sql", "select 'b'");
+        var (runner, job) = DevJob(threads: 1);
+        using var stop = new CancellationTokenSource();
+        target.ParseError = _ =>
+        {
+            stop.Cancel();
+            return null;
+        };
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"), cancellationToken: stop.Token);
+
+        Assert.Null(execution);
+        Assert.Single(target.Parsed); // b is not checked
+        Assert.Null(runner.LastExecution(job.Id));
+        Assert.Empty(target.Executed);
+    }
+
+    [Fact]
+    public async Task A_resume_stopped_while_it_signs_in_adds_no_pass()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        target.BatchError = _ => "Deploy check failed";
+        var (runner, job) = DevJob(threads: 1);
+        var first = await runner.StartAsync(job.Id, Password("pw"));
+        target.Executed.Clear();
+        using var stop = new CancellationTokenSource();
+
+        var resumed = await runner.ResumeAsync(first!.Id, _ =>
+        {
+            stop.Cancel();
+            return Task.FromResult<string?>("pw");
+        }, cancellationToken: stop.Token);
+
+        Assert.Null(resumed);
+        Assert.Single(runner.GetExecution(first.Id)!.Passes);
+        Assert.Empty(target.Executed);
+    }
+
+    [Fact]
+    public async Task A_stop_just_after_the_pass_is_recorded_cancels_its_scripts_before_any_starts()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        workspace.Script("b.sql", "select 'b'");
+        var (runner, job) = DevJob(threads: 2);
+        using var stop = new CancellationTokenSource();
+        var progress = new Reports(_ => stop.Cancel()); // the first report comes when the Pass is recorded
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"), progress, cancellationToken: stop.Token);
+
+        Assert.Equal([ScriptStatus.Cancelled, ScriptStatus.Cancelled], execution!.Scripts.Select(s => s.Status));
+        Assert.Empty(target.Executed);
+        Assert.Equal(ExecutionResult.Cancelled, execution.Result);
+    }
+
     private (ScriptRunner Runner, Job Job) DevJob(int threads, bool stopOnFailure = true)
     {
         var runner = workspace.Runner(target);

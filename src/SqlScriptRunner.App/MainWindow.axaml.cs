@@ -57,6 +57,12 @@ public sealed partial class MainWindow : Window
         if (!confirming) _ = CloseWhenConfirmedAsync(viewModel);
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        (DataContext as MainViewModel)?.StopValidations();
+    }
+
     private async Task CloseWhenConfirmedAsync(MainViewModel viewModel)
     {
         confirming = true;

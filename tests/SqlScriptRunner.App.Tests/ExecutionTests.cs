@@ -284,6 +284,65 @@ public sealed class ExecutionTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Closing_the_window_while_a_pass_signs_in_stops_it_before_it_records_anything()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => new TaskCompletionSource<string?>().Task; // the Sign in dialog stays open
+        viewModel.AskConfirm = _ => Task.FromResult(true);
+        var job = viewModel.SelectedJob!;
+        var start = job.StartCommand.ExecuteAsync(null);
+        await WaitUntil(() => job.Starting);
+
+        window.Close(); // Yes
+        await WaitUntil(() => !window.IsVisible);
+
+        await start.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(screens.Runner.LastExecution(job.Job.Id));
+        Assert.Empty(screens.Target.Executed);
+    }
+
+    [AvaloniaFact]
+    public async Task Cancel_and_force_stop_are_available_while_a_pass_signs_in_and_stop_it_before_it_records_anything()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        viewModel.AskConfirm = _ => Task.FromResult(true);
+        var job = viewModel.SelectedJob!;
+        foreach (var stop in new[] { job.CancelCommand, job.ForceStopCommand })
+        {
+            var signingIn = new TaskCompletionSource<string?>();
+            viewModel.AskPassword = _ => signingIn.Task;
+            var start = job.StartCommand.ExecuteAsync(null);
+            await WaitUntil(() => job.Starting);
+            Assert.True(stop.CanExecute(null));
+
+            await stop.ExecuteAsync(null);
+            await start.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Null(screens.Runner.LastExecution(job.Job.Id));
+            Assert.False(job.HasError);
+        }
+        Assert.Empty(screens.Target.Executed);
+    }
+
+    [AvaloniaFact]
+    public async Task Closing_the_window_during_a_validate_stops_it()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => new TaskCompletionSource<string?>().Task;
+        var job = viewModel.SelectedJob!;
+        var validate = job.ValidateCommand.ExecuteAsync(null);
+        await WaitUntil(() => job.Validating);
+
+        window.Close();
+        await WaitUntil(() => !window.IsVisible);
+
+        await validate.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Empty(screens.Target.Parsed);
+    }
+
+    [AvaloniaFact]
     public void A_running_script_shows_its_elapsed_time_and_a_finished_one_its_duration()
     {
         var started = new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);

@@ -165,6 +165,20 @@ public sealed class ManageJobsTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task An_unexpected_error_marks_the_job_and_the_app_goes_on()
+    {
+        var viewModel = ViewModel();
+        viewModel.AskPassword = _ => throw new TimeoutException("The Sign in dialog did not answer.");
+        var job = viewModel.SelectedJob!;
+
+        await job.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal("The Pass stopped on an unexpected error. The Sign in dialog did not answer.", job.LastError);
+        Assert.False(job.Starting);
+        Assert.True(job.StartCommand.CanExecute(null));
+    }
+
+    [AvaloniaFact]
     public async Task A_pass_that_ends_with_an_error_marks_the_job()
     {
         screens.Target.BatchError = _ => "Invalid object name 'missing'.";

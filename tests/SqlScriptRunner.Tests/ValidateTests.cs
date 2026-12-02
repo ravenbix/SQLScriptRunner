@@ -81,6 +81,25 @@ public sealed class ValidateTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stopped_validate_checks_no_more_scripts_and_returns_no_validation()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        workspace.Script("b.sql", "select 'b'");
+        var (runner, job) = DevJob();
+        using var stop = new CancellationTokenSource();
+        target.ParseError = _ =>
+        {
+            stop.Cancel();
+            return null;
+        };
+
+        var validation = await runner.ValidateAsync(job.Id, Password("pw"), stop.Token);
+
+        Assert.Null(validation);
+        Assert.Single(target.Parsed);
+    }
+
+    [Fact]
     public async Task Validate_checks_the_connection_and_sign_in_with_the_saved_values()
     {
         workspace.Script("a.sql", "select 1");
