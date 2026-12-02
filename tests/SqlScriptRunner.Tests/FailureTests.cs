@@ -4,7 +4,7 @@ using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
-/// <summary>Script failure and Stop on first failure (US-5, US-8).</summary>
+/// <summary>Script failure, Stop on first failure, Cancel and Force stop (US-5, US-6, US-8).</summary>
 public sealed class FailureTests : IDisposable
 {
     private readonly TempWorkspace workspace = new();
@@ -88,6 +88,83 @@ public sealed class FailureTests : IDisposable
 
         Assert.Equal((ScriptStatus.Failed, "Line 3 (batch 2): Deploy check failed"), (execution!.Scripts[0].Status, execution.Scripts[0].Error));
         Assert.Equal([target.Executed[^1].Session], target.RolledBack);
+    }
+
+    [Fact]
+    public async Task After_cancel_no_new_script_starts_running_ones_finish_queued_ones_are_cancelled_and_the_result_is_cancelled()
+    {
+        foreach (var name in new[] { "a", "b", "c", "d" })
+            workspace.Script($"{name}.sql", $"select '{name}'");
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        target.WhileRunning = _ => release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var (runner, job) = DevJob(threads: 2);
+        var cancelled = false;
+        var progress = new Reports(e =>
+        {
+            if (e.Scripts.Count(s => s.Status == ScriptStatus.Running) != 2 || cancelled) return;
+            cancelled = true;
+            runner.Cancel(e.Id); // before a and b finish
+            release.SetResult();
+        });
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"), progress);
+
+        Assert.Equal([ScriptStatus.Succeeded, ScriptStatus.Succeeded, ScriptStatus.Cancelled, ScriptStatus.Cancelled],
+            execution!.Scripts.Select(s => s.Status));
+        Assert.Equal(["select 'a'", "select 'b'"], target.Executed.Select(e => e.Sql).Order());
+        Assert.Equal(ExecutionResult.Cancelled, execution.Result);
+        Assert.Equal(ExecutionResult.Cancelled, workspace.Runner(target).GetExecution(execution.Id)!.Result);
+        Assert.Null(runner.LastError(job.Id));
+    }
+
+    [Fact]
+    public async Task Force_stop_cancels_queued_and_running_scripts_rolls_back_their_transactions_and_the_result_is_cancelled()
+    {
+        foreach (var name in new[] { "a", "b", "c" })
+            workspace.Script($"{name}.sql", $"begin transaction; update t set x = '{name}'\nGO\nselect '{name}'");
+        // The first batches hang until the server cancels them.
+        target.WhileRunning = sql => sql.StartsWith("begin") ? Task.Delay(TimeSpan.FromSeconds(10)) : Task.CompletedTask;
+        target.OpensTransaction = sql => sql.StartsWith("begin");
+        var (runner, job) = DevJob(threads: 2);
+        var stopped = false;
+        var progress = new Reports(e =>
+        {
+            if (e.Scripts.Count(s => s.Status == ScriptStatus.Running) != 2 || stopped) return;
+            stopped = true;
+            _ = Task.Run(() => runner.ForceStop(e.Id));
+        });
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"), progress).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal([(ScriptStatus.Failed, Script.ForceStopped), (ScriptStatus.Failed, Script.ForceStopped), (ScriptStatus.Cancelled, null)],
+            execution!.Scripts.Select(s => (s.Status, s.Error)));
+        Assert.DoesNotContain(target.Executed, e => e.Sql.StartsWith("select"));
+        Assert.Equal(2, target.Executed.Count);
+        Assert.Equal(target.Executed.Select(e => e.Session).Order(), target.RolledBack.Order());
+        Assert.Equal(ExecutionResult.Cancelled, execution.Result);
+        Assert.Null(runner.LastError(job.Id));
+    }
+
+    [Fact]
+    public async Task After_force_stop_a_script_that_failed_for_another_reason_makes_the_result_failed()
+    {
+        workspace.Script("a.sql", "raiserror('Deploy check failed', 16, 1)");
+        workspace.Script("b.sql", "waitfor delay '00:01:00'");
+        target.BatchError = sql => sql.StartsWith("raiserror") ? "Deploy check failed" : null;
+        target.WhileRunning = sql => sql.StartsWith("waitfor") ? Task.Delay(TimeSpan.FromSeconds(10)) : Task.CompletedTask;
+        var (runner, job) = DevJob(threads: 2, stopOnFailure: false);
+        var stopped = false;
+        var progress = new Reports(e =>
+        {
+            if (e.Scripts is not [{ Status: ScriptStatus.Failed }, { Status: ScriptStatus.Running }] || stopped) return;
+            stopped = true;
+            _ = Task.Run(() => runner.ForceStop(e.Id));
+        });
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"), progress).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(Script.ForceStopped, execution!.Scripts[1].Error);
+        Assert.Equal(ExecutionResult.Failed, execution.Result);
     }
 
     private (ScriptRunner Runner, Job Job) DevJob(int threads, bool stopOnFailure = true)

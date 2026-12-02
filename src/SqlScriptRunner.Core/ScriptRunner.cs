@@ -155,7 +155,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             store.SetLastError(jobId, ex is TargetConnectionException ? $"Nothing ran: the connection failed. {ex.Message}" : $"Nothing ran. {ex.Message}");
             throw;
         }
-        if (execution?.Scripts.Where(s => s.Status == ScriptStatus.Failed).ToList() is [var first, ..] failed)
+        if (execution?.Scripts.Where(s => s.Status == ScriptStatus.Failed && s.Error != Script.ForceStopped).ToList() is [var first, ..] failed)
             store.SetLastError(jobId, $"Pass {execution.Passes[^1].Number} of Execution {execution.Number} failed: " +
                 $"{failed.Count} Script{(failed.Count == 1 ? "" : "s")} failed. First: {first.Path}");
         return execution;
@@ -180,7 +180,6 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         // resolves Overrides, #30 records its setting instead.
         var settings = store.GlobalDefaults() with { ValidateBeforeRunning = false };
         var execution = store.AddExecution(job, connection, paths, settings, pass);
-        progress?.Report(execution);
         var scripts = execution.Scripts.ToArray();
         void Update(Func<int, Script, Script> change)
         {
@@ -193,46 +192,92 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
                 progress?.Report(execution with { Scripts = scripts.ToArray() });
             }
         }
-        // Scripts start in run order, each when a thread is free. After a failure with Stop on first failure, the queued ones are
-        // Cancelled and none starts.
-        using var threads = new SemaphoreSlim(settings.Threads);
-        var running = new List<Task>();
-        for (var i = 0; i < scripts.Length; i++)
+        var active = new ActivePass(() => Update((_, s) => s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Cancelled } : s));
+        activePasses[execution.Id] = active;
+        try
         {
-            await threads.WaitAsync();
-            var index = i;
-            Update((j, s) => j == index && s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() } : s);
-            if (scripts[index].Status != ScriptStatus.Running) break;
-            running.Add(Task.Run(async () =>
-            {
-                var messages = new MessageLog();
-                var key = (execution.Id, scripts[index].Path);
-                runningMessages[key] = messages;
-                try
-                {
-                    var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[index].Path), messages.Add);
-                    var stop = error is not null && settings.StopOnFailure;
-                    Update((j, s) => j == index ? s with
-                    {
-                        Status = error is null ? ScriptStatus.Succeeded : ScriptStatus.Failed,
-                        Error = error,
-                        Duration = time.GetUtcNow() - s.StartedAt,
-                        Messages = messages.ToString(),
-                    } : stop && s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Cancelled } : s);
-                }
-                finally
-                {
-                    // After the Attempt saved its messages, so a reader always finds them in one place or the other.
-                    runningMessages.TryRemove(key, out _);
-                    threads.Release();
-                }
-            }));
+            progress?.Report(execution);
+            await RunScriptsAsync();
         }
-        await Task.WhenAll(running);
+        finally
+        {
+            activePasses.TryRemove(execution.Id, out _);
+        }
 
         var result = Result(scripts);
         store.FinishPass(execution.Id, pass.Number, result, result);
         return execution with { Scripts = scripts, Passes = [pass with { Result = result }], Result = result };
+
+        // Scripts start in run order, each when a thread is free. After a failure with Stop on first failure, or after Cancel or
+        // Force stop, the queued ones are Cancelled and none starts.
+        async Task RunScriptsAsync()
+        {
+            using var threads = new SemaphoreSlim(settings.Threads);
+            var running = new List<Task>();
+            for (var i = 0; i < scripts.Length; i++)
+            {
+                await threads.WaitAsync();
+                var index = i;
+                Update((j, s) => j == index && s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() } : s);
+                if (scripts[index].Status != ScriptStatus.Running) break;
+                running.Add(Task.Run(async () =>
+                {
+                    var messages = new MessageLog();
+                    var key = (execution.Id, scripts[index].Path);
+                    runningMessages[key] = messages;
+                    try
+                    {
+                        var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[index].Path), messages.Add, active.ForceStop.Token);
+                        var stop = error is not null && settings.StopOnFailure;
+                        Update((j, s) => j == index ? s with
+                        {
+                            Status = error is null ? ScriptStatus.Succeeded : ScriptStatus.Failed,
+                            Error = error,
+                            Duration = time.GetUtcNow() - s.StartedAt,
+                            Messages = messages.ToString(),
+                        } : stop && s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Cancelled } : s);
+                    }
+                    finally
+                    {
+                        // After the Attempt saved its messages, so a reader always finds them in one place or the other.
+                        runningMessages.TryRemove(key, out _);
+                        threads.Release();
+                    }
+                }));
+            }
+            await Task.WhenAll(running);
+        }
+    }
+
+    // The Active pass of each Execution, by Execution id.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ActivePass> activePasses = new();
+
+    /// <summary>Lets Cancel and Force stop reach an Active pass. CancelQueued marks its queued Scripts Cancelled.</summary>
+    private sealed record ActivePass(Action CancelQueued)
+    {
+        // Not disposed: it has no timer, and Force stop can come at any moment.
+        public CancellationTokenSource ForceStop { get; } = new();
+    }
+
+    /// <summary>
+    /// Cancels the Execution's Active pass, like Stop on first failure: no new Script starts, running Scripts finish and queued Scripts
+    /// become Cancelled. The caller asks the user to confirm first. Does nothing when no Pass is in progress.
+    /// </summary>
+    public void Cancel(long executionId)
+    {
+        if (activePasses.TryGetValue(executionId, out var pass)) pass.CancelQueued();
+    }
+
+    /// <summary>
+    /// Force stops the Execution's Active pass: queued Scripts become Cancelled, and every running command is cancelled on the server.
+    /// Each stopped Script rolls back its open transaction, closes its session and becomes Failed with <see cref="Script.ForceStopped"/>.
+    /// The caller warns the user that running Scripts may be partly applied, and asks to confirm. Does nothing when no Pass is in progress.
+    /// </summary>
+    public void ForceStop(long executionId)
+    {
+        if (!activePasses.TryGetValue(executionId, out var pass)) return;
+        pass.CancelQueued();
+        pass.ForceStop.Cancel();
     }
 
     /// <summary>
@@ -247,24 +292,36 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <summary>
     /// Reads one Script from disk and runs its batches in its own session, with no transaction around them, so finished batches stay
     /// committed. The first batch error stops the Script. A transaction that the Script leaves open is rolled back before the session
-    /// closes; a Script that otherwise succeeded then fails. Returns the error message, or null on success.
+    /// closes; a Script that otherwise succeeded then fails. A force stop cancels the running batch on the server, and the Script fails
+    /// with <see cref="Script.ForceStopped"/>. Returns the error message, or null on success.
     /// </summary>
-    private async Task<string?> RunScriptAsync(Target target, string path, Action<string> onMessage)
+    private async Task<string?> RunScriptAsync(Target target, string path, Action<string> onMessage, CancellationToken forceStop)
     {
         try
         {
             var batches = ScriptFile.Split(await ScriptFile.ReadAsync(path));
-            await using var session = await targetDatabase.ConnectAsync(target);
+            await using var session = await targetDatabase.ConnectAsync(target, forceStop);
             var error = await RunBatchesAsync();
             return await session.RollbackAsync() && error is null ? "Script left a transaction open; rolled back" : error;
 
             async Task<string?> RunBatchesAsync()
             {
-                foreach (var batch in batches)
-                    for (var run = 0; run < batch.Count; run++)
-                        if (await session.ExecuteBatchAsync(batch.Sql, onMessage) is { } failure) return batch.ErrorText(failure);
-                return null;
+                try
+                {
+                    foreach (var batch in batches)
+                        for (var run = 0; run < batch.Count; run++)
+                            if (await session.ExecuteBatchAsync(batch.Sql, onMessage, forceStop) is { } failure) return batch.ErrorText(failure);
+                    return null;
+                }
+                catch (OperationCanceledException) when (forceStop.IsCancellationRequested)
+                {
+                    return Script.ForceStopped;
+                }
             }
+        }
+        catch (OperationCanceledException) when (forceStop.IsCancellationRequested)
+        {
+            return Script.ForceStopped; // while it connected
         }
         catch (NotSupportedException ex)
         {

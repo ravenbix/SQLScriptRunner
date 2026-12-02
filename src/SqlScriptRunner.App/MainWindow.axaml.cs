@@ -27,20 +27,28 @@ public sealed partial class MainWindow : Window
         Activated += (_, _) => viewModel.RefreshFolders();
     }
 
-    private bool closeConfirmed;
+    private bool closeConfirmed, confirming;
 
-    // Closing with unsaved changes asks first (US-14).
+    // Closing with unsaved changes (US-14) or during a Pass (US-6) asks first.
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
-        if (closeConfirmed || DataContext is not MainViewModel { HasUnsavedChanges: true } viewModel) return;
+        if (closeConfirmed || DataContext is not MainViewModel viewModel || !viewModel.HasUnsavedChanges && !viewModel.PassInProgress) return;
         e.Cancel = true;
-        _ = CloseWhenConfirmedAsync(viewModel);
+        if (!confirming) _ = CloseWhenConfirmedAsync(viewModel);
     }
 
     private async Task CloseWhenConfirmedAsync(MainViewModel viewModel)
     {
-        if (!await viewModel.ConfirmUnsavedAsync()) return;
+        confirming = true;
+        try
+        {
+            if (!await viewModel.ConfirmCloseAsync()) return;
+        }
+        finally
+        {
+            confirming = false;
+        }
         closeConfirmed = true;
         Close();
     }

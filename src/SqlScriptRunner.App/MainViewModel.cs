@@ -87,6 +87,25 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>True when the action can continue: nothing is unsaved, or the user saved or discarded it.</summary>
     public Task<bool> ConfirmUnsavedAsync() => Unsaved.ConfirmAsync(Editors, AskUnsaved);
 
+    /// <summary>True while a Pass of any Job is starting or in progress.</summary>
+    public bool PassInProgress => Jobs.Any(j => j.Starting);
+
+    public const string ClosePassQuestion = "A Pass is in progress. Close the app anyway? The Pass is force stopped first: running " +
+        "Scripts are stopped part-way and may be partly applied. The app closes when every Script has stopped.";
+
+    /// <summary>
+    /// True when the app can close: nothing is unsaved, or the user saved or discarded it; and no Pass is in progress, or the user chose
+    /// to force stop it. Then it completes only when every Pass has ended.
+    /// </summary>
+    public async Task<bool> ConfirmCloseAsync()
+    {
+        if (!await ConfirmUnsavedAsync()) return false;
+        if (!PassInProgress) return true;
+        if (!await AskConfirm(ClosePassQuestion)) return false;
+        await Task.WhenAll(Jobs.Where(j => j.Starting).Select(j => j.ForceStopForCloseAsync()));
+        return true;
+    }
+
     /// <summary>Reads every Job's folder state again, for example when the window gets focus. There is no file-system watcher.</summary>
     public void RefreshFolders()
     {

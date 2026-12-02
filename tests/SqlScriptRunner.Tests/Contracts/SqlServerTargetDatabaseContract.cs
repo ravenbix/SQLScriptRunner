@@ -183,15 +183,39 @@ public sealed class SqlServerScriptFailureTests : IClassFixture<SqlServerFixture
         Assert.Equal(0, await CountAsync(table));
     }
 
+    [Fact]
+    public async Task Force_stop_cancels_the_running_batch_on_the_server_and_rolls_back_its_transaction()
+    {
+        var table = Table();
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var script = await RunAsync($"create table dbo.{table} (x int)\nGO\nbegin transaction\ninsert dbo.{table} values (1)\nwaitfor delay '00:01:00'\n",
+            (runner, execution) =>
+            {
+                if (execution.Scripts[0].Status != ScriptStatus.Running) return;
+                // Long enough for the waitfor batch to start on the server.
+                _ = Task.Delay(TimeSpan.FromSeconds(2)).ContinueWith(_ => runner.ForceStop(execution.Id), TaskScheduler.Default);
+            });
+
+        Assert.Equal((ScriptStatus.Failed, Script.ForceStopped), (script.Status, script.Error));
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(30), $"The batch was not cancelled: it took {elapsed.Elapsed}.");
+        Assert.Equal(0, await CountAsync(table));
+    }
+
     private static string Table() => "failure_" + Guid.NewGuid().ToString("N");
 
-    private async Task<Script> RunAsync(string sql)
+    private async Task<Script> RunAsync(string sql, Action<ScriptRunner, Execution>? onReport = null)
     {
         workspace.Script("a.sql", sql);
         var runner = workspace.Runner(new SqlServerTargetDatabase(fixture.Template));
         var connection = runner.AddConnection("Contract", fixture.Template.DataSource, fixture.Template.UserID, fixture.DatabaseName);
         var job = runner.AddJob("Failure", connection.Id, fixture.DatabaseName, workspace.ScriptFolder);
-        return (await runner.StartAsync(job.Id, TempWorkspace.Password(fixture.Template.Password)))!.Scripts[0];
+        var progress = new Reports(execution => onReport?.Invoke(runner, execution));
+        return (await runner.StartAsync(job.Id, TempWorkspace.Password(fixture.Template.Password), progress))!.Scripts[0];
+    }
+
+    private sealed class Reports(Action<Execution> report) : IProgress<Execution>
+    {
+        public void Report(Execution value) => report(value);
     }
 
     /// <summary>The rows in the table, read in a new session. A transaction left open would hold a lock, so the read times out.</summary>
