@@ -104,6 +104,8 @@ public sealed class ManageTests : IDisposable
         workspace.Script("b.sql", "select * from missing");
         workspace.Script("c.sql", "select * from missing");
         var (runner, job) = DevJob();
+        // Stop on first failure off, so both failures count whichever Script fails first on the 4 threads.
+        job = runner.UpdateJob(job with { Overrides = new(StopOnFailure: false) });
         target.BatchError = sql => sql.Contains("missing") ? "Invalid object name 'missing'." : null;
 
         await runner.StartAsync(job.Id, Password("pw"));
