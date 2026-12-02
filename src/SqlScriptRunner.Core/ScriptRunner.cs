@@ -36,6 +36,22 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <summary>All Jobs, the most recent activity (added, edited or started) first.</summary>
     public IReadOnlyList<Job> Jobs() => store.Jobs();
 
+    /// <summary>Adds a Job with the same definition under a new name. Its history and its error are not copied.</summary>
+    public Job CopyJob(long jobId, string name) => store.Jobs(store.CopyJob(jobId, name)).Single();
+
+    /// <summary>Deletes the Job and its history. The caller asks the user to confirm first.</summary>
+    /// <exception cref="InvalidOperationException">The Job has an Active pass; nothing is deleted.</exception>
+    public void DeleteJob(long jobId)
+    {
+        if (!store.DeleteJob(jobId))
+            throw new InvalidOperationException("The Job has a Pass in progress. Delete it after the Pass ends.");
+    }
+
+    /// <summary>The error of the Job's last Pass that failed to start or ended with an error, kept until it is dismissed; else null.</summary>
+    public string? LastError(long jobId) => store.LastError(jobId);
+
+    public void DismissError(long jobId) => store.SetLastError(jobId, null);
+
     /// <summary>The Execution with each Script's latest Attempt and every Pass, or null when it is not found.</summary>
     public Execution? GetExecution(long id) => store.GetExecution(id);
 
@@ -64,8 +80,27 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// </summary>
     /// <exception cref="InvalidOperationException">No Script matches; nothing was asked or run.</exception>
     /// <exception cref="DirectoryNotFoundException">The Job's folder is not found; nothing was asked or run.</exception>
-    /// <exception cref="TargetConnectionException">The connection failed; no Script ran and nothing is recorded.</exception>
+    /// <exception cref="TargetConnectionException">The connection failed; no Script ran and no Execution is recorded.</exception>
+    /// <remarks>A Pass that fails to start or ends with a failed Script leaves its error on the Job: see <see cref="LastError"/>.</remarks>
     public async Task<Execution?> StartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null)
+    {
+        Execution? execution;
+        try
+        {
+            execution = await RunStartAsync(jobId, askPassword, progress);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or TargetConnectionException)
+        {
+            store.SetLastError(jobId, ex is TargetConnectionException ? $"Nothing ran: the connection failed. {ex.Message}" : $"Nothing ran. {ex.Message}");
+            throw;
+        }
+        if (execution?.Scripts.Where(s => s.Status == ScriptStatus.Failed).ToList() is [var first, ..] failed)
+            store.SetLastError(jobId, $"Pass {execution.Passes[^1].Number} of Execution {execution.Number} failed: " +
+                $"{failed.Count} Script{(failed.Count == 1 ? "" : "s")} failed. First: {first.Path}");
+        return execution;
+    }
+
+    private async Task<Execution?> RunStartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress)
     {
         var job = store.Jobs(jobId).Single();
         var paths = ScriptList(job);

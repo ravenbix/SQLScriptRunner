@@ -205,6 +205,55 @@ internal sealed class Store
         tx.Commit();
     }
 
+    /// <summary>Adds a Job with the same definition, Exclusions and Overrides under a new name. Returns its id.</summary>
+    public long CopyJob(long id, string name)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        var copy = Insert(db, $"""
+            insert into job (name, connection_id, database, folder, file_pattern, include_subfolders, threads, stop_on_failure,
+                validate_before_running, activity)
+            select $1, connection_id, database, folder, file_pattern, include_subfolders, threads, stop_on_failure,
+                validate_before_running, {NextActivity}
+            from job where id = $0
+            """, id, name);
+        Command(db, "insert into exclusion (job_id, path) select $1, path from exclusion where job_id = $0", id, copy).ExecuteNonQuery();
+        tx.Commit();
+        return copy;
+    }
+
+    /// <summary>Deletes the Job, its Exclusions and its Executions. Returns false, deleting nothing, while it has an Active pass.</summary>
+    public bool DeleteJob(long id)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        if (Command(db, "select 1 from pass p join execution e on e.id = p.execution_id where e.job_id = $0 and p.result is null", id)
+            .ExecuteScalar() is not null) return false;
+        const string executions = "select id from execution where job_id = $0";
+        Command(db, $"""
+            delete from attempt where execution_id in ({executions});
+            delete from pass where execution_id in ({executions});
+            delete from script where execution_id in ({executions});
+            delete from execution where job_id = $0;
+            delete from exclusion where job_id = $0;
+            delete from job where id = $0;
+            """, id).ExecuteNonQuery();
+        tx.Commit();
+        return true;
+    }
+
+    public string? LastError(long jobId)
+    {
+        using var db = Open();
+        return Command(db, "select last_error from job where id = $0", jobId).ExecuteScalar() as string;
+    }
+
+    public void SetLastError(long jobId, string? error)
+    {
+        using var db = Open();
+        Command(db, "update job set last_error = $1 where id = $0", jobId, error).ExecuteNonQuery();
+    }
+
     private const string NextActivity = "(select coalesce(max(activity), 0) + 1 from job)";
 
     /// <summary>
