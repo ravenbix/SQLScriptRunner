@@ -1,13 +1,14 @@
 namespace SqlScriptRunner.Core;
 
 /// <summary>
-/// Where and how to sign in to the target database.
+/// Where and how to sign in to the target database. Windows sign-in uses no login and no password.
 /// TrustServerCertificate accepts a server certificate that no trusted authority signed.
 /// </summary>
-public sealed record Target(string Server, string Database, string Login, string Password, bool TrustServerCertificate = false)
+public sealed record Target(string Server, string Database, string Login, string Password, bool TrustServerCertificate = false,
+    SignIn SignIn = SignIn.SqlLogin)
 {
     // Keep the password out of logs and debugger output.
-    public override string ToString() => $"{Login}@{Server}/{Database}";
+    public override string ToString() => $"{(SignIn == SignIn.Windows ? "Windows sign-in" : Login)}@{Server}/{Database}";
 }
 
 /// <summary>The database that scripts run against. Each session is its own database session.</summary>

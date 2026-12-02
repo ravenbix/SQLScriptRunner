@@ -20,7 +20,7 @@ public sealed class TempWorkspace : IDisposable
         File.WriteAllText(path, sql);
     }
 
-    public ScriptRunner Runner(ITargetDatabase target, TimeProvider? time = null) => new(DatabasePath, target, time);
+    public ScriptRunner Runner(ITargetDatabase target, TimeProvider? time = null, ISecretStore? secrets = null) => new(DatabasePath, target, time, secrets);
 
     public static Func<Connection, Task<string?>> Password(string? password) => _ => Task.FromResult(password);
 

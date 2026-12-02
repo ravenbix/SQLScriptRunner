@@ -1,10 +1,21 @@
 namespace SqlScriptRunner.Core;
 
+/// <summary>How a Connection signs in: with a SQL login and its password, or as the user who is signed in to Windows.</summary>
+public enum SignIn { SqlLogin, Windows }
+
 /// <summary>
-/// A named, reusable server and SQL login with a default database.
+/// A named, reusable server and sign-in with a default database. Login is empty for Windows sign-in.
 /// TrustServerCertificate accepts a server certificate that no trusted authority signed, such as a self-signed one.
+/// PasswordRemembered is true when an encrypted password is saved for the SQL login.
 /// </summary>
-public sealed record Connection(long Id, string Name, string Server, string Login, string DefaultDatabase, bool TrustServerCertificate = false);
+public sealed record Connection(long Id, string Name, string Server, string Login, string DefaultDatabase, bool TrustServerCertificate = false,
+    SignIn SignIn = SignIn.SqlLogin, bool PasswordRemembered = false)
+{
+    public const string WindowsOnly = "Windows sign-in is available only on Windows";
+
+    /// <summary>Why Validate and Start cannot use this Connection on this computer; else null.</summary>
+    public string? Warning => SignIn == SignIn.Windows && !OperatingSystem.IsWindows() ? WindowsOnly : null;
+}
 
 /// <summary>A named, reusable definition of what to run: a Connection, a database, a folder and the files in it to run.</summary>
 /// <param name="FilePattern">The file names to run, with '/' for a folder level.</param>
