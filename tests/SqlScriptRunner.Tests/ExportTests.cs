@@ -152,6 +152,23 @@ public sealed class ExportTests : IDisposable
     }
 
     [Fact]
+    public void Two_imported_items_whose_names_clash_get_unique_names_and_nothing_is_overwritten()
+    {
+        var other = theirs.Runner(target, new FixedClock(new DateTimeOffset(2026, 11, 30, 12, 14, 58, TimeSpan.Zero)));
+        var existing = other.AddConnection("Dev", "sql09", "someone", "Other");
+        other.AddJob("Release 43", existing.Id, "Other", theirs.ScriptFolder);
+        var file = new ExportFile([new Connection(1, "Dev", "sql01", "deployer", "AppDb"), new Connection(2, "Dev", "sql02", "deployer", "AppDb")],
+            [new Job(1, "Release 43", 1, "AppDb", "/scripts"), new Job(2, "Release 43", 2, "AppDb", "/scripts")]);
+
+        other.Import(file, new ImportChoice([1, 2], [1, 2], []));
+
+        Assert.Equal(["Dev", "Dev (2026-11-30 12:14:58)", "Dev (2026-11-30 12:14:58 2)"], other.Connections().Select(c => c.Name).ToHashSet());
+        Assert.Equal(["Release 43", "Release 43 (2026-11-30 12:14:58)", "Release 43 (2026-11-30 12:14:58 2)"],
+            other.Jobs().Select(j => j.Name).ToHashSet());
+        Assert.Equal(["sql01", "sql02", "sql09"], other.Connections().Select(c => c.Server).Order());
+    }
+
+    [Fact]
     public void An_import_that_fails_imports_nothing()
     {
         var other = theirs.Runner(target);

@@ -306,7 +306,8 @@ internal sealed class Store
 
     /// <summary>
     /// Adds the Connections, except those in <paramref name="reuse"/> (file id to existing id), and the Jobs, in one transaction. A name
-    /// that exists gets " (<paramref name="stamp"/>)" added. Returns the ids of the added Jobs.
+    /// that exists, also one added before in this import, gets " (<paramref name="stamp"/>)" added, with a number from the second.
+    /// Returns the ids of the added Jobs.
     /// </summary>
     /// <exception cref="InvalidDataException">A Job's Connection is not given; nothing is added.</exception>
     public List<long> Import(IEnumerable<Connection> connections, IReadOnlyDictionary<long, long> reuse, IEnumerable<Job> jobs, string stamp)
@@ -339,8 +340,14 @@ internal sealed class Store
         return added;
     }
 
-    private static string Unique(SqliteConnection db, string table, string name, string stamp) =>
-        Command(db, $"select 1 from {table} where name = $0", name).ExecuteScalar() is null ? name : $"{name} ({stamp})";
+    // Items added earlier in the same import count too, so two that clash get "(stamp)" and "(stamp 2)".
+    private static string Unique(SqliteConnection db, string table, string name, string stamp)
+    {
+        var unique = name;
+        for (var n = 1; Command(db, $"select 1 from {table} where name = $0", unique).ExecuteScalar() is not null; n++)
+            unique = n == 1 ? $"{name} ({stamp})" : $"{name} ({stamp} {n})";
+        return unique;
+    }
 
     public string? LastError(long jobId)
     {
