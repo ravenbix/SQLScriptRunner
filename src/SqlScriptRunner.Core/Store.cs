@@ -328,6 +328,42 @@ internal sealed class Store
             paths.Select(path => new Script(path, ScriptStatus.Queued, Pass: pass.Number)).ToList(), [pass], settings);
     }
 
+    /// <summary>
+    /// Adds the next Pass of the Execution with a Queued Attempt for each Script at the given ordinals. The Execution is in progress
+    /// again until <see cref="FinishPass"/>.
+    /// </summary>
+    public void AddPass(long executionId, Pass pass, IEnumerable<int> ordinals)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        Command(db, """
+            insert into pass (execution_id, number, kind, started_at, os_user, server_login, server_name, database_name)
+            values ($0, $1, $2, $3, $4, $5, $6, $7)
+            """,
+            executionId, pass.Number, pass.Kind.ToString(), pass.StartedAt.ToString("O"), pass.OsUser, pass.ServerLogin, pass.ServerName,
+            pass.DatabaseName).ExecuteNonQuery();
+        foreach (var ordinal in ordinals)
+            Command(db, "insert into attempt (execution_id, ordinal, pass, status) values ($0, $1, $2, $3)",
+                executionId, ordinal, pass.Number, nameof(ScriptStatus.Queued)).ExecuteNonQuery();
+        Command(db, "update execution set result = null where id = $0", executionId).ExecuteNonQuery();
+        Command(db, $"update job set activity = {NextActivity} where id = (select job_id from execution where id = $0)", executionId)
+            .ExecuteNonQuery();
+        tx.Commit();
+    }
+
+    /// <summary>The Connection and folder that the Execution recorded when it started. The Connection's default database is the database.</summary>
+    public (Connection Connection, string Folder) Recorded(long executionId)
+    {
+        using var db = Open();
+        using var reader = Command(db, """
+            select connection_id, connection_name, server, login, database, trust_server_certificate, sign_in, folder
+            from execution where id = $0
+            """, executionId).ExecuteReader();
+        reader.Read();
+        return (new Connection(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
+            reader.GetBoolean(5), Enum.Parse<SignIn>(reader.GetString(6))), reader.GetString(7));
+    }
+
     public Settings GlobalDefaults()
     {
         using var db = Open();
@@ -374,7 +410,7 @@ internal sealed class Store
         return Command(db, "select max(id) from execution where job_id = $0", jobId).ExecuteScalar() as long?;
     }
 
-    /// <summary>The Execution with each Script's latest Attempt and every Pass.</summary>
+    /// <summary>The Execution with each Script's latest Attempt, its earlier Attempts, and every Pass.</summary>
     public Execution? GetExecution(long id)
     {
         using var db = Open();
@@ -398,21 +434,30 @@ internal sealed class Store
                 passes.Add(new Pass(reader.GetInt32(0), Enum.Parse<PassKind>(reader.GetString(1)), Time(reader.GetString(2)), reader.GetString(3),
                     reader.GetString(4), reader.GetString(5), reader.GetString(6), Result(reader, 7)));
         }
+        // Rows come per Script, oldest Attempt first; only the latest Attempt brings its messages.
         var scripts = new List<Script>();
+        var earlier = new List<Script>();
         using (var reader = Command(db, """
-            select s.path, a.status, a.error, a.started_at, a.duration_ticks, a.pass, a.messages
+            select s.ordinal, s.path, a.status, a.error, a.started_at, a.duration_ticks, a.pass,
+                case when a.pass = max(a.pass) over (partition by a.ordinal) then a.messages else '' end
             from script s join attempt a on a.execution_id = s.execution_id and a.ordinal = s.ordinal
             where s.execution_id = $0
-                and a.pass = (select max(pass) from attempt where execution_id = s.execution_id and ordinal = s.ordinal)
-            order by s.ordinal
+            order by s.ordinal, a.pass
             """, id).ExecuteReader())
         {
             while (reader.Read())
-                scripts.Add(new Script(reader.GetString(0), Enum.Parse<ScriptStatus>(reader.GetString(1)),
-                    reader.IsDBNull(2) ? null : reader.GetString(2),
-                    reader.IsDBNull(3) ? null : Time(reader.GetString(3)),
-                    reader.IsDBNull(4) ? null : TimeSpan.FromTicks(reader.GetInt64(4)),
-                    reader.GetInt32(5), reader.GetString(6)));
+            {
+                var again = scripts.Count > reader.GetInt32(0);
+                if (again) earlier.Add(scripts[^1] with { EarlierAttempts = [] });
+                else earlier = [];
+                var attempt = new Script(reader.GetString(1), Enum.Parse<ScriptStatus>(reader.GetString(2)),
+                    reader.IsDBNull(3) ? null : reader.GetString(3),
+                    reader.IsDBNull(4) ? null : Time(reader.GetString(4)),
+                    reader.IsDBNull(5) ? null : TimeSpan.FromTicks(reader.GetInt64(5)),
+                    reader.GetInt32(6), reader.GetString(7), [.. earlier]);
+                if (again) scripts[^1] = attempt;
+                else scripts.Add(attempt);
+            }
         }
         return execution with { Scripts = scripts, Passes = passes };
     }

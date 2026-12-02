@@ -49,6 +49,7 @@ public enum PassKind { Start, Resume, RerunSelected }
 /// PRINT, informational messages and row counts, one per line, at most 1 MB. Set when the Attempt finishes; while it runs, see
 /// <see cref="ScriptRunner.RunningMessages"/>.
 /// </param>
+/// <param name="EarlierAttempts">The Script's Attempts in earlier Passes, oldest first, without their messages.</param>
 public sealed record Script(
     string Path,
     ScriptStatus Status,
@@ -56,8 +57,11 @@ public sealed record Script(
     DateTimeOffset? StartedAt = null,
     TimeSpan? Duration = null,
     int Pass = 1,
-    string Messages = "")
+    string Messages = "",
+    IReadOnlyList<Script>? EarlierAttempts = null)
 {
+    public IReadOnlyList<Script> EarlierAttempts { get; init; } = EarlierAttempts ?? [];
+
     /// <summary>The error of a Script that the user force stopped. It does not make the Execution Failed.</summary>
     public const string ForceStopped = "Force stopped by user";
 }
