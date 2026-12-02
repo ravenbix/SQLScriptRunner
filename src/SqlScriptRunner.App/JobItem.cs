@@ -24,6 +24,11 @@ public sealed partial class JobItem : ObservableObject
     public JobItem(Job job, Connection connection, Execution? execution, MainViewModel owner)
     {
         (Job, Connection, this.owner) = (job, connection, owner);
+        SetupSettings = new(() => owner.GlobalDefaults, () => SetupConnection?.Overrides ?? Overrides.None, "Job");
+        SetupSettings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(OverridesForm.Value)) OnPropertyChanged(nameof(SetupSettings));
+        };
         editor = new(Draft, SaveDraft, Show);
         FolderMissing = !Directory.Exists(job.Folder);
         current = execution; // before the folder is read, for the New marks
@@ -118,8 +123,15 @@ public sealed partial class JobItem : ObservableObject
     /// <summary>The server and sign-in of the chosen Connection.</summary>
     public string SetupServerText => SetupConnection is { } c ? $"{c.Server}, {SignIn(c)}" : "";
 
-    // A Connection fills in its default database; the user can change it.
-    partial void OnSetupConnectionChanged(Connection? value) => SetupDatabase = value?.DefaultDatabase ?? "";
+    /// <summary>The Settings pane: the Job's Overrides over its Connection's and the Global defaults.</summary>
+    public OverridesForm SetupSettings { get; }
+
+    // A Connection fills in its default database; the user can change it. Its Overrides show under the Job's.
+    partial void OnSetupConnectionChanged(Connection? value)
+    {
+        SetupDatabase = value?.DefaultDatabase ?? "";
+        SetupSettings.Refresh();
+    }
 
     public bool IsDirty => editor.HasChanges;
     public string SaveStateText => editor.Status;
@@ -151,6 +163,7 @@ public sealed partial class JobItem : ObservableObject
     {
         Name = SetupName.Trim(), ConnectionId = SetupConnection?.Id ?? 0, Database = SetupDatabase.Trim(), Folder = SetupFolder,
         FilePattern = SetupPattern.Trim(), IncludeSubfolders = SetupIncludeSubfolders, Exclusions = SetupExclusions,
+        Overrides = SetupSettings.Value,
     };
 
     private Job? SaveDraft(Job draft)
@@ -176,6 +189,7 @@ public sealed partial class JobItem : ObservableObject
         SetupConnection = owner.Connections.FirstOrDefault(c => c.Id == job.ConnectionId);
         showing = true; // read the folder once, after every field is set
         SetupExclusions = job.Exclusions;
+        SetupSettings.Value = job.Overrides;
         (SetupDatabase, SetupFolder, SetupPattern, SetupIncludeSubfolders) = (job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders);
         showing = false;
         ShowFiles();
@@ -469,9 +483,7 @@ public sealed partial class JobItem : ObservableObject
         : "";
 
     public string SettingsText => Execution?.Settings is { } s
-        ? $"Recorded at start: {s.Threads} {(s.Threads == 1 ? "thread" : "threads")}, stop on first failure {OnOff(s.StopOnFailure)}, " +
-          $"validate before running {OnOff(s.ValidateBeforeRunning)}"
-        : "";
+        ? $"Recorded at start: {SettingsTab.Summary(s)}" : "";
 
     public string ThreadsTip => $"Scripts start in run order. With {Execution?.Settings.Threads} threads, a later Script can start before an earlier one finishes.";
 
@@ -702,8 +714,6 @@ public sealed partial class JobItem : ObservableObject
         : execution.Scripts.Where(s => s.Pass == execution.Passes[^1].Number && s is { StartedAt: not null, Duration: not null })
             .Select(s => s.StartedAt!.Value + s.Duration!.Value)
             .DefaultIfEmpty(execution.Passes[^1].StartedAt).Max();
-
-    private static string OnOff(bool value) => value ? "on" : "off";
 }
 
 /// <summary>A file in the Setup list: it matches the pattern on the form. Clearing <see cref="IsIncluded"/> makes an Exclusion.</summary>

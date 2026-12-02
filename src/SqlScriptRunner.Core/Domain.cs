@@ -7,10 +7,13 @@ public enum SignIn { SqlLogin, Windows }
 /// A named, reusable server and sign-in with a default database. Login is empty for Windows sign-in.
 /// TrustServerCertificate accepts a server certificate that no trusted authority signed, such as a self-signed one.
 /// PasswordRemembered is true when an encrypted password is saved for the SQL login.
+/// Overrides replace the Global defaults for every Job on the Connection, unless the Job overrides them too.
 /// </summary>
 public sealed record Connection(long Id, string Name, string Server, string Login, string DefaultDatabase, bool TrustServerCertificate = false,
-    SignIn SignIn = SignIn.SqlLogin, bool PasswordRemembered = false)
+    SignIn SignIn = SignIn.SqlLogin, bool PasswordRemembered = false, Overrides? Overrides = null)
 {
+    public Overrides Overrides { get; init; } = Overrides ?? new();
+
     public const string WindowsOnly = "Windows sign-in is available only on Windows";
 
     /// <summary>Why Validate and Start cannot use this Connection on this computer; else null.</summary>
@@ -20,15 +23,17 @@ public sealed record Connection(long Id, string Name, string Server, string Logi
 /// <summary>A named, reusable definition of what to run: a Connection, a database, a folder and the files in it to run.</summary>
 /// <param name="FilePattern">The file names to run, with '/' for a folder level.</param>
 /// <param name="Exclusions">Paths relative to the folder, with '/', that match the pattern but must not run.</param>
+/// <param name="Overrides">Replace the Connection's Overrides and the Global defaults.</param>
 public sealed record Job(long Id, string Name, long ConnectionId, string Database, string Folder, string FilePattern = "*.sql", bool IncludeSubfolders = true,
-    IReadOnlyList<string>? Exclusions = null)
+    IReadOnlyList<string>? Exclusions = null, Overrides? Overrides = null)
 {
     public IReadOnlyList<string> Exclusions { get; init; } = Exclusions ?? [];
+    public Overrides Overrides { get; init; } = Overrides ?? new();
 
     // Exclusions are a set: their order does not matter.
     public bool Equals(Job? other) => other is not null &&
-        (Id, Name, ConnectionId, Database, Folder, FilePattern, IncludeSubfolders) ==
-        (other.Id, other.Name, other.ConnectionId, other.Database, other.Folder, other.FilePattern, other.IncludeSubfolders) &&
+        (Id, Name, ConnectionId, Database, Folder, FilePattern, IncludeSubfolders, Overrides) ==
+        (other.Id, other.Name, other.ConnectionId, other.Database, other.Folder, other.FilePattern, other.IncludeSubfolders, other.Overrides) &&
         Exclusions.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(other.Exclusions);
 
     public override int GetHashCode() => HashCode.Combine(Id, Name, ConnectionId, Database, Folder, FilePattern, IncludeSubfolders);

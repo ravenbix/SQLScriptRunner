@@ -1,0 +1,59 @@
+<!-- The three settings with Overrides, on a Connection or on Setup: each with its control, its source mark and the link back to the level below. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.App"
+             x:Class="SqlScriptRunner.App.SettingRows"
+             x:DataType="local:OverridesForm">
+  <UserControl.Styles>
+    <Style Selector="Grid.setting"><Setter Property="Margin" Value="0,10" /></Style>
+  </UserControl.Styles>
+  <StackPanel>
+    <Grid Classes="setting" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
+      <StackPanel>
+        <TextBlock Text="Threads" />
+        <TextBlock Classes="label" Text="Scripts that run at the same time, 1 to 32" />
+      </StackPanel>
+      <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" FormatString="0" Value="{Binding Threads.Value}" Width="110"
+                     ToolTip.Tip="Changing the value overrides the level below" />
+      <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+        <Border Classes="mark plain" Classes.over="{Binding Threads.Overridden}" ToolTip.Tip="{Binding Threads.SourceTip}">
+          <TextBlock Text="{Binding Threads.Source}" />
+        </Border>
+        <Button Classes="link" Content="{Binding Threads.FallbackText}" Command="{Binding Threads.ResetCommand}"
+                IsVisible="{Binding Threads.Overridden}" ToolTip.Tip="{Binding Threads.ResetTip}" />
+      </StackPanel>
+    </Grid>
+    <Border Classes="rule" BorderThickness="0,1,0,0" />
+    <Grid Classes="setting" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
+      <StackPanel>
+        <TextBlock Text="Stop on first failure" />
+        <TextBlock Classes="label" Text="Running Scripts finish. No new Script starts." />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding StopOnFailure.Value}" OnContent="" OffContent="" MinWidth="0"
+                    ToolTip.Tip="Changing the value overrides the level below" />
+      <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+        <Border Classes="mark plain" Classes.over="{Binding StopOnFailure.Overridden}" ToolTip.Tip="{Binding StopOnFailure.SourceTip}">
+          <TextBlock Text="{Binding StopOnFailure.Source}" />
+        </Border>
+        <Button Classes="link" Content="{Binding StopOnFailure.FallbackText}" Command="{Binding StopOnFailure.ResetCommand}"
+                IsVisible="{Binding StopOnFailure.Overridden}" ToolTip.Tip="{Binding StopOnFailure.ResetTip}" />
+      </StackPanel>
+    </Grid>
+    <Border Classes="rule" BorderThickness="0,1,0,0" />
+    <Grid Classes="setting" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
+      <StackPanel>
+        <TextBlock Text="Validate before running" />
+        <TextBlock Classes="label" Text="A Pass starts only if its Scripts are valid" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding ValidateBeforeRunning.Value}" OnContent="" OffContent="" MinWidth="0"
+                    ToolTip.Tip="Changing the value overrides the level below" />
+      <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+        <Border Classes="mark plain" Classes.over="{Binding ValidateBeforeRunning.Overridden}" ToolTip.Tip="{Binding ValidateBeforeRunning.SourceTip}">
+          <TextBlock Text="{Binding ValidateBeforeRunning.Source}" />
+        </Border>
+        <Button Classes="link" Content="{Binding ValidateBeforeRunning.FallbackText}" Command="{Binding ValidateBeforeRunning.ResetCommand}"
+                IsVisible="{Binding ValidateBeforeRunning.Overridden}" ToolTip.Tip="{Binding ValidateBeforeRunning.ResetTip}" />
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</UserControl>

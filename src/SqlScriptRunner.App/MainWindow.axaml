@@ -11,7 +11,7 @@
     <Panel>
       <local:JobsView IsVisible="{Binding IsJobs}" />
       <local:ConnectionsView IsVisible="{Binding IsConnections}" />
-      <TextBlock Classes="h1" Text="Settings" Margin="24,16" IsVisible="{Binding IsSettings}" />
+      <local:SettingsView DataContext="{Binding SettingsTab}" IsVisible="{Binding $parent[Window].((local:MainViewModel)DataContext).IsSettings}" />
     </Panel>
   </DockPanel>
 </Window>

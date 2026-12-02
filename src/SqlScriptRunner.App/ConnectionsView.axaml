@@ -118,7 +118,13 @@
           </StackPanel>
         </Border>
 
-        <!-- shortcut: no "Settings for Jobs on this Connection" pane yet; #33 adds it. -->
+        <Border Classes="pane" Padding="16,14">
+          <StackPanel>
+            <TextBlock Classes="h2" Text="Settings for Jobs on this Connection" />
+            <TextBlock Classes="label" Text="A Job uses these unless it overrides them" />
+            <local:SettingRows DataContext="{Binding EditSettings}" />
+          </StackPanel>
+        </Border>
 
         <Border Classes="pane" Padding="16,14">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">

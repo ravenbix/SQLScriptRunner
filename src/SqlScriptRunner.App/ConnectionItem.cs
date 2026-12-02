@@ -13,6 +13,11 @@ public sealed partial class ConnectionItem : ObservableObject
     public ConnectionItem(Connection connection, MainViewModel owner)
     {
         (Connection, this.owner) = (connection, owner);
+        EditSettings = new(() => owner.GlobalDefaults, () => Overrides.None, "Connection");
+        EditSettings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(OverridesForm.Value)) OnPropertyChanged(nameof(EditSettings));
+        };
         editor = new(Draft, SaveDraft, Show);
         editor.Load(connection);
     }
@@ -45,6 +50,9 @@ public sealed partial class ConnectionItem : ObservableObject
     public partial int EditSignInIndex { get; set; }
 
     [ObservableProperty] public partial bool EditRememberPassword { get; set; }
+
+    /// <summary>Settings for Jobs on this Connection: each Override, or the Global default.</summary>
+    public OverridesForm EditSettings { get; }
 
     public bool IsSqlLogin => EditSignInIndex == 0;
 
@@ -92,6 +100,7 @@ public sealed partial class ConnectionItem : ObservableObject
         Name = EditName.Trim(), Server = EditServer.Trim(), DefaultDatabase = EditDefaultDatabase.Trim(),
         Login = IsSqlLogin ? EditLogin.Trim() : "", SignIn = IsSqlLogin ? SignIn.SqlLogin : SignIn.Windows,
         PasswordRemembered = IsSqlLogin && EditRememberPassword, TrustServerCertificate = EditTrustServerCertificate,
+        Overrides = EditSettings.Value,
     };
 
     private Connection? SaveDraft(Connection draft)
@@ -111,6 +120,7 @@ public sealed partial class ConnectionItem : ObservableObject
         (EditName, EditServer, EditDefaultDatabase, EditLogin) = (connection.Name, connection.Server, connection.DefaultDatabase, connection.Login);
         (EditSignInIndex, EditRememberPassword) = (connection.SignIn == SignIn.Windows ? 1 : 0, connection.PasswordRemembered);
         EditTrustServerCertificate = connection.TrustServerCertificate;
+        EditSettings.Value = connection.Overrides;
     }
 
     // A Save can leave every edit field as it was, so no field change reports the new save state.

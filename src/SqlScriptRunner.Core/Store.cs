@@ -154,13 +154,14 @@ internal sealed class Store
     {
         using var db = Open();
         using var reader = Command(db, """
-            select id, name, server, login, default_database, trust_server_certificate, sign_in, protected_password is not null
+            select id, name, server, login, default_database, trust_server_certificate, sign_in, protected_password is not null,
+                threads, stop_on_failure, validate_before_running
             from connection where $0 is null or id = $0 order by name
             """, id).ExecuteReader();
         var list = new List<Connection>();
         while (reader.Read())
             list.Add(new Connection(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
-                reader.GetBoolean(5), Enum.Parse<SignIn>(reader.GetString(6)), reader.GetBoolean(7)));
+                reader.GetBoolean(5), Enum.Parse<SignIn>(reader.GetString(6)), reader.GetBoolean(7), ReadOverrides(reader, 8)));
         return list;
     }
 
@@ -169,11 +170,13 @@ internal sealed class Store
     {
         using var db = Open();
         Command(db, """
-            update connection set name = $1, server = $2, login = $3, default_database = $4, trust_server_certificate = $5, sign_in = $6
+            update connection set name = $1, server = $2, login = $3, default_database = $4, trust_server_certificate = $5, sign_in = $6,
+                threads = $7, stop_on_failure = $8, validate_before_running = $9
             where id = $0
             """,
             connection.Id, connection.Name, connection.Server, connection.Login, connection.DefaultDatabase, connection.TrustServerCertificate,
-            connection.SignIn.ToString()).ExecuteNonQuery();
+            connection.SignIn.ToString(), connection.Overrides.Threads, connection.Overrides.StopOnFailure, connection.Overrides.ValidateBeforeRunning)
+            .ExecuteNonQuery();
     }
 
     /// <summary>Saves the encrypted password. Null deletes it.</summary>
@@ -212,13 +215,13 @@ internal sealed class Store
     {
         using var db = Open();
         using var reader = Command(db, """
-            select id, name, connection_id, database, folder, file_pattern, include_subfolders
+            select id, name, connection_id, database, folder, file_pattern, include_subfolders, threads, stop_on_failure, validate_before_running
             from job where $0 is null or id = $0 order by activity desc, id desc
             """, id).ExecuteReader();
         var list = new List<Job>();
         while (reader.Read())
             list.Add(new Job(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.GetString(4),
-                reader.GetString(5), reader.GetBoolean(6)));
+                reader.GetString(5), reader.GetBoolean(6), Overrides: ReadOverrides(reader, 7)));
         var exclusions = new List<(long JobId, string Path)>();
         using (var rows = Command(db, "select job_id, path from exclusion where $0 is null or job_id = $0 order by path", id).ExecuteReader())
             while (rows.Read()) exclusions.Add((rows.GetInt64(0), rows.GetString(1)));
@@ -235,10 +238,11 @@ internal sealed class Store
             Command(db, "insert into exclusion (job_id, path) values ($0, $1)", job.Id, path).ExecuteNonQuery();
         Command(db, $"""
             update job set name = $1, connection_id = $2, database = $3, folder = $4, file_pattern = $5, include_subfolders = $6,
-                activity = {NextActivity}
+                threads = $7, stop_on_failure = $8, validate_before_running = $9, activity = {NextActivity}
             where id = $0
             """,
-            job.Id, job.Name, job.ConnectionId, job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders).ExecuteNonQuery();
+            job.Id, job.Name, job.ConnectionId, job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders,
+            job.Overrides.Threads, job.Overrides.StopOnFailure, job.Overrides.ValidateBeforeRunning).ExecuteNonQuery();
         tx.Commit();
     }
 
@@ -397,6 +401,18 @@ internal sealed class Store
         return new Settings(reader.GetInt32(0), reader.GetBoolean(1), reader.GetBoolean(2));
     }
 
+    public Appearance Appearance()
+    {
+        using var db = Open();
+        return Enum.Parse<Appearance>((string)Command(db, "select appearance from settings").ExecuteScalar()!);
+    }
+
+    public void SaveAppearance(Appearance appearance)
+    {
+        using var db = Open();
+        Command(db, "update settings set appearance = $0", appearance.ToString()).ExecuteNonQuery();
+    }
+
     public void SaveGlobalDefaults(Settings settings)
     {
         using var db = Open();
@@ -511,6 +527,12 @@ internal sealed class Store
         }
         return execution with { Scripts = scripts, Passes = passes };
     }
+
+    // Three nullable columns from i on: threads, stop_on_failure, validate_before_running.
+    private static Overrides ReadOverrides(SqliteDataReader reader, int i) => new(
+        reader.IsDBNull(i) ? null : reader.GetInt32(i),
+        reader.IsDBNull(i + 1) ? null : reader.GetBoolean(i + 1),
+        reader.IsDBNull(i + 2) ? null : reader.GetBoolean(i + 2));
 
     private static ExecutionResult? Result(SqliteDataReader reader, int i) =>
         reader.IsDBNull(i) ? null : Enum.Parse<ExecutionResult>(reader.GetString(i));
