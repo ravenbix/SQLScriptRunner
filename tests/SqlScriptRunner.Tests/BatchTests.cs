@@ -187,6 +187,7 @@ public sealed class BatchTests : IDisposable
     private async Task<Execution> Start()
     {
         var runner = workspace.Runner(target);
+        runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = 1 }); // one at a time, so file reads follow run order
         var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         var job = runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder);
         return (await runner.StartAsync(job.Id, Password("pw")))!;
