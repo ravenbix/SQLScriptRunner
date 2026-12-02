@@ -40,3 +40,58 @@ public sealed class WindowsSecretStoreContract : SecretStoreContract
 
     protected override ISecretStore Store { get; } = new WindowsSecretStore();
 }
+
+/// <summary>The real store on macOS: a random key in the Keychain. Each run uses its own key name and deletes it.</summary>
+[System.Runtime.Versioning.SupportedOSPlatform("macos")]
+public sealed class KeychainSecretStoreContract : SecretStoreContract, IDisposable
+{
+    private readonly KeychainSecretStore store = new($"SQLScriptRunner-test-{Guid.NewGuid():N}");
+
+    public KeychainSecretStoreContract() => Assert.SkipUnless(OperatingSystem.IsMacOS(), "The Keychain is available only on macOS.");
+
+    protected override ISecretStore Store => store;
+
+    [Fact]
+    public void Another_store_with_the_same_key_name_reads_the_same_key()
+    {
+        var protectedPassword = store.Protect("Ssr_Pa55!"u8.ToArray());
+
+        Assert.Equal("Ssr_Pa55!"u8.ToArray(), new KeychainSecretStore(store.KeyName).Unprotect(protectedPassword));
+    }
+
+    public void Dispose()
+    {
+        if (OperatingSystem.IsMacOS()) store.DeleteKey();
+    }
+}
+
+/// <summary>
+/// The real store on Linux: a random key in the Secret Service. Each run uses its own key name and deletes it.
+/// Skips when no secret service is found, unless SSR_REQUIRE_SECRET_SERVICE=1 (CI) makes that a failure.
+/// </summary>
+[System.Runtime.Versioning.SupportedOSPlatform("linux")]
+public sealed class SecretServiceSecretStoreContract : SecretStoreContract, IDisposable
+{
+    private readonly SecretServiceSecretStore? store;
+
+    public SecretServiceSecretStoreContract()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The Secret Service is used only on Linux.");
+        store = SecretServiceSecretStore.IfAvailable($"SQLScriptRunner-test-{Guid.NewGuid():N}");
+        if (store is null && Environment.GetEnvironmentVariable("SSR_REQUIRE_SECRET_SERVICE") == "1")
+            Assert.Fail("No secret service was found, and SSR_REQUIRE_SECRET_SERVICE=1.");
+        Assert.SkipWhen(store is null, "No secret service was found on this computer.");
+    }
+
+    protected override ISecretStore Store => store!;
+
+    [Fact]
+    public void Another_store_with_the_same_key_name_reads_the_same_key()
+    {
+        var protectedPassword = store!.Protect("Ssr_Pa55!"u8.ToArray());
+
+        Assert.Equal("Ssr_Pa55!"u8.ToArray(), SecretServiceSecretStore.IfAvailable(store.KeyName)!.Unprotect(protectedPassword));
+    }
+
+    public void Dispose() => store?.DeleteKey();
+}
