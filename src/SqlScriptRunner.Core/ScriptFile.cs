@@ -16,7 +16,7 @@ public sealed record Batch(int Number, int StartLine, string Sql, int Count = 1)
         var line = Math.Max(error.Line, 1);
         if (error.Procedure is { Length: > 0 } procedure && !ScriptFile.SameObject(procedure, ScriptFile.CreatedObject(Sql)))
             return $"Batch {Number}, in `{procedure}`, line {line}: {error.Message}";
-        // Accepted limit (US-8): dynamic SQL whose error line falls inside the batch shows a wrong file line.
+        // shortcut: dynamic SQL whose error line falls inside the batch shows a wrong file line (US-8); map lines into dynamic SQL if users report it.
         if (line > ScriptFile.LineCount(Sql)) return $"Batch {Number}, line {line} (inside dynamic SQL): {error.Message}";
         return $"Line {StartLine + line - 1} (batch {Number}): {error.Message}";
     }
