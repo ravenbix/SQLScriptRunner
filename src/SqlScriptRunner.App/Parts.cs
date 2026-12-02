@@ -43,9 +43,12 @@ public sealed partial class ExecutionView : UserControl
             if (job is not null) job.PropertyChanged += OnJobChanged;
             ShowSelection();
         };
-        ScriptsList.SelectionChanged += (_, _) =>
+        // The Selected Script pane shows the Script selected last; Rerun selected takes them all.
+        ScriptsList.SelectionChanged += (_, e) =>
         {
-            if (job is not null && ScriptsList.SelectedItem is ScriptItem script) job.SelectedScript = script;
+            if (job is null) return;
+            job.SelectedScripts = ScriptsList.SelectedItems?.OfType<ScriptItem>().ToList() ?? [];
+            if (e.AddedItems.OfType<ScriptItem>().LastOrDefault() is { } script) job.SelectedScript = script;
         };
         // A click on a strip cell selects its Script in the list.
         Strip.PointerPressed += (_, e) =>
@@ -71,8 +74,12 @@ public sealed partial class ExecutionView : UserControl
         if (e.PropertyName is nameof(JobItem.SelectedScript) or nameof(JobItem.VisibleScripts)) ShowSelection();
     }
 
-    // After the list has its new items. A Script that the filter hides leaves the list without a selection.
-    private void ShowSelection() => Dispatcher.UIThread.Post(() => ScriptsList.SelectedItem = job?.SelectedScript);
+    // After the list has its new items. A Script that the filter hides leaves the list without a selection. A Script that is already
+    // selected keeps the other selected Scripts.
+    private void ShowSelection() => Dispatcher.UIThread.Post(() =>
+    {
+        if (job?.SelectedScript is not { } script || ScriptsList.SelectedItems?.Contains(script) != true) ScriptsList.SelectedItem = job?.SelectedScript;
+    });
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {

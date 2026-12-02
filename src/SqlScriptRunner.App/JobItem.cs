@@ -275,8 +275,9 @@ public sealed partial class JobItem : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasExecution), nameof(ExecutionTitle), nameof(TargetText), nameof(InProgress),
         nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(StartTip), nameof(DeleteTip), nameof(PassText),
-        nameof(SettingsText), nameof(ThreadsTip), nameof(CancelTip), nameof(ForceStopTip))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand), nameof(CancelCommand), nameof(ForceStopCommand))]
+        nameof(SettingsText), nameof(ThreadsTip), nameof(CancelTip), nameof(ForceStopTip), nameof(ResumeTip), nameof(RerunSelectedTip))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand), nameof(CancelCommand), nameof(ForceStopCommand),
+        nameof(ResumeCommand), nameof(RerunSelectedCommand))]
     public partial Execution? Execution { get; private set; }
 
     /// <summary>
@@ -287,10 +288,10 @@ public sealed partial class JobItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(VisibleScripts))]
     public partial IReadOnlyList<ScriptItem> Scripts { get; private set; } = [];
 
-    /// <summary>True from Start until the Pass ends, including while the password is asked.</summary>
+    /// <summary>True from Start, Resume or Rerun selected until the Pass ends, including while the password is asked.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StartTip), nameof(DeleteTip))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand))]
+    [NotifyPropertyChangedFor(nameof(StartTip), nameof(DeleteTip), nameof(ResumeTip), nameof(RerunSelectedTip))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand), nameof(ResumeCommand), nameof(RerunSelectedCommand))]
     public partial bool Starting { get; private set; }
 
     public bool HasExecution => Execution is not null;
@@ -409,7 +410,7 @@ public sealed partial class JobItem : ObservableObject
         StopRequest = ForceStopping;
         long? stopped = null;
         // A Pass that is still connecting has no Execution yet; it is force stopped when it reports one.
-        while (StartCommand.ExecutionTask is { IsCompleted: false } pass)
+        while (passTask is { IsCompleted: false } pass)
         {
             if ((Volatile.Read(ref latest) ?? Execution) is { Result: null } execution && execution.Id != stopped)
             {
@@ -454,12 +455,18 @@ public sealed partial class JobItem : ObservableObject
     /// </summary>
     [ObservableProperty] public partial ScriptItem? SelectedScript { get; set; }
 
+    /// <summary>Every Script selected in the list, with Ctrl or Shift for more than one. Rerun selected runs the Failed and Cancelled ones.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RerunSelectedTip))]
+    [NotifyCanExecuteChangedFor(nameof(RerunSelectedCommand))]
+    public partial IReadOnlyList<ScriptItem> SelectedScripts { get; set; } = [];
+
     partial void OnSelectedScriptChanged(ScriptItem? value) => ShowRunningMessages();
 
     /// <summary>Selects a Script from the Script strip. When the filter hides it, the filter goes back to All.</summary>
     public void SelectScript(ScriptItem script)
     {
-        if (!FilterAll && ScriptFilter != script.StatusKey) ScriptFilter = "All";
+        if (!FilterAll && ScriptFilter != $"{script.Script.Status}") ScriptFilter = "All";
         SelectedScript = script;
     }
 
@@ -471,7 +478,7 @@ public sealed partial class JobItem : ObservableObject
             script.Messages = messages;
     }
 
-    public IEnumerable<ScriptItem> VisibleScripts => ScriptFilter == "All" ? Scripts : Scripts.Where(s => s.StatusKey == ScriptFilter).ToList();
+    public IEnumerable<ScriptItem> VisibleScripts => ScriptFilter == "All" ? Scripts : Scripts.Where(s => $"{s.Script.Status}" == ScriptFilter).ToList();
 
     public bool FilterAll => ScriptFilter == "All";
     public bool FilterRunning => ScriptFilter == nameof(ScriptStatus.Running);
@@ -497,6 +504,52 @@ public sealed partial class JobItem : ObservableObject
     private async Task Start()
     {
         if (!await owner.ConfirmUnsavedAsync() || !CanStart()) return; // a saved folder can be missing
+        await RunPassAsync((askPassword, progress) => owner.Runner.StartAsync(Job.Id, askPassword, progress));
+    }
+
+    // Resume and Rerun selected: only on the most recent Execution, which is the one shown, after it has Failed or Cancelled Scripts.
+
+    private bool CanRerun() => RerunUnavailable is null;
+
+    private static bool IsRerunnable(Script script) => script.Status is ScriptStatus.Failed or ScriptStatus.Cancelled;
+
+    private string? RerunUnavailable => Starting || InProgress ? "Unavailable while a Pass is in progress."
+        : Execution is null ? "Unavailable: the Job has not been executed yet."
+        : !Execution.Scripts.Any(IsRerunnable) ? "Unavailable: no Script of the most recent Execution failed or was cancelled."
+        : null;
+
+    public string ResumeTip => RerunUnavailable ??
+        "Run the Failed and Cancelled Scripts again in a new Pass, with the script list, Connection, database and settings that this " +
+        "Execution recorded. Succeeded Scripts do not run again.";
+
+    private List<string> RerunPaths => SelectedScripts.Where(s => IsRerunnable(s.Script)).Select(s => s.Script.Path).ToList();
+
+    private bool CanRerunSelected() => CanRerun() && RerunPaths.Count > 0;
+
+    public string RerunSelectedTip => RerunUnavailable ?? (RerunPaths.Count is var n && n == 0
+        ? "Unavailable: select one or more Failed or Cancelled Scripts. Use Ctrl or Shift to select more than one."
+        : $"Run the {n} selected Failed or Cancelled Script{(n == 1 ? "" : "s")} again in a new Pass, with the values that this Execution recorded.");
+
+    [RelayCommand(CanExecute = nameof(CanRerun))]
+    private Task Resume()
+    {
+        var id = Execution!.Id;
+        return RunPassAsync((askPassword, progress) => owner.Runner.ResumeAsync(id, askPassword, progress));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRerunSelected))]
+    private Task RerunSelected()
+    {
+        var (id, paths) = (Execution!.Id, RerunPaths);
+        return RunPassAsync((askPassword, progress) => owner.Runner.RerunSelectedAsync(id, paths, askPassword, progress));
+    }
+
+    // The Pass that runs now, from its start until it ends; else null or completed.
+    private Task<Execution?>? passTask;
+
+    /// <summary>Opens the Execution tab and runs a Pass, showing its progress.</summary>
+    private async Task RunPassAsync(Func<Func<Connection, Task<string?>>, IProgress<Execution>, Task<Execution?>> run)
+    {
         owner.JobTab = MainViewModel.ExecutionTab;
         Starting = true;
         StopRequest = null;
@@ -506,8 +559,8 @@ public sealed partial class JobItem : ObservableObject
         try
         {
             // The core's file and database work runs off the UI thread; the Sign in dialog comes back to it.
-            var execution = await Task.Run(() => owner.Runner.StartAsync(Job.Id,
-                connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection)), new Latest(this)));
+            passTask = Task.Run(() => run(connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection)), new Latest(this)));
+            var execution = await passTask;
             latest = null;
             if (execution is not null) Show(execution);
         }
@@ -542,17 +595,26 @@ public sealed partial class JobItem : ObservableObject
 
     private void Show(Execution execution)
     {
-        // A snapshot can arrive after the final result; keep the one with the most progress.
-        if (Execution is { } shown && shown.Id == execution.Id && shown.Result is not null && execution.Result is null) return;
+        // A snapshot can arrive after the final result of its Pass; keep the one with the most progress.
+        if (Execution is { } shown && shown.Id == execution.Id && shown.Result is not null && execution.Result is null
+            && shown.Passes.Count == execution.Passes.Count) return;
         Execution = execution;
+        var latestPass = execution.Passes[^1].Number;
         if (Scripts.Count != execution.Scripts.Count || Scripts.Where((s, i) => s.Script.Path != execution.Scripts[i].Path).Any())
         {
             SelectedScript = null; // a Script of the previous list
-            Scripts = execution.Scripts.Select((s, i) => new ScriptItem(i + 1, s)).ToList();
+            SelectedScripts = [];
+            Scripts = execution.Scripts.Select((s, i) => new ScriptItem(i + 1, s, latestPass)).ToList();
         }
         else
             // An unchanged Script is the same instance, so only changed rows update.
-            for (var i = 0; i < execution.Scripts.Count; i++) Scripts[i].Script = execution.Scripts[i];
+            for (var i = 0; i < execution.Scripts.Count; i++)
+            {
+                Scripts[i].LatestPass = latestPass;
+                Scripts[i].Script = execution.Scripts[i];
+            }
+        OnPropertyChanged(nameof(RerunSelectedTip));
+        RerunSelectedCommand.NotifyCanExecuteChanged();
         (running, queued, succeeded, failed, cancelled) = (0, 0, 0, 0, 0);
         foreach (var script in execution.Scripts)
             switch (script.Status)
@@ -602,9 +664,11 @@ public sealed partial class SetupFileItem(string relativePath, bool included, Ac
 /// <summary>A Script of the shown Execution, with its latest Attempt.</summary>
 public sealed partial class ScriptItem : ObservableObject
 {
-    public ScriptItem(int number, Script script)
+    /// <param name="latestPass">The number of the Execution's latest Pass.</param>
+    public ScriptItem(int number, Script script, int latestPass = 1)
     {
         Number = number;
+        LatestPass = latestPass;
         // Stored with /, shown with the platform separator.
         Path = script.Path.Replace('/', System.IO.Path.DirectorySeparatorChar);
         Script = script;
@@ -614,8 +678,16 @@ public sealed partial class ScriptItem : ObservableObject
     public string Path { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusKey), nameof(StatusLabel), nameof(CellTip), nameof(AttemptsText), nameof(Error), nameof(HasError))]
+    [NotifyPropertyChangedFor(nameof(StatusKey), nameof(StatusLabel), nameof(CellTip), nameof(AttemptsText), nameof(Attempts), nameof(Error),
+        nameof(HasError))]
     public partial Script Script { get; set; }
+
+    /// <summary>The number of the Execution's latest Pass. A Script that succeeded in an earlier Pass shows "Succeeded earlier".</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusKey), nameof(StatusLabel), nameof(CellTip))]
+    public partial int LatestPass { get; set; }
+
+    private bool SucceededEarlier => Script.Status == ScriptStatus.Succeeded && Script.Pass < LatestPass;
 
     partial void OnScriptChanged(Script value)
     {
@@ -633,12 +705,16 @@ public sealed partial class ScriptItem : ObservableObject
 
     public string CopyTip => HasMessages ? "Copy the messages of this Attempt to the clipboard" : "Unavailable: this Attempt has no messages.";
 
-    /// <summary>The status as text. Status styles use it as their tag.</summary>
-    public string StatusKey => $"{Script.Status}";
-    public string StatusLabel => StatusKey;
+    /// <summary>The status as text, or Earlier for Succeeded earlier. Status styles use it as their tag.</summary>
+    public string StatusKey => SucceededEarlier ? "Earlier" : $"{Script.Status}";
+    public string StatusLabel => SucceededEarlier ? "Succeeded earlier" : StatusKey;
     public string CellTip => $"{Number}. {Path}\n{StatusLabel}";
-    // shortcut: counts only the latest Attempt; #27 counts every Attempt over all Passes.
-    public string AttemptsText => Script.Status == ScriptStatus.Queued ? "0" : "1";
+
+    /// <summary>The Attempts that started, over all Passes. A Queued Attempt has not started yet.</summary>
+    public string AttemptsText => $"{Script.EarlierAttempts.Count + (Script.Status == ScriptStatus.Queued ? 0 : 1)}";
+
+    /// <summary>Every Attempt, oldest first, as a pill such as "Pass 1: Cancelled".</summary>
+    public IReadOnlyList<AttemptItem> Attempts => [.. Script.EarlierAttempts.Append(Script).Select(a => new AttemptItem(a))];
     public string? Error => Script.Error;
     public bool HasError => Script.Error is not null;
 
@@ -658,4 +734,18 @@ public sealed partial class ScriptItem : ObservableObject
         if (time < TimeSpan.Zero) time = TimeSpan.Zero;
         return time.TotalHours >= 1 ? $@"{(int)time.TotalHours}:{time:mm\:ss}" : time.ToString(@"m\:ss\.f");
     }
+}
+
+/// <summary>One Attempt at a Script as a pill: its Pass and status, with the start, the time and the error as its tooltip.</summary>
+public sealed class AttemptItem(Script attempt)
+{
+    public string Text => $"Pass {attempt.Pass}: {attempt.Status}";
+    public string Key => $"{attempt.Status}";
+
+    public string Tip => string.Join("\n", new[]
+    {
+        attempt.StartedAt is { } started ? $"Started {started.ToLocalTime():HH:mm:ss}" : "Not started",
+        attempt.Duration is { } duration ? $"Took {ScriptItem.Format(duration)}" : null,
+        attempt.Error,
+    }.OfType<string>());
 }
