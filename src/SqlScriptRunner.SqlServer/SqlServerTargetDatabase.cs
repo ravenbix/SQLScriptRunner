@@ -46,12 +46,12 @@ public sealed class SqlServerTargetDatabase(SqlConnectionStringBuilder? template
                 }
             }
 
-            // shortcut: an error raised inside a called procedure reports its line in that procedure;
-            // #22 reads SqlError.Procedure to say so.
-            BatchFailure? Failure(string? fatal = null, int fatalLine = 0) =>
+            // The first error says where: its line is in the batch, or in the procedure, function or trigger it names.
+            BatchFailure? Failure(SqlException? fatal = null) =>
                 errors.Count == 0 && fatal is null ? null : new BatchFailure(
-                    string.Join(Environment.NewLine, errors.Select(e => e.Message).Append(fatal).OfType<string>()),
-                    errors.Count > 0 ? errors[0].LineNumber : fatalLine);
+                    string.Join(Environment.NewLine, errors.Select(e => e.Message).Append(fatal?.Message).OfType<string>()),
+                    errors.Count > 0 ? errors[0].LineNumber : fatal!.LineNumber,
+                    (errors.Count > 0 ? errors[0].Procedure : fatal!.Procedure) is { Length: > 0 } procedure ? procedure : null);
 
             // A Script has no time limit. Result sets are discarded.
             await using var command = new SqlCommand(sql, connection) { CommandTimeout = 0 };
@@ -70,7 +70,7 @@ public sealed class SqlServerTargetDatabase(SqlConnectionStringBuilder? template
             catch (SqlException ex)
             {
                 // Severity 17 or higher still throws.
-                return Failure(ex.Message, ex.LineNumber);
+                return Failure(ex);
             }
             finally
             {

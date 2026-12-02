@@ -14,6 +14,9 @@ public sealed class FakeTargetDatabase : ITargetDatabase
     /// <summary>Returns the line in the batch where its error was raised.</summary>
     public Func<string, int> ErrorLine { get; set; } = _ => 1;
 
+    /// <summary>Returns the procedure, function or trigger that a batch's error names, or null when it names none.</summary>
+    public Func<string, string?> Procedure { get; set; } = _ => null;
+
     /// <summary>Returns the messages a batch prints, in order.</summary>
     public Func<string, IEnumerable<string>> Messages { get; set; } = _ => [];
 
@@ -45,7 +48,7 @@ public sealed class FakeTargetDatabase : ITargetDatabase
             lock (database.Executed) database.Executed.Add((target, sql, number));
             foreach (var line in database.Messages(sql)) onMessage?.Invoke(line);
             await database.WhileRunning(sql);
-            return database.BatchError(sql) is { } message ? new BatchFailure(message, database.ErrorLine(sql)) : null;
+            return database.BatchError(sql) is { } message ? new BatchFailure(message, database.ErrorLine(sql), database.Procedure(sql)) : null;
         }
 
         public Task<SessionIdentity> IdentityAsync(CancellationToken cancellationToken = default) =>
