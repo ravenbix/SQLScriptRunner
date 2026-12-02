@@ -43,7 +43,14 @@ public sealed partial class JobItem : ObservableObject
     public string Database => Job.Database;
     public string SignInText => SignIn(Connection);
 
-    private static string SignIn(Connection connection) => $"SQL login {connection.Login}";
+    internal static string SignIn(Connection connection) => $"SQL login {connection.Login}";
+
+    /// <summary>Shows the saved Job with the Connections as they are saved now. Callers ask about unsaved changes first.</summary>
+    public void Reload()
+    {
+        Connection = owner.Connections.Single(c => c.Id == Job.ConnectionId);
+        editor.Load(Job);
+    }
 
     // Setup: edits show at once and take effect only on Save (US-14).
 

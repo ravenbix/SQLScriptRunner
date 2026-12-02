@@ -35,3 +35,8 @@ public sealed partial class ExecutionView : UserControl
         Band.Classes.Set("compact", (TopLevel.GetTopLevel(this)?.ClientSize.Height ?? e.NewSize.Height) < ShortHeight);
     }
 }
+
+public sealed partial class ConnectionsView : UserControl
+{
+    public ConnectionsView() => InitializeComponent();
+}

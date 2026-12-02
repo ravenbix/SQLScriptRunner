@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SqlScriptRunner.App.ConfirmDialog"
+        Title="Confirm" Width="440" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="12">
+    <TextBlock x:Name="Question" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="Yes" Classes="danger" Click="Yes" ToolTip.Tip="Do it. It cannot be undone." />
+      <Button Content="No" IsCancel="True" IsDefault="True" Click="No" ToolTip.Tip="Stay here and change nothing" />
+    </StackPanel>
+  </StackPanel>
+</Window>

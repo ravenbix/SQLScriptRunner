@@ -18,6 +18,8 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var job in runner.Jobs())
             Jobs.Add(new JobItem(job, Connections.Single(c => c.Id == job.ConnectionId), runner.LastExecution(job.Id), this));
         SelectedJob = Jobs.FirstOrDefault();
+        foreach (var connection in Connections) ConnectionItems.Add(new ConnectionItem(connection, this));
+        SelectedConnection = ConnectionItems.FirstOrDefault();
     }
 
     public ScriptRunner Runner { get; }
@@ -34,8 +36,21 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Shows the folder picker. Returns the chosen folder, or null when cancelled. Set by the window.</summary>
     public Func<Task<string?>> AskFolder { get; set; } = () => Task.FromResult<string?>(null);
 
+    /// <summary>Shows the New connection dialog. Returns the added Connection, or null when cancelled. Set by the window.</summary>
+    public Func<Task<Connection?>> AskNewConnection { get; set; } = () => Task.FromResult<Connection?>(null);
+
+    /// <summary>Asks the question with Yes and No. True for Yes. Set by the window.</summary>
+    public Func<string, Task<bool>> AskConfirm { get; set; } = _ => Task.FromResult(false);
+
     /// <summary>Every Connection, by name, for the Connection box on Setup.</summary>
     [ObservableProperty] public partial IReadOnlyList<Connection> Connections { get; private set; }
+
+    /// <summary>The list on the Connections tab, by name.</summary>
+    public ObservableCollection<ConnectionItem> ConnectionItems { get; } = [];
+
+    public string ConnectionCountText => $"{ConnectionItems.Count}";
+
+    [ObservableProperty] public partial ConnectionItem? SelectedConnection { get; set; }
 
     public ObservableCollection<JobItem> Jobs { get; } = [];
 
@@ -54,10 +69,12 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsConnections => Section == "connections";
     public bool IsSettings => Section == "settings";
 
-    public bool HasUnsavedChanges => Jobs.Any(j => j.IsDirty);
+    private IEnumerable<IEditor> Editors => Jobs.Select(j => j.Editor).Concat(ConnectionItems.Select(c => c.Editor));
+
+    public bool HasUnsavedChanges => Editors.Any(e => e.HasChanges);
 
     /// <summary>True when the action can continue: nothing is unsaved, or the user saved or discarded it.</summary>
-    public Task<bool> ConfirmUnsavedAsync() => Unsaved.ConfirmAsync(Jobs.Select(j => j.Editor), AskUnsaved);
+    public Task<bool> ConfirmUnsavedAsync() => Unsaved.ConfirmAsync(Editors, AskUnsaved);
 
     /// <summary>Reads every Job's folder state again, for example when the window gets focus. There is no file-system watcher.</summary>
     public void RefreshFolders()
@@ -65,10 +82,10 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var job in Jobs) job.RefreshFolder();
     }
 
-    /// <summary>Completes when the question for the last change of Job is answered. Tests await it.</summary>
+    /// <summary>Completes when the question for the last change of Job or Connection is answered. Tests await it.</summary>
     public Task Switching { get; private set; } = Task.CompletedTask;
 
-    // True while the guard puts back the Job that has unsaved changes.
+    // True while the guard puts back the Job or Connection that has unsaved changes.
     private bool switching;
 
     partial void OnSelectedJobChanged(JobItem? oldValue, JobItem? newValue)
@@ -76,38 +93,96 @@ public sealed partial class MainViewModel : ObservableObject
         if (switching) return;
         if (oldValue is { IsDirty: true } && oldValue != newValue)
         {
-            Switching = SwitchAsync(oldValue, newValue);
+            Switching = SwitchAsync(oldValue, newValue, item => SelectedJob = item);
             return;
         }
         newValue?.RefreshFolder();
     }
 
-    /// <summary>Shows the edited Job again, then asks before it opens the other one.</summary>
-    private async Task SwitchAsync(JobItem edited, JobItem? next)
+    partial void OnSelectedConnectionChanged(ConnectionItem? oldValue, ConnectionItem? newValue)
     {
-        // On the UI thread this posts, so the job list finishes its selection change before it is put back.
+        if (switching) return;
+        if (oldValue is { IsDirty: true } && oldValue != newValue)
+        {
+            Switching = SwitchAsync(oldValue, newValue, item => SelectedConnection = item);
+            return;
+        }
+        newValue?.Refresh();
+    }
+
+    /// <summary>Shows the edited item again, then asks before it opens the other one.</summary>
+    private async Task SwitchAsync<T>(T edited, T? next, Action<T?> select) where T : class
+    {
+        // On the UI thread this posts, so the list finishes its selection change before it is put back.
         await Task.Yield();
         switching = true;
-        SelectedJob = edited;
+        select(edited);
         switching = false;
-        if (await ConfirmUnsavedAsync()) SelectedJob = next;
+        if (await ConfirmUnsavedAsync()) select(next);
     }
 
     [RelayCommand]
     private async Task Go(string section)
     {
-        if (IsJobs && section != "jobs" && !await ConfirmUnsavedAsync()) return;
+        if (section == Section || !await ConfirmUnsavedAsync()) return;
         Section = section;
+        if (IsConnections) SelectedConnection?.Refresh(); // a Job can have moved to another Connection
     }
 
     [RelayCommand]
     private async Task AddJob()
     {
         if (!await ConfirmUnsavedAsync() || await AskAddJob() is not { } job) return;
-        Connections = Runner.Connections(); // the dialog can add a Connection
+        ReloadConnections(); // the dialog can add a Connection
         // A new Job has the most recent activity, so it goes first.
         Jobs.Insert(0, new JobItem(job, Connections.Single(c => c.Id == job.ConnectionId), null, this));
         OnPropertyChanged(nameof(JobCountText));
         SelectedJob = Jobs[0];
+    }
+
+    [RelayCommand]
+    private async Task NewConnection()
+    {
+        if (!await ConfirmUnsavedAsync() || await AskNewConnection() is not { } connection) return;
+        ReloadConnections();
+        SelectedConnection = ConnectionItems.Single(c => c.Connection.Id == connection.Id);
+    }
+
+    /// <summary>Opens the Connection on the Connections tab, after the unsaved changes question.</summary>
+    [RelayCommand]
+    private async Task EditConnection(Connection? connection)
+    {
+        await Go("connections");
+        if (IsConnections && ConnectionItems.FirstOrDefault(c => c.Connection.Id == connection?.Id) is { } item) SelectedConnection = item;
+    }
+
+    /// <summary>Saves the Connection; every Job on it shows its new server and sign-in.</summary>
+    internal Connection SaveConnection(Connection connection)
+    {
+        var saved = Runner.UpdateConnection(connection);
+        ReloadConnections();
+        return saved;
+    }
+
+    /// <summary>Deletes the unused Connection and opens the first one.</summary>
+    /// <exception cref="InvalidOperationException">A Job uses the Connection; nothing is deleted.</exception>
+    internal void DeleteConnection(ConnectionItem item)
+    {
+        Runner.DeleteConnection(item.Connection.Id);
+        ReloadConnections();
+        SelectedConnection = ConnectionItems.FirstOrDefault();
+    }
+
+    /// <summary>Reads the Connections again and updates the Setup forms and the Connections list. Nothing is unsaved on a Job here.</summary>
+    private void ReloadConnections()
+    {
+        Connections = Runner.Connections();
+        foreach (var job in Jobs) job.Reload();
+        foreach (var gone in ConnectionItems.Where(i => Connections.All(c => c.Id != i.Connection.Id)).ToList()) ConnectionItems.Remove(gone);
+        // shortcut: a renamed Connection keeps its place in the list until the app starts again (moving the selected row clears the
+        // selection); sort in place, keeping the selection, when a user finds the order confusing.
+        foreach (var added in Connections.Where(c => ConnectionItems.All(i => i.Connection.Id != c.Id)))
+            ConnectionItems.Insert(ConnectionItems.TakeWhile(i => string.CompareOrdinal(i.Name, added.Name) < 0).Count(), new ConnectionItem(added, this));
+        OnPropertyChanged(nameof(ConnectionCountText));
     }
 }

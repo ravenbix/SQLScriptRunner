@@ -10,7 +10,7 @@
     <local:TopBar DockPanel.Dock="Top" />
     <Panel>
       <local:JobsView IsVisible="{Binding IsJobs}" />
-      <TextBlock Classes="h1" Text="Connections" Margin="24,16" IsVisible="{Binding IsConnections}" />
+      <local:ConnectionsView IsVisible="{Binding IsConnections}" />
       <TextBlock Classes="h1" Text="Settings" Margin="24,16" IsVisible="{Binding IsSettings}" />
     </Panel>
   </DockPanel>

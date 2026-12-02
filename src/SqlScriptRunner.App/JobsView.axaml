@@ -81,8 +81,14 @@
                           <TextBox Text="{Binding SetupDatabase}" ToolTip.Tip="Filled from the Connection's default database. You can change it." />
                         </StackPanel>
                       </Grid>
-                      <TextBlock Classes="muted" Text="{Binding SetupServerText}" TextTrimming="CharacterEllipsis"
-                                 ToolTip.Tip="The server and sign-in of the Connection" />
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="muted" Text="{Binding SetupServerText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   ToolTip.Tip="The server and sign-in of the Connection" />
+                        <Button Grid.Column="1" Classes="link" Content="Edit connection"
+                                Command="{Binding $parent[local:JobsView].((local:MainViewModel)DataContext).EditConnectionCommand}"
+                                CommandParameter="{Binding SetupConnection}"
+                                ToolTip.Tip="Open this Connection on the Connections tab. A change there applies to every Job on it." />
+                      </Grid>
                     </StackPanel>
                   </Border>
 
