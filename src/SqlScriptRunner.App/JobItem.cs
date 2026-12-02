@@ -587,18 +587,22 @@ public sealed partial class JobItem : ObservableObject
         ? "Unavailable: select one or more Failed or Cancelled Scripts. Use Ctrl or Shift to select more than one."
         : $"Run the {n} selected Failed or Cancelled Script{(n == 1 ? "" : "s")} again in a new Pass, with the values that this Execution recorded.");
 
+    /// <summary>Asks about unsaved changes first (US-14), then resumes.</summary>
     [RelayCommand(CanExecute = nameof(CanRerun))]
-    private Task Resume()
+    private async Task Resume()
     {
+        if (!await owner.ConfirmUnsavedAsync() || !CanRerun()) return;
         var id = Execution!.Id;
-        return RunPassAsync((askPassword, progress, confirm, stop) => owner.Runner.ResumeAsync(id, askPassword, progress, confirm, stop));
+        await RunPassAsync((askPassword, progress, confirm, stop) => owner.Runner.ResumeAsync(id, askPassword, progress, confirm, stop));
     }
 
+    /// <summary>Asks about unsaved changes first (US-14), then reruns the selected Failed and Cancelled Scripts.</summary>
     [RelayCommand(CanExecute = nameof(CanRerunSelected))]
-    private Task RerunSelected()
+    private async Task RerunSelected()
     {
+        if (!await owner.ConfirmUnsavedAsync() || !CanRerunSelected()) return;
         var (id, paths) = (Execution!.Id, RerunPaths);
-        return RunPassAsync((askPassword, progress, confirm, stop) => owner.Runner.RerunSelectedAsync(id, paths, askPassword, progress, confirm, stop));
+        await RunPassAsync((askPassword, progress, confirm, stop) => owner.Runner.RerunSelectedAsync(id, paths, askPassword, progress, confirm, stop));
     }
 
     // The Pass that runs now, from its start until it ends; else null or completed.
