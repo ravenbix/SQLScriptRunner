@@ -264,18 +264,39 @@ internal sealed class Store
     {
         using var db = Open();
         using var tx = db.BeginTransaction();
-        if (Command(db, "select 1 from pass p join execution e on e.id = p.execution_id where e.job_id = $0 and p.result is null", id)
-            .ExecuteScalar() is not null) return false;
-        const string executions = "select id from execution where job_id = $0";
-        Command(db, $"""
-            delete from attempt where execution_id in ({executions});
-            delete from pass where execution_id in ({executions});
-            delete from script where execution_id in ({executions});
-            delete from execution where job_id = $0;
+        if (!DeleteExecutions(db, id, null)) return false;
+        Command(db, """
             delete from exclusion where job_id = $0;
             delete from job where id = $0;
             """, id).ExecuteNonQuery();
         tx.Commit();
+        return true;
+    }
+
+    /// <summary>
+    /// Deletes the Job's Executions, or only the one with <paramref name="executionId"/>. Returns false, deleting nothing, while one of
+    /// them has an Active pass.
+    /// </summary>
+    public bool DeleteExecutions(long jobId, long? executionId)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        if (!DeleteExecutions(db, jobId, executionId)) return false;
+        tx.Commit();
+        return true;
+    }
+
+    private static bool DeleteExecutions(SqliteConnection db, long jobId, long? executionId)
+    {
+        const string executions = "select id from execution where job_id = $0 and ($1 is null or id = $1)";
+        if (Command(db, $"select 1 from pass where execution_id in ({executions}) and result is null", jobId, executionId)
+            .ExecuteScalar() is not null) return false;
+        Command(db, $"""
+            delete from attempt where execution_id in ({executions});
+            delete from pass where execution_id in ({executions});
+            delete from script where execution_id in ({executions});
+            delete from execution where id in ({executions});
+            """, jobId, executionId).ExecuteNonQuery();
         return true;
     }
 
@@ -351,17 +372,20 @@ internal sealed class Store
         tx.Commit();
     }
 
-    /// <summary>The Connection and folder that the Execution recorded when it started. The Connection's default database is the database.</summary>
-    public (Connection Connection, string Folder) Recorded(long executionId)
+    /// <summary>
+    /// The Connection, folder and file pattern that the Execution recorded when it started. The Connection's default database is the
+    /// database.
+    /// </summary>
+    public (Connection Connection, string Folder, string FilePattern) Recorded(long executionId)
     {
         using var db = Open();
         using var reader = Command(db, """
-            select connection_id, connection_name, server, login, database, trust_server_certificate, sign_in, folder
+            select connection_id, connection_name, server, login, database, trust_server_certificate, sign_in, folder, file_pattern
             from execution where id = $0
             """, executionId).ExecuteReader();
         reader.Read();
         return (new Connection(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
-            reader.GetBoolean(5), Enum.Parse<SignIn>(reader.GetString(6))), reader.GetString(7));
+            reader.GetBoolean(5), Enum.Parse<SignIn>(reader.GetString(6))), reader.GetString(7), reader.GetString(8));
     }
 
     public Settings GlobalDefaults()
@@ -410,8 +434,21 @@ internal sealed class Store
         return Command(db, "select max(id) from execution where job_id = $0", jobId).ExecuteScalar() as long?;
     }
 
-    /// <summary>The Execution with each Script's latest Attempt, its earlier Attempts, and every Pass.</summary>
-    public Execution? GetExecution(long id)
+    /// <summary>The ids of the Job's Executions, newest first.</summary>
+    public List<long> ExecutionIds(long jobId)
+    {
+        using var db = Open();
+        using var reader = Command(db, "select id from execution where job_id = $0 order by id desc", jobId).ExecuteReader();
+        var ids = new List<long>();
+        while (reader.Read()) ids.Add(reader.GetInt64(0));
+        return ids;
+    }
+
+    /// <summary>
+    /// The Execution with each Script's latest Attempt, its earlier Attempts, and every Pass. Without <paramref name="messages"/>, every
+    /// Attempt's messages are empty.
+    /// </summary>
+    public Execution? GetExecution(long id, bool messages = true)
     {
         using var db = Open();
         Execution execution;
@@ -439,11 +476,11 @@ internal sealed class Store
         var earlier = new List<Script>();
         using (var reader = Command(db, """
             select s.ordinal, s.path, a.status, a.error, a.started_at, a.duration_ticks, a.pass,
-                case when a.pass = max(a.pass) over (partition by a.ordinal) then a.messages else '' end
+                case when $1 and a.pass = max(a.pass) over (partition by a.ordinal) then a.messages else '' end
             from script s join attempt a on a.execution_id = s.execution_id and a.ordinal = s.ordinal
             where s.execution_id = $0
             order by s.ordinal, a.pass
-            """, id).ExecuteReader())
+            """, id, messages).ExecuteReader())
         {
             while (reader.Read())
             {

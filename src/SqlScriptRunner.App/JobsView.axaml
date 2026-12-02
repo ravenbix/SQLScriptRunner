@@ -189,11 +189,8 @@
         <TabItem Header="Execution" ToolTip.Tip="The most recent Execution, live while a Pass runs">
           <local:ExecutionView />
         </TabItem>
-        <TabItem Header="History" ToolTip.Tip="Every Execution of this Job, with every Pass">
-          <!-- shortcut: no History yet; #28 fills this tab. -->
-          <Border Classes="pane" Padding="20,18" VerticalAlignment="Top">
-            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Every Execution of this Job, with every Pass, shows here." />
-          </Border>
+        <TabItem Header="{Binding HistoryHeader}" ToolTip.Tip="Every Execution of this Job, with every Pass">
+          <local:HistoryView />
         </TabItem>
       </TabControl>
     </DockPanel>

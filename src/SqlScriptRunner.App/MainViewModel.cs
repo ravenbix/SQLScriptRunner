@@ -40,6 +40,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Shows the folder picker. Returns the chosen folder, or null when cancelled. Set by the window.</summary>
     public Func<Task<string?>> AskFolder { get; set; } = () => Task.FromResult<string?>(null);
 
+    /// <summary>Shows the save file picker for a CSV file with the suggested name. Returns the chosen path, or null when cancelled. Set by the window.</summary>
+    public Func<string, Task<string?>> AskSaveCsv { get; set; } = _ => Task.FromResult<string?>(null);
+
     /// <summary>Shows the New connection dialog. Returns the added Connection, or null when cancelled. Set by the window.</summary>
     public Func<Task<Connection?>> AskNewConnection { get; set; } = () => Task.FromResult<Connection?>(null);
 

@@ -23,6 +23,12 @@ public sealed partial class MainWindow : Window
         viewModel.AskFolder = async () =>
             await StorageProvider.OpenFolderPickerAsync(new() { Title = "Choose the folder with the Scripts" }) is [var folder, ..]
                 ? folder.TryGetLocalPath() : null;
+        viewModel.AskSaveCsv = async name =>
+            await StorageProvider.SaveFilePickerAsync(new()
+            {
+                Title = "Export the Execution to CSV", SuggestedFileName = name, DefaultExtension = "csv",
+                FileTypeChoices = [new FilePickerFileType("CSV file") { Patterns = ["*.csv"] }],
+            }) is { } file ? file.TryGetLocalPath() : null;
         // There is no file-system watcher: the folder state is read again when the window gets focus.
         Activated += (_, _) => viewModel.RefreshFolders();
     }
