@@ -193,7 +193,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             var ordinals = execution.Scripts.Select((s, i) => (s, i))
                 .Where(x => x.s.Status is ScriptStatus.Failed or ScriptStatus.Cancelled && chosen(x.s)).Select(x => x.i).ToList();
             if (ordinals.Count == 0) throw new InvalidOperationException("No Failed or Cancelled Script is chosen.");
-            var (connection, folder) = store.Recorded(executionId);
+            var (connection, folder, _) = store.Recorded(executionId);
             return RunPassAsync(connection, connection.DefaultDatabase, folder, kind, askPassword, progress, pass =>
             {
                 pass = pass with { Number = execution.Passes.Count + 1 };
