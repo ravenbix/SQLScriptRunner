@@ -275,8 +275,8 @@ public sealed partial class JobItem : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasExecution), nameof(ExecutionTitle), nameof(TargetText), nameof(InProgress),
         nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(StartTip), nameof(DeleteTip), nameof(PassText),
-        nameof(SettingsText), nameof(ThreadsTip))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand))]
+        nameof(SettingsText), nameof(ThreadsTip), nameof(CancelTip), nameof(ForceStopTip))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand), nameof(CancelCommand), nameof(ForceStopCommand))]
     public partial Execution? Execution { get; private set; }
 
     /// <summary>
@@ -338,14 +338,87 @@ public sealed partial class JobItem : ObservableObject
     public int Cancelled => cancelled;
     private int Finished => succeeded + failed + cancelled;
 
-    /// <summary>The stopping notice while a Pass with Stop on first failure ends after a failure; else empty.</summary>
+    /// <summary>
+    /// The stopping notice while a Pass ends after Cancel, Force stop, or a failure with Stop on first failure; else empty.
+    /// </summary>
     public string StoppingText =>
-        Execution is { Result: null, Settings.StopOnFailure: true } execution
-        && execution.Scripts.FirstOrDefault(s => s.Status == ScriptStatus.Failed && s.Pass == execution.Passes[^1].Number) is { } failure
-            ? $"Stopping because {failure.Path} failed…"
-            : "";
+        Execution is not { Result: null } execution ? ""
+        : StopRequest ?? (execution.Settings.StopOnFailure
+            && execution.Scripts.FirstOrDefault(s => s.Status == ScriptStatus.Failed && s.Pass == execution.Passes[^1].Number) is { } failure
+                ? $"Stopping because {failure.Path} failed…"
+                : "");
 
     public bool IsStopping => StoppingText.Length > 0;
+
+    /// <summary>The status colour of the stopping notice: Cancelled after Cancel, else Failed.</summary>
+    public string StoppingKey => StopRequest == Cancelling ? nameof(ScriptStatus.Cancelled) : nameof(ScriptStatus.Failed);
+
+    public string StoppingTip => StopRequest switch
+    {
+        Cancelling => "You cancelled the Pass: no new Script starts, running Scripts finish and queued Scripts are Cancelled",
+        ForceStopping => "You force stopped the Pass: running Scripts are cancelled on the server and fail, and queued Scripts are Cancelled",
+        _ => "Stop on first failure is on: no new Script starts, running Scripts finish and queued Scripts are Cancelled",
+    };
+
+    // The stopping notices of a Pass that the user stops.
+    public const string Cancelling = "Cancelling…", ForceStopping = "Force stopping…";
+
+    public const string CancelQuestion = "Cancel the Pass? No new Script starts. Running Scripts finish, and queued Scripts are Cancelled.";
+
+    public const string ForceStopQuestion = "Force stop the Pass? Running Scripts are stopped part-way and may be partly applied. " +
+        "Their open transactions are rolled back and they are marked Failed. Queued Scripts are Cancelled.";
+
+    /// <summary><see cref="Cancelling"/> or <see cref="ForceStopping"/> after the user stops the Pass in progress; else null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StoppingText), nameof(IsStopping), nameof(StoppingKey), nameof(StoppingTip), nameof(CancelTip),
+        nameof(ForceStopTip))]
+    [NotifyCanExecuteChangedFor(nameof(CancelCommand), nameof(ForceStopCommand))]
+    public partial string? StopRequest { get; private set; }
+
+    private bool CanCancel() => InProgress && StopRequest is null;
+
+    private bool CanForceStop() => InProgress && StopRequest != ForceStopping;
+
+    public string CancelTip => !InProgress ? "Unavailable: no Pass is in progress."
+        : StopRequest is not null ? "Unavailable: the Pass is already stopping."
+        : "Stop the Pass after you confirm: no new Script starts, running Scripts finish and queued Scripts are Cancelled.";
+
+    public string ForceStopTip => !InProgress ? "Unavailable: no Pass is in progress."
+        : StopRequest == ForceStopping ? "Unavailable: the Pass is already force stopping."
+        : "Stop the Pass now, after you confirm: running Scripts are cancelled part-way and fail, and queued Scripts are Cancelled.";
+
+    [RelayCommand(CanExecute = nameof(CanCancel))]
+    private async Task Cancel()
+    {
+        if (Execution is not { } execution || !await owner.AskConfirm(CancelQuestion) || !CanCancel()) return;
+        StopRequest = Cancelling;
+        await Task.Run(() => owner.Runner.Cancel(execution.Id));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanForceStop))]
+    private async Task ForceStop()
+    {
+        if (Execution is not { } execution || !await owner.AskConfirm(ForceStopQuestion) || !CanForceStop()) return;
+        StopRequest = ForceStopping;
+        await Task.Run(() => owner.Runner.ForceStop(execution.Id));
+    }
+
+    /// <summary>Force stops the Pass, also one that is still connecting, and completes when it has ended. For closing the app.</summary>
+    internal async Task ForceStopForCloseAsync()
+    {
+        StopRequest = ForceStopping;
+        long? stopped = null;
+        // A Pass that is still connecting has no Execution yet; it is force stopped when it reports one.
+        while (StartCommand.ExecutionTask is { IsCompleted: false } pass)
+        {
+            if ((Volatile.Read(ref latest) ?? Execution) is { Result: null } execution && execution.Id != stopped)
+            {
+                stopped = execution.Id;
+                await Task.Run(() => owner.Runner.ForceStop(execution.Id));
+            }
+            await Task.WhenAny(pass, Task.Delay(100));
+        }
+    }
 
     public double Progress => Scripts.Count == 0 ? 0 : 100.0 * Finished / Scripts.Count;
     public string ProgressPercentText => $"{Progress:0}%";
@@ -426,6 +499,7 @@ public sealed partial class JobItem : ObservableObject
         if (!await owner.ConfirmUnsavedAsync() || !CanStart()) return; // a saved folder can be missing
         owner.JobTab = MainViewModel.ExecutionTab;
         Starting = true;
+        StopRequest = null;
         latest = null;
         clock ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => Refresh());
         clock.Start();
@@ -493,7 +567,7 @@ public sealed partial class JobItem : ObservableObject
         foreach (var name in (string[])[nameof(StripVersion), nameof(Running), nameof(Queued), nameof(Succeeded), nameof(Failed), nameof(Cancelled),
             nameof(Progress), nameof(ProgressPercentText), nameof(ProgressText), nameof(ResultText), nameof(ResultKey), nameof(ListStatus),
             nameof(PassTimeText), nameof(ExecutionTimeText), nameof(AllText), nameof(RunningText), nameof(QueuedText),
-            nameof(SucceededText), nameof(FailedText), nameof(CancelledText), nameof(StoppingText), nameof(IsStopping)])
+            nameof(SucceededText), nameof(FailedText), nameof(CancelledText), nameof(StoppingText), nameof(IsStopping), nameof(StoppingKey)])
             OnPropertyChanged(name);
         if (!FilterAll) OnPropertyChanged(nameof(VisibleScripts));
     }

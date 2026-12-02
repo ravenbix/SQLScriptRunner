@@ -177,6 +177,113 @@ public sealed class ExecutionTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Cancel_asks_first_then_the_band_says_cancelling_until_the_running_scripts_finish()
+    {
+        var viewModel = ViewModel(scripts: 4, threads: 2);
+        var release = new TaskCompletionSource();
+        screens.Target.WhileRunning = _ => release.Task;
+        var answers = new Queue<bool>([false, true]);
+        var asked = new List<string>();
+        viewModel.AskConfirm = question =>
+        {
+            asked.Add(question);
+            return Task.FromResult(answers.Dequeue());
+        };
+        var job = viewModel.SelectedJob!;
+        Assert.False(job.CancelCommand.CanExecute(null));
+        Assert.Equal("Unavailable: no Pass is in progress.", job.CancelTip);
+
+        var start = job.StartCommand.ExecuteAsync(null);
+        await WaitUntil(() => job.Running == 2);
+        Assert.True(job.CancelCommand.CanExecute(null));
+
+        await job.CancelCommand.ExecuteAsync(null); // No
+        Assert.False(job.IsStopping);
+        await job.CancelCommand.ExecuteAsync(null); // Yes
+        await WaitUntil(() => job.Cancelled == 2);
+
+        Assert.Equal([JobItem.CancelQuestion, JobItem.CancelQuestion], asked);
+        Assert.Equal(("Cancelling…", "Cancelled"), (job.StoppingText, job.StoppingKey));
+        Assert.Equal((2, 0), (job.Running, job.Queued));
+        Assert.False(job.CancelCommand.CanExecute(null));
+        Assert.True(job.ForceStopCommand.CanExecute(null));
+
+        release.SetResult();
+        await start;
+
+        Assert.False(job.IsStopping);
+        Assert.Equal(["Succeeded", "Succeeded", "Cancelled", "Cancelled"], job.Scripts.Select(s => s.StatusKey));
+        Assert.Equal(("Cancelled", "Cancelled"), (job.ResultText, job.ResultKey));
+        Assert.False(job.ForceStopCommand.CanExecute(null));
+    }
+
+    [AvaloniaFact]
+    public async Task Force_stop_warns_first_then_running_scripts_fail_as_force_stopped_and_the_result_is_cancelled()
+    {
+        var viewModel = ViewModel(scripts: 4, threads: 2);
+        screens.Target.WhileRunning = _ => Task.Delay(TimeSpan.FromSeconds(30)); // hangs until cancelled on the server
+        var asked = new List<string>();
+        viewModel.AskConfirm = question =>
+        {
+            asked.Add(question);
+            return Task.FromResult(true);
+        };
+        var job = viewModel.SelectedJob!;
+        Assert.Equal("Unavailable: no Pass is in progress.", job.ForceStopTip);
+
+        var start = job.StartCommand.ExecuteAsync(null);
+        await WaitUntil(() => job.Running == 2);
+        // The Pass can end before this test looks, so it records what the band showed.
+        var notices = new List<(string, string)>();
+        job.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(JobItem.StoppingText)) notices.Add((job.StoppingText, job.StoppingKey)); };
+        await job.ForceStopCommand.ExecuteAsync(null);
+        await start.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal([JobItem.ForceStopQuestion], asked);
+        Assert.Contains("may be partly applied", asked[0]);
+        Assert.Equal(("Force stopping…", "Failed"), notices[0]);
+        Assert.False(job.IsStopping);
+
+        Assert.Equal([(ScriptStatus.Failed, Script.ForceStopped), (ScriptStatus.Failed, Script.ForceStopped), (ScriptStatus.Cancelled, null),
+            (ScriptStatus.Cancelled, null)], job.Scripts.Select(s => (s.Script.Status, s.Error)));
+        Assert.Equal("Cancelled", job.ResultText);
+        Assert.False(job.HasError);
+    }
+
+    [AvaloniaFact]
+    public async Task Closing_the_window_during_a_pass_warns_then_force_stops_the_pass_and_closes_when_every_script_has_stopped()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        screens.Target.WhileRunning = _ => Task.Delay(TimeSpan.FromSeconds(30));
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var answers = new Queue<bool>([false, true]);
+        var asked = new List<string>();
+        viewModel.AskConfirm = question =>
+        {
+            asked.Add(question);
+            return Task.FromResult(answers.Dequeue());
+        };
+        var job = viewModel.SelectedJob!;
+        var start = job.StartCommand.ExecuteAsync(null);
+        await WaitUntil(() => job.Running == 1);
+
+        window.Close(); // No
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(window.IsVisible);
+        Assert.False(start.IsCompleted);
+
+        window.Close(); // Yes
+        await WaitUntil(() => !window.IsVisible);
+
+        Assert.Equal([MainViewModel.ClosePassQuestion, MainViewModel.ClosePassQuestion], asked);
+        Assert.True(start.IsCompleted);
+        var execution = screens.Runner.LastExecution(job.Job.Id)!;
+        Assert.Equal([(ScriptStatus.Failed, Script.ForceStopped), (ScriptStatus.Cancelled, null)], execution.Scripts.Select(s => (s.Status, s.Error)));
+        Assert.Equal(ExecutionResult.Cancelled, execution.Result);
+    }
+
+    [AvaloniaFact]
     public void A_running_script_shows_its_elapsed_time_and_a_finished_one_its_duration()
     {
         var started = new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
