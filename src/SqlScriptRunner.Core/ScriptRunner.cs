@@ -22,7 +22,14 @@ public sealed class ScriptRunner(string databasePath, ITargetDatabase targetData
 
     public Job AddJob(string name, long connectionId, string database, string folder) => store.AddJob(name, connectionId, database, folder);
 
-    /// <summary>All Jobs, the most recent activity (added or started) first.</summary>
+    /// <summary>Saves every field of the Job. A folder that is not found can be saved.</summary>
+    public Job UpdateJob(Job job)
+    {
+        store.UpdateJob(job);
+        return job;
+    }
+
+    /// <summary>All Jobs, the most recent activity (added, edited or started) first.</summary>
     public IReadOnlyList<Job> Jobs() => store.Jobs();
 
     /// <summary>The Execution with each Script's latest Attempt and every Pass, or null when it is not found.</summary>

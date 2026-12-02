@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
 
 namespace SqlScriptRunner.App;
 
@@ -14,5 +15,29 @@ public sealed partial class MainWindow : Window
         DataContext = viewModel;
         viewModel.AskAddJob = () => new AddJobDialog(viewModel.Runner).ShowDialog<Core.Job?>(this);
         viewModel.AskPassword = connection => new SignInDialog(connection).ShowDialog<string?>(this);
+        viewModel.AskUnsaved = () => new UnsavedDialog().ShowDialog<UnsavedChoice>(this);
+        viewModel.AskFolder = async () =>
+            await StorageProvider.OpenFolderPickerAsync(new() { Title = "Choose the folder with the Scripts" }) is [var folder, ..]
+                ? folder.TryGetLocalPath() : null;
+        // There is no file-system watcher: the folder state is read again when the window gets focus.
+        Activated += (_, _) => viewModel.RefreshFolders();
+    }
+
+    private bool closeConfirmed;
+
+    // Closing with unsaved changes asks first (US-14).
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (closeConfirmed || DataContext is not MainViewModel { HasUnsavedChanges: true } viewModel) return;
+        e.Cancel = true;
+        _ = CloseWhenConfirmedAsync(viewModel);
+    }
+
+    private async Task CloseWhenConfirmedAsync(MainViewModel viewModel)
+    {
+        if (!await viewModel.ConfirmUnsavedAsync()) return;
+        closeConfirmed = true;
+        Close();
     }
 }

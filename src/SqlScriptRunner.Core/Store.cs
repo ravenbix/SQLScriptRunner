@@ -175,12 +175,25 @@ internal sealed class Store
     {
         using var db = Open();
         using var reader = Command(db, """
-            select id, name, connection_id, database, folder from job where $0 is null or id = $0 order by activity desc, id desc
+            select id, name, connection_id, database, folder, file_pattern, include_subfolders
+            from job where $0 is null or id = $0 order by activity desc, id desc
             """, id).ExecuteReader();
         var list = new List<Job>();
         while (reader.Read())
-            list.Add(new Job(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.GetString(4)));
+            list.Add(new Job(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.GetString(4),
+                reader.GetString(5), reader.GetBoolean(6)));
         return list;
+    }
+
+    public void UpdateJob(Job job)
+    {
+        using var db = Open();
+        Command(db, $"""
+            update job set name = $1, connection_id = $2, database = $3, folder = $4, file_pattern = $5, include_subfolders = $6,
+                activity = {NextActivity}
+            where id = $0
+            """,
+            job.Id, job.Name, job.ConnectionId, job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders).ExecuteNonQuery();
     }
 
     private const string NextActivity = "(select coalesce(max(activity), 0) + 1 from job)";

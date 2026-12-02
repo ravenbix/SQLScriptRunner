@@ -1,9 +1,15 @@
-<!-- The Jobs tab: the job list on the left; the selected Job on the right with its header, Start and its Scripts. -->
+<!-- The Jobs tab: the job list on the left; the selected Job on the right with its header and its tabs Setup, Validate, Execution and History. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:SqlScriptRunner.App"
+             xmlns:core="using:SqlScriptRunner.Core"
              x:Class="SqlScriptRunner.App.JobsView"
              x:DataType="local:MainViewModel">
+  <UserControl.Styles>
+    <Style Selector="StackPanel.fld">
+      <Setter Property="Spacing" Value="4" />
+    </Style>
+  </UserControl.Styles>
   <Grid ColumnDefinitions="300,*">
     <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <local:JobList />
@@ -21,52 +27,160 @@
       <StackPanel DockPanel.Dock="Top" Spacing="12">
         <StackPanel Orientation="Horizontal" Spacing="12">
           <TextBlock Classes="h1" Text="{Binding Name}" />
-          <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The most recent Execution of this Job">
+          <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The state of the folder, or the most recent Execution of this Job">
             <TextBlock Text="{Binding ListStatus}" />
           </Border>
         </StackPanel>
         <local:TargetBar />
       </StackPanel>
-      <Border DockPanel.Dock="Top" Classes="actions" Margin="0,16,0,12">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding StartTip}" />
-        </StackPanel>
-      </Border>
-      <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding StartError, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <TextBlock Text="{Binding StartError}" TextWrapping="Wrap" />
-      </Border>
-      <Border DockPanel.Dock="Top" Classes="pane" Padding="20,18" IsVisible="{Binding !HasExecution}">
-        <StackPanel Spacing="4">
-          <TextBlock Classes="h2" Text="This Job has not been executed yet" />
-          <TextBlock Classes="muted" Text="Select Start to begin the first Execution. Its Scripts and their status show here." />
-        </StackPanel>
-      </Border>
-      <Border Classes="pane" IsVisible="{Binding HasExecution}">
-        <DockPanel>
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="14,10">
-            <TextBlock Classes="h2" Text="{Binding ExecutionTitle}" VerticalAlignment="Center" />
-            <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The result of this Execution, or the progress of its Active pass">
-              <TextBlock Text="{Binding ListStatus}" />
+      <TabControl Margin="0,4,0,0" Padding="0,10,0,0"
+                  SelectedIndex="{Binding $parent[local:JobsView].((local:MainViewModel)DataContext).JobTab}">
+        <TabItem Header="Setup" ToolTip.Tip="Edit the Job. Changes take effect when you save.">
+          <DockPanel>
+            <!-- Save bar -->
+            <Border DockPanel.Dock="Top" Classes="savebar" Classes.dirty="{Binding IsDirty}" Margin="0,0,0,12">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                <Ellipse Classes="dot" Tag="Cancelled" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
+                <Ellipse Classes="dot" Tag="Succeeded" IsVisible="{Binding !IsDirty}" ToolTip.Tip="All changes saved" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
+                  <TextBlock Classes="muted" Text="Validate and every Pass use only saved values." IsVisible="{Binding IsDirty}" />
+                </StackPanel>
+                <Button Grid.Column="2" Content="Discard" Command="{Binding DiscardCommand}" ToolTip.Tip="{Binding DiscardTip}" />
+                <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip}" />
+              </Grid>
             </Border>
-          </StackPanel>
-          <Border DockPanel.Dock="Top" Classes="rule" BorderThickness="0,1,0,0" />
-          <ListBox Classes="plain dense" ItemsSource="{Binding Scripts}">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="local:ScriptItem">
-                <Grid ColumnDefinitions="36,*,Auto" RowDefinitions="Auto,Auto" Margin="4,2">
-                  <TextBlock Classes="label" Text="{Binding Number}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                  <Border Grid.Column="2" Classes="pill" Tag="{Binding StatusKey}" ToolTip.Tip="The status of the latest Attempt">
-                    <TextBlock Text="{Binding StatusKey}" />
+            <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding SaveError}" TextWrapping="Wrap" />
+            </Border>
+            <!-- shortcut: the right pane (the Scripts in run order) is empty; #21 fills it. -->
+            <Grid ColumnDefinitions="440,14,*">
+              <ScrollViewer>
+                <StackPanel Spacing="12" Margin="0,0,4,0">
+                  <!-- Job and target -->
+                  <Border Classes="pane" Padding="16,14">
+                    <StackPanel Spacing="12">
+                      <StackPanel Classes="fld">
+                        <TextBlock Classes="label" Text="Name" />
+                        <TextBox Text="{Binding SetupName}" ToolTip.Tip="The name of the Job in the job list" />
+                      </StackPanel>
+                      <Grid ColumnDefinitions="*,12,*">
+                        <StackPanel Classes="fld">
+                          <TextBlock Classes="label" Text="Connection" />
+                          <ComboBox HorizontalAlignment="Stretch" SelectedItem="{Binding SetupConnection}"
+                                    ItemsSource="{Binding $parent[local:JobsView].((local:MainViewModel)DataContext).Connections}"
+                                    ToolTip.Tip="The server and sign-in. A Job cannot change the sign-in; use another Connection for another login.">
+                            <ComboBox.ItemTemplate>
+                              <DataTemplate x:DataType="core:Connection">
+                                <TextBlock Text="{Binding Name}" />
+                              </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                          </ComboBox>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Classes="fld">
+                          <TextBlock Classes="label" Text="Database" />
+                          <TextBox Text="{Binding SetupDatabase}" ToolTip.Tip="Filled from the Connection's default database. You can change it." />
+                        </StackPanel>
+                      </Grid>
+                      <TextBlock Classes="muted" Text="{Binding SetupServerText}" TextTrimming="CharacterEllipsis"
+                                 ToolTip.Tip="The server and sign-in of the Connection" />
+                    </StackPanel>
                   </Border>
-                  <SelectableTextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="code" Text="{Binding Error}" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource ErrInk}" IsVisible="{Binding HasError}" Margin="0,2,0,0" />
-                </Grid>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </DockPanel>
-      </Border>
+
+                  <!-- Scripts -->
+                  <Border Classes="pane" Padding="16,14">
+                    <StackPanel Spacing="12">
+                      <StackPanel Classes="fld">
+                        <TextBlock Classes="label" Text="Folder" />
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                          <TextBox Text="{Binding SetupFolder}" FontFamily="{StaticResource Code}"
+                                   ToolTip.Tip="The folder with the Job's Scripts. It is stored exactly as you enter it." />
+                          <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCommand}" ToolTip.Tip="Choose the folder that holds the Scripts" />
+                          <Button Grid.Column="2" Content="Refresh" Command="{Binding RefreshFolderCommand}"
+                                  ToolTip.Tip="Read the saved folder again. It is also read when the Job opens and when the window gets focus." />
+                        </Grid>
+                      </StackPanel>
+                      <Border Classes="notice error" IsVisible="{Binding FolderMissing}">
+                        <TextBlock TextWrapping="Wrap" Text="Folder not found. Change the folder to make Start available. You can still edit and save this Job." />
+                      </Border>
+                      <StackPanel Classes="fld">
+                        <TextBlock Classes="label" Text="File pattern" />
+                        <TextBox Text="{Binding SetupPattern}" FontFamily="{StaticResource Code}"
+                                 ToolTip.Tip="Use * and ?, which match within one folder level. Separate patterns with ;. Case is ignored." />
+                      </StackPanel>
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel>
+                          <TextBlock Text="Include subfolders" />
+                          <TextBlock Classes="label" Text="Set on this Job only" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding SetupIncludeSubfolders}" OnContent="" OffContent="" MinWidth="0"
+                                      ToolTip.Tip="Also run the matching Scripts in the subfolders of the folder" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </Grid>
+          </DockPanel>
+        </TabItem>
+        <TabItem Header="Validate" ToolTip.Tip="Check the Job without changing the database">
+          <!-- shortcut: no Validate yet; #24 fills this tab. -->
+          <Border Classes="pane" Padding="20,18" VerticalAlignment="Top">
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Validate checks the Connection, the files and the syntax with saved values. It changes nothing." />
+          </Border>
+        </TabItem>
+        <TabItem Header="Execution" ToolTip.Tip="The most recent Execution, live while a Pass runs">
+          <DockPanel>
+            <Border DockPanel.Dock="Top" Classes="actions" Margin="0,0,0,12">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding StartTip}" />
+              </StackPanel>
+            </Border>
+            <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding StartError, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding StartError}" TextWrapping="Wrap" />
+            </Border>
+            <Border DockPanel.Dock="Top" Classes="pane" Padding="20,18" IsVisible="{Binding !HasExecution}">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="h2" Text="This Job has not been executed yet" />
+                <TextBlock Classes="muted" Text="Select Start to begin the first Execution. Its Scripts and their status show here." />
+              </StackPanel>
+            </Border>
+            <Border Classes="pane" IsVisible="{Binding HasExecution}">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="14,10">
+                  <TextBlock Classes="h2" Text="{Binding ExecutionTitle}" VerticalAlignment="Center" />
+                  <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The result of this Execution, or the progress of its Active pass">
+                    <TextBlock Text="{Binding ListStatus}" />
+                  </Border>
+                </StackPanel>
+                <Border DockPanel.Dock="Top" Classes="rule" BorderThickness="0,1,0,0" />
+                <ListBox Classes="plain dense" ItemsSource="{Binding Scripts}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="local:ScriptItem">
+                      <Grid ColumnDefinitions="36,*,Auto" RowDefinitions="Auto,Auto" Margin="4,2">
+                        <TextBlock Classes="label" Text="{Binding Number}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Border Grid.Column="2" Classes="pill" Tag="{Binding StatusKey}" ToolTip.Tip="The status of the latest Attempt">
+                          <TextBlock Text="{Binding StatusKey}" />
+                        </Border>
+                        <SelectableTextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="code" Text="{Binding Error}" TextWrapping="Wrap"
+                                             Foreground="{DynamicResource ErrInk}" IsVisible="{Binding HasError}" Margin="0,2,0,0" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+            </Border>
+          </DockPanel>
+        </TabItem>
+        <TabItem Header="History" ToolTip.Tip="Every Execution of this Job, with every Pass">
+          <!-- shortcut: no History yet; #28 fills this tab. -->
+          <Border Classes="pane" Padding="20,18" VerticalAlignment="Top">
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Every Execution of this Job, with every Pass, shows here." />
+          </Border>
+        </TabItem>
+      </TabControl>
     </DockPanel>
   </Grid>
 </UserControl>

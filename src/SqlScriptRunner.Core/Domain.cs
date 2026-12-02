@@ -6,8 +6,9 @@ namespace SqlScriptRunner.Core;
 /// </summary>
 public sealed record Connection(long Id, string Name, string Server, string Login, string DefaultDatabase, bool TrustServerCertificate = false);
 
-/// <summary>A named, reusable definition of what to run: a Connection, a database and a folder.</summary>
-public sealed record Job(long Id, string Name, long ConnectionId, string Database, string Folder);
+/// <summary>A named, reusable definition of what to run: a Connection, a database, a folder and the files in it to run.</summary>
+/// <param name="FilePattern">The file names to run, with '/' for a folder level.</param>
+public sealed record Job(long Id, string Name, long ConnectionId, string Database, string Folder, string FilePattern = "*.sql", bool IncludeSubfolders = true);
 
 public enum ScriptStatus { Queued, Running, Succeeded, Failed }
 
