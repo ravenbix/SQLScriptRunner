@@ -14,8 +14,37 @@ public sealed record Batch(int Number, int StartLine, string Sql, int Count = 1)
 /// <summary>Reads Script files and splits them into batches.</summary>
 public static partial class ScriptFile
 {
-    public static Task<string> ReadAsync(string path, CancellationToken cancellationToken = default) =>
-        File.ReadAllTextAsync(path, cancellationToken);
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    static ScriptFile() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+    /// <summary>
+    /// Reads a Script file. A BOM decides the encoding (UTF-8, UTF-16 or UTF-32). Without one, strict UTF-8, else the
+    /// system ANSI code page on Windows and Windows-1252 on macOS and Linux.
+    /// </summary>
+    public static async Task<string> ReadAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var bytes = await File.ReadAllBytesAsync(path, cancellationToken);
+        Encoding? bom = bytes switch
+        {
+            [0xEF, 0xBB, 0xBF, ..] => Encoding.UTF8,
+            [0xFF, 0xFE, 0x00, 0x00, ..] => Encoding.UTF32, // before UTF-16 LE, which starts the same
+            [0x00, 0x00, 0xFE, 0xFF, ..] => new UTF32Encoding(bigEndian: true, byteOrderMark: true),
+            [0xFF, 0xFE, ..] => Encoding.Unicode,
+            [0xFE, 0xFF, ..] => Encoding.BigEndianUnicode,
+            _ => null,
+        };
+        if (bom is not null) return bom.GetString(bytes, bom.Preamble.Length, bytes.Length - bom.Preamble.Length);
+        try
+        {
+            return StrictUtf8.GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            // With the code pages provider, code page 0 is the system ANSI code page on Windows, whatever the culture.
+            return Encoding.GetEncoding(OperatingSystem.IsWindows() ? 0 : 1252).GetString(bytes);
+        }
+    }
 
     /// <summary>Splits a Script on lines that hold only GO or GO n. Batches with only whitespace are dropped.</summary>
     public static IReadOnlyList<Batch> Split(string text)

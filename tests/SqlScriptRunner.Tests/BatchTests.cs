@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
 using static SqlScriptRunner.Tests.TempWorkspace;
@@ -76,6 +78,49 @@ public sealed class BatchTests : IDisposable
 
         Assert.Equal("Line 7 (batch 3): Invalid object name 'missing'.", execution.Scripts[0].Error);
         Assert.DoesNotContain("select 3\n", ExecutedSql());
+    }
+
+    private const string Text = "select N'Crème brûlée', N'Ελληνικά', N'日本語'";
+
+    public static TheoryData<string, byte[]> Encodings => new()
+    {
+        { "UTF-8 with BOM", [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(Text)] },
+        { "UTF-8 without BOM", Encoding.UTF8.GetBytes(Text) },
+        { "UTF-16 LE", [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(Text)] },
+        { "UTF-16 BE", [.. Encoding.BigEndianUnicode.GetPreamble(), .. Encoding.BigEndianUnicode.GetBytes(Text)] },
+        { "UTF-32 LE", [.. Encoding.UTF32.GetPreamble(), .. Encoding.UTF32.GetBytes(Text)] },
+        { "UTF-32 BE", [.. new UTF32Encoding(true, true).GetPreamble(), .. new UTF32Encoding(true, true).GetBytes(Text)] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Encodings))]
+    public async Task A_BOM_or_strict_UTF8_decides_the_encoding(string encoding, byte[] bytes)
+    {
+        File.WriteAllBytes(Path.Combine(workspace.ScriptFolder, "a.sql"), bytes);
+
+        await Start();
+
+        Assert.True(ExecutedSql() is [Text], $"{encoding}: {string.Join(" | ", ExecutedSql())}");
+    }
+
+    [Fact]
+    public async Task Without_a_BOM_a_script_that_is_not_UTF8_is_read_with_the_system_ANSI_code_page_not_the_culture()
+    {
+        // "café" in Windows-1252: the code page on macOS and Linux, and the system ANSI code page of a Western Windows.
+        // 0xE9 alone is not valid UTF-8. ja-JP's ANSI code page (932) would read it differently.
+        File.WriteAllBytes(Path.Combine(workspace.ScriptFolder, "a.sql"), [.. "select 'caf"u8, 0xE9, (byte)'\'']);
+        var culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ja-JP");
+        try
+        {
+            await Start();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+
+        Assert.Equal(["select 'café'"], ExecutedSql());
     }
 
     private string[] ExecutedSql() => target.Executed.Select(e => e.Sql).ToArray();
