@@ -29,6 +29,14 @@
         <Button Content="Force stop…" Classes="danger" Command="{Binding ForceStopCommand}" ToolTip.Tip="{Binding ForceStopTip}" />
       </StackPanel>
     </Border>
+    <!-- A past Execution, opened from History -->
+    <Border DockPanel.Dock="Top" Classes="notice info" Margin="0,0,0,12" IsVisible="{Binding IsPast}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding PastText}" />
+        <Button Grid.Column="1" Content="{Binding ShowLatestText}" Command="{Binding ShowLatestCommand}"
+                ToolTip.Tip="Go back to the most recent Execution of this Job" />
+      </Grid>
+    </Border>
     <Border DockPanel.Dock="Top" Classes="pane" Padding="20,18" IsVisible="{Binding !HasExecution}">
       <StackPanel Spacing="4">
         <TextBlock Classes="h2" Text="This Job has not been executed yet" />
@@ -97,6 +105,13 @@
         <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsStopping}" ToolTip.Tip="{Binding StoppingTip}">
           <Ellipse Classes="dot" Tag="{Binding StoppingKey}" VerticalAlignment="Center" />
           <TextBlock Text="{Binding StoppingText}" FontWeight="SemiBold" />
+        </StackPanel>
+
+        <!-- The summary, once the Pass has ended -->
+        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasSummary}"
+                    ToolTip.Tip="The result of the Execution, the Scripts in each status by their latest Attempt, and the time from the first Pass to the end of the latest">
+          <Ellipse Classes="dot" Tag="{Binding ResultKey}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding SummaryText}" FontWeight="SemiBold" />
         </StackPanel>
       </StackPanel>
     </Border>

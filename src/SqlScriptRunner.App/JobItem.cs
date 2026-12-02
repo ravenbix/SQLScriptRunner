@@ -6,7 +6,7 @@ using SqlScriptRunner.Core;
 
 namespace SqlScriptRunner.App;
 
-/// <summary>A Job in the job list, with its Setup form and its most recent Execution as the Execution tab shows it.</summary>
+/// <summary>A Job in the job list, with its Setup form, the Execution that the Execution tab shows, and its History.</summary>
 public sealed partial class JobItem : ObservableObject
 {
     private readonly MainViewModel owner;
@@ -271,7 +271,10 @@ public sealed partial class JobItem : ObservableObject
         StartCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>The Job's most recent Execution, live while its Pass runs; null before its first.</summary>
+    /// <summary>
+    /// The Execution that the Execution tab shows: the Job's most recent, live while its Pass runs, or a past one opened from History
+    /// (see <see cref="IsPast"/>); null before the first.
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasExecution), nameof(ExecutionTitle), nameof(TargetText), nameof(InProgress),
         nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(StartTip), nameof(DeleteTip), nameof(PassText),
@@ -296,7 +299,7 @@ public sealed partial class JobItem : ObservableObject
 
     public bool HasExecution => Execution is not null;
     public string ExecutionTitle => $"Execution {Execution?.Number}";
-    public bool InProgress => Execution is { Result: null };
+    public bool InProgress => current is { Result: null };
 
     /// <summary>The Target as the server reported it when the latest Pass connected.</summary>
     public string TargetText => Execution?.Passes is [.., var pass] ? $"{pass.ServerName}, {pass.DatabaseName}" : "";
@@ -304,16 +307,16 @@ public sealed partial class JobItem : ObservableObject
     // Job list line.
     public string ListTarget => $"{Database} on {Connection.Name}";
 
-    public string ListStatus => FolderMissing ? "Folder not found" : Execution switch
+    public string ListStatus => FolderMissing ? "Folder not found" : current switch
     {
         null => "Not executed yet",
         { Result: { } result } => $"{result}",
         { } running => $"Pass {running.Passes.Count}, {ProgressPercentText}",
     };
 
-    public string ListKey => FolderMissing ? "Warning" : ResultKey;
+    public string ListKey => FolderMissing ? "Warning" : KeyOf(current);
 
-    public string ListWhen => Execution?.Passes is not [var first, ..] ? ""
+    public string ListWhen => current?.Passes is not [var first, ..] ? ""
         : InProgress ? "Now"
         : first.StartedAt.ToLocalTime().Date == DateTime.Today ? first.StartedAt.ToLocalTime().ToString("HH:mm")
         : first.StartedAt.ToLocalTime().ToString("d MMM");
@@ -327,7 +330,11 @@ public sealed partial class JobItem : ObservableObject
 
     // Progress band.
     public string ResultText => Execution?.Result is { } result ? $"{result}" : "In progress";
-    public string ResultKey => Execution switch { null => "Never", { Result: { } result } => $"{result}", _ => "Running" };
+    public string ResultKey => KeyOf(Execution);
+
+    /// <summary>The status style tag of an Execution's result: Never, Running, or the result.</summary>
+    internal static string KeyOf(Execution? execution) =>
+        execution switch { null => "Never", { Result: { } result } => $"{result}", _ => "Running" };
 
     /// <summary>Goes up on each progress report, so the Script strip draws again.</summary>
     public int StripVersion { get; private set; }
@@ -376,15 +383,17 @@ public sealed partial class JobItem : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(CancelCommand), nameof(ForceStopCommand))]
     public partial string? StopRequest { get; private set; }
 
-    private bool CanCancel() => InProgress && StopRequest is null;
+    private bool CanCancel() => !IsPast && InProgress && StopRequest is null;
 
-    private bool CanForceStop() => InProgress && StopRequest != ForceStopping;
+    private bool CanForceStop() => !IsPast && InProgress && StopRequest != ForceStopping;
 
-    public string CancelTip => !InProgress ? "Unavailable: no Pass is in progress."
+    public string CancelTip => IsPast ? PastUnavailable
+        : !InProgress ? "Unavailable: no Pass is in progress."
         : StopRequest is not null ? "Unavailable: the Pass is already stopping."
         : "Stop the Pass after you confirm: no new Script starts, running Scripts finish and queued Scripts are Cancelled.";
 
-    public string ForceStopTip => !InProgress ? "Unavailable: no Pass is in progress."
+    public string ForceStopTip => IsPast ? PastUnavailable
+        : !InProgress ? "Unavailable: no Pass is in progress."
         : StopRequest == ForceStopping ? "Unavailable: the Pass is already force stopping."
         : "Stop the Pass now, after you confirm: running Scripts are cancelled part-way and fail, and queued Scripts are Cancelled.";
 
@@ -513,7 +522,8 @@ public sealed partial class JobItem : ObservableObject
 
     private static bool IsRerunnable(Script script) => script.Status is ScriptStatus.Failed or ScriptStatus.Cancelled;
 
-    private string? RerunUnavailable => Starting || InProgress ? "Unavailable while a Pass is in progress."
+    private string? RerunUnavailable => IsPast ? PastUnavailable
+        : Starting || InProgress ? "Unavailable while a Pass is in progress."
         : Execution is null ? "Unavailable: the Job has not been executed yet."
         : !Execution.Scripts.Any(IsRerunnable) ? "Unavailable: no Script of the most recent Execution failed or was cancelled."
         : null;
@@ -593,11 +603,20 @@ public sealed partial class JobItem : ObservableObject
         OnPropertyChanged(nameof(ExecutionTimeText));
     }
 
+    /// <summary>Shows the most recent Execution: a progress report, the end of a Pass, or the Execution loaded at start.</summary>
     private void Show(Execution execution)
     {
         // A snapshot can arrive after the final result of its Pass; keep the one with the most progress.
-        if (Execution is { } shown && shown.Id == execution.Id && shown.Result is not null && execution.Result is null
+        if (current is { } shown && shown.Id == execution.Id && shown.Result is not null && execution.Result is null
             && shown.Passes.Count == execution.Passes.Count) return;
+        current = execution;
+        IsPast = false;
+        Display(execution);
+    }
+
+    /// <summary>Shows the Execution on the Execution tab: the most recent, or a past one from History.</summary>
+    private void Display(Execution execution)
+    {
         Execution = execution;
         var latestPass = execution.Passes[^1].Number;
         if (Scripts.Count != execution.Scripts.Count || Scripts.Where((s, i) => s.Script.Path != execution.Scripts[i].Path).Any())
@@ -629,7 +648,8 @@ public sealed partial class JobItem : ObservableObject
         foreach (var name in (string[])[nameof(StripVersion), nameof(Running), nameof(Queued), nameof(Succeeded), nameof(Failed), nameof(Cancelled),
             nameof(Progress), nameof(ProgressPercentText), nameof(ProgressText), nameof(ResultText), nameof(ResultKey), nameof(ListStatus),
             nameof(PassTimeText), nameof(ExecutionTimeText), nameof(AllText), nameof(RunningText), nameof(QueuedText),
-            nameof(SucceededText), nameof(FailedText), nameof(CancelledText), nameof(StoppingText), nameof(IsStopping), nameof(StoppingKey)])
+            nameof(SucceededText), nameof(FailedText), nameof(CancelledText), nameof(StoppingText), nameof(IsStopping), nameof(StoppingKey),
+            nameof(SummaryText), nameof(HasSummary)])
             OnPropertyChanged(name);
         if (!FilterAll) OnPropertyChanged(nameof(VisibleScripts));
     }
