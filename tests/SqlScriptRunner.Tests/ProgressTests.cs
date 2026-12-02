@@ -115,6 +115,20 @@ public sealed class ProgressTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(90), workspace.Runner(target).GetExecution(execution.Id)!.Scripts[0].Duration);
     }
 
+    [Fact]
+    public async Task Each_script_keeps_its_messages_with_the_execution()
+    {
+        workspace.Script("a.sql", "print 'Step 1'");
+        workspace.Script("b.sql", "select 2");
+        target.Messages = sql => sql.StartsWith("print") ? ["Step 1", "(3 rows affected)"] : [];
+        var (runner, job) = DevJob();
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"));
+
+        Assert.Equal(["Step 1\n(3 rows affected)\n", ""], execution!.Scripts.Select(s => s.Messages));
+        Assert.Equal(["Step 1\n(3 rows affected)\n", ""], workspace.Runner(target).GetExecution(execution.Id)!.Scripts.Select(s => s.Messages));
+    }
+
     private (ScriptRunner Runner, Job Job) DevJob(int threads = 4, TimeProvider? time = null)
     {
         var runner = workspace.Runner(target, time: time);

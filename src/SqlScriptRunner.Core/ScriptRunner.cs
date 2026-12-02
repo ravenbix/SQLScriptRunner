@@ -202,14 +202,16 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             Update(index, s => s with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() });
             running.Add(Task.Run(async () =>
             {
+                var messages = new MessageLog();
                 try
                 {
-                    var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[index].Path));
+                    var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[index].Path), messages.Add);
                     Update(index, s => s with
                     {
                         Status = error is null ? ScriptStatus.Succeeded : ScriptStatus.Failed,
                         Error = error,
                         Duration = time.GetUtcNow() - s.StartedAt,
+                        Messages = messages.ToString(),
                     });
                 }
                 finally
@@ -229,7 +231,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// Reads one Script from disk and runs its batches in its own session. The first batch error stops the Script.
     /// Returns the error message, or null on success.
     /// </summary>
-    private async Task<string?> RunScriptAsync(Target target, string path)
+    private async Task<string?> RunScriptAsync(Target target, string path, Action<string> onMessage)
     {
         try
         {
@@ -237,7 +239,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             await using var session = await targetDatabase.ConnectAsync(target);
             foreach (var batch in batches)
                 for (var run = 0; run < batch.Count; run++)
-                    if (await session.ExecuteBatchAsync(batch.Sql) is { } error) return batch.ErrorText(error);
+                    if (await session.ExecuteBatchAsync(batch.Sql, onMessage) is { } error) return batch.ErrorText(error);
             return null;
         }
         catch (NotSupportedException ex)
@@ -247,6 +249,22 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TargetConnectionException)
         {
             return ex is FileNotFoundException or DirectoryNotFoundException ? $"File not found: {path}" : ex.Message;
+        }
+    }
+
+    /// <summary>The messages of one Attempt, one per line. Lines can come from any thread.</summary>
+    private sealed class MessageLog
+    {
+        private readonly System.Text.StringBuilder text = new();
+
+        public void Add(string line)
+        {
+            lock (text) text.Append(line).Append('\n');
+        }
+
+        public override string ToString()
+        {
+            lock (text) return text.ToString();
         }
     }
 }
