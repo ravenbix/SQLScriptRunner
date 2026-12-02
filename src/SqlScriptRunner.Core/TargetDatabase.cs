@@ -36,7 +36,9 @@ public interface ITargetSession : IAsyncDisposable
 /// <param name="Database">The session's database (<c>DB_NAME()</c>).</param>
 public sealed record SessionIdentity(string Login, string ServerName, string Database);
 
-/// <summary>The error of a failed batch. Line is the 1-based line in the batch where the error was raised.</summary>
-public sealed record BatchFailure(string Message, int Line);
+/// <summary>The error of a failed batch.</summary>
+/// <param name="Line">The 1-based line where the error was raised: in the batch, or in <paramref name="Procedure"/>.</param>
+/// <param name="Procedure">The procedure, function or trigger that the error names, as the server gives it, or null.</param>
+public sealed record BatchFailure(string Message, int Line, string? Procedure = null);
 
 public sealed class TargetConnectionException(string reason, Exception? inner = null) : Exception(reason, inner);

@@ -80,6 +80,47 @@ public sealed class BatchTests : IDisposable
         Assert.DoesNotContain("select 3\n", ExecutedSql());
     }
 
+    [Theory]
+    [InlineData("create procedure dbo.Load as\nselect * from missing", "Load")]
+    [InlineData("-- create view dbo.Old\nCREATE OR ALTER PROC [dbo].[Load] as\nselect * from missing", "Load")]
+    [InlineData("alter trigger Sales.Audit on Sales.Orders after insert as\nselect * from missing", "Audit")]
+    public async Task An_error_in_the_object_that_the_batch_creates_gives_the_line_in_the_file(string batch, string procedure)
+    {
+        workspace.Script("a.sql", $"select 1\nGO\n{batch}\nGO\n");
+        target.BatchError = sql => sql.Contains("missing") ? "Invalid object name 'missing'." : null;
+        target.ErrorLine = sql => sql.Split('\n').Length - 1;
+        target.Procedure = _ => procedure;
+
+        var execution = await Start();
+
+        Assert.Equal($"Line {batch.Split('\n').Length + 2} (batch 2): Invalid object name 'missing'.", execution.Scripts[0].Error);
+    }
+
+    [Fact]
+    public async Task An_error_in_another_object_gives_the_batch_the_object_and_its_line()
+    {
+        workspace.Script("a.sql", "select 1\nGO\ncreate procedure dbo.Load as\nexec dbo.Check\nGO\n");
+        target.BatchError = sql => sql.Contains("Check") ? "Check failed" : null;
+        target.ErrorLine = _ => 12;
+        target.Procedure = _ => "dbo.Check";
+
+        var execution = await Start();
+
+        Assert.Equal("Batch 2, in `dbo.Check`, line 12: Check failed", execution.Scripts[0].Error);
+    }
+
+    [Fact]
+    public async Task An_error_past_the_end_of_the_batch_is_inside_dynamic_SQL()
+    {
+        workspace.Script("a.sql", "select 1\nGO\nselect 2\nGO\n\nexec (@sql)\n");
+        target.BatchError = sql => sql.Contains("@sql") ? "Divide by zero error encountered." : null;
+        target.ErrorLine = _ => 40;
+
+        var execution = await Start();
+
+        Assert.Equal("Batch 3, line 40 (inside dynamic SQL): Divide by zero error encountered.", execution.Scripts[0].Error);
+    }
+
     private const string Text = "select N'Crème brûlée', N'Ελληνικά', N'日本語'";
 
     public static TheoryData<string, byte[]> Encodings => new()

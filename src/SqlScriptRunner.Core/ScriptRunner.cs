@@ -54,7 +54,7 @@ public sealed class ScriptRunner(string databasePath, ITargetDatabase targetData
 
     /// <summary>
     /// Starts a new Execution of the Job: asks for the password, connects once, then runs every <c>*.sql</c> file in the Job's
-    /// folder, fixed at start, one at a time in path order. Each file is one batch. Each Script's result is saved the moment it
+    /// folder, fixed at start, one at a time in path order. Each file is read when it starts and run batch by batch. Each Script's result is saved the moment it
     /// finishes, and every change is reported to <paramref name="progress"/>.
     /// Returns null when the user cancels the password prompt; then nothing runs.
     /// </summary>

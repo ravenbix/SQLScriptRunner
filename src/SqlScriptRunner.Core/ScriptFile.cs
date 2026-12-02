@@ -6,9 +6,20 @@ namespace SqlScriptRunner.Core;
 /// <summary>One batch of a Script. StartLine is the 1-based line in the file where its text starts.</summary>
 public sealed record Batch(int Number, int StartLine, string Sql, int Count = 1)
 {
-    /// <summary>The batch error with where it happened, in the file or in another object.</summary>
-    public string ErrorText(BatchFailure error) =>
-        $"Line {StartLine + Math.Max(error.Line, 1) - 1} (batch {Number}): {error.Message}";
+    /// <summary>
+    /// The batch error with where it happened. The line is in the file when the error names no procedure or names the
+    /// object that the batch creates or alters. Otherwise it is in the named object, or in dynamic SQL when it is past
+    /// the end of the batch.
+    /// </summary>
+    public string ErrorText(BatchFailure error)
+    {
+        var line = Math.Max(error.Line, 1);
+        if (error.Procedure is { Length: > 0 } procedure && !ScriptFile.SameObject(procedure, ScriptFile.CreatedObject(Sql)))
+            return $"Batch {Number}, in `{procedure}`, line {line}: {error.Message}";
+        // Accepted limit (US-8): dynamic SQL whose error line falls inside the batch shows a wrong file line.
+        if (line > ScriptFile.LineCount(Sql)) return $"Batch {Number}, line {line} (inside dynamic SQL): {error.Message}";
+        return $"Line {StartLine + line - 1} (batch {Number}): {error.Message}";
+    }
 }
 
 /// <summary>Reads Script files and splits them into batches.</summary>
@@ -77,6 +88,24 @@ public static partial class ScriptFile
         return batches;
     }
 
+    /// <summary>The number of lines in the text. A line break at the end starts no new line.</summary>
+    internal static int LineCount(string text) => LineRegex().Count(text);
+
+    /// <summary>
+    /// The name, without its schema or quotes, of the procedure, function, trigger or view that the batch creates or
+    /// alters, or null when it creates none.
+    /// </summary>
+    internal static string? CreatedObject(string sql) =>
+        CreateRegex().Match(Code(sql)) is { Success: true } create && NameRegex().Match(sql, create.Index + create.Length) is { Success: true } name
+            ? Unquote(name.Groups[1].Value)
+            : null;
+
+    /// <summary>Whether two object names are the same when their schemas are left out. SQL Server names ignore case.</summary>
+    internal static bool SameObject(string name, string? other) =>
+        other is not null && string.Equals(Unquote(name.Split('.')[^1]), Unquote(other.Split('.')[^1]), StringComparison.OrdinalIgnoreCase);
+
+    private static string Unquote(string name) => name.Trim().Trim('[', ']', '"');
+
     /// <summary>
     /// The text with every character inside a comment, a string or a quoted identifier replaced by a space, line breaks
     /// kept. It has the same length as the text, so positions and lines match.
@@ -127,4 +156,11 @@ public static partial class ScriptFile
     // T-SQL never starts a line with ":word" or "!!", so such a line is a SQLCMD command. $(name) is a SQLCMD variable.
     [GeneratedRegex(@"^[ \t]*(:[a-z]|!!)|\$\(\w+\)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex SqlcmdRegex();
+
+    [GeneratedRegex(@"\b(?:create(?:\s+or\s+alter)?|alter)\s+(?:proc|procedure|function|trigger|view)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex CreateRegex();
+
+    // A name with optional schema parts, each plain, [bracketed] or "quoted". Group 1 is the last part.
+    [GeneratedRegex(@"\G\s*(?:(?:\[(?:[^\]]|\]\])*\]|""(?:[^""]|"""")*""|[^\s.\[\]""(;]+)\s*\.\s*)*(\[(?:[^\]]|\]\])*\]|""(?:[^""]|"""")*""|[^\s.\[\]""(;]+)")]
+    private static partial Regex NameRegex();
 }
