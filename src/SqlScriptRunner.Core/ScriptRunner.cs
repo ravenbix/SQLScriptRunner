@@ -7,6 +7,9 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     ISecretStore? secretStore = null)
 {
     private readonly Store store = new(databasePath);
+
+    /// <summary>The SQLite file that holds the Jobs, Connections, settings and history.</summary>
+    public string DatabaseFile { get; } = databasePath;
     private readonly TimeProvider time = time ?? TimeProvider.System;
 
     /// <summary>The data folder in the user's local application data folder.</summary>
@@ -31,8 +34,10 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// saved password is deleted.
     /// Returns the Connection as saved.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A threads Override is not 1 to 32; nothing is saved.</exception>
     public Connection UpdateConnection(Connection connection, string? password = null)
     {
+        CheckThreads(connection.Overrides.Threads);
         store.UpdateConnection(connection);
         if (connection is not { SignIn: SignIn.SqlLogin, PasswordRemembered: true }) ForgetPassword(connection.Id);
         else if (!string.IsNullOrEmpty(password) && CanRememberPasswords) RememberPassword(connection.Id, password);
@@ -71,8 +76,10 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// Saves every field of the Job. A folder that is not found can be saved. The file pattern and Exclusions are stored with '/';
     /// the folder is stored exactly as entered.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A threads Override is not 1 to 32; nothing is saved.</exception>
     public Job UpdateJob(Job job)
     {
+        CheckThreads(job.Overrides.Threads);
         job = job with { FilePattern = ToSlashes(job.FilePattern), Exclusions = job.Exclusions.Select(ToSlashes).ToArray() };
         store.UpdateJob(job);
         return job;
@@ -116,10 +123,21 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <exception cref="ArgumentOutOfRangeException">Threads is not 1 to 32.</exception>
     public void SaveGlobalDefaults(Settings settings)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(settings.Threads, 1, nameof(settings.Threads));
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.Threads, 32, nameof(settings.Threads));
+        CheckThreads(settings.Threads);
         store.SaveGlobalDefaults(settings);
     }
+
+    private static void CheckThreads(int? threads)
+    {
+        if (threads is not { } n) return;
+        ArgumentOutOfRangeException.ThrowIfLessThan(n, 1, nameof(Settings.Threads));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(n, 32, nameof(Settings.Threads));
+    }
+
+    /// <summary>Light, Dark or System. It applies at once and changes no Job, so it is saved apart from the Global defaults.</summary>
+    public Appearance Appearance() => store.Appearance();
+
+    public void SaveAppearance(Appearance appearance) => store.SaveAppearance(appearance);
 
     /// <summary>The Job's most recent Execution, or null before its first.</summary>
     public Execution? LastExecution(long jobId) => store.LastExecutionId(jobId) is { } id ? store.GetExecution(id) : null;
@@ -141,9 +159,9 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
 
     /// <summary>
     /// Starts a new Execution of the Job: uses the remembered password or asks for it (Windows sign-in needs none), connects once,
-    /// then runs the Job's <see cref="ScriptList"/>, fixed at start. Scripts start in run order, as many at a time as the Global
-    /// default threads, each in its own session. Each file is read when it starts and run batch by batch. Each Script's result is
-    /// saved the moment it finishes, and every change is reported to <paramref name="progress"/>, from any thread.
+    /// then runs the Job's <see cref="ScriptList"/>, fixed at start. Scripts start in run order, as many at a time as the threads
+    /// setting (the Job's Override, else the Connection's, else the Global default), each in its own session. Each file is read when
+    /// it starts and run batch by batch. Each Script's result is saved the moment it finishes, and every change is reported to <paramref name="progress"/>, from any thread.
     /// Returns null when the user cancels the password prompt; then nothing runs.
     /// When another Job's Active pass has the same Target, <paramref name="confirmSameTarget"/> gets a warning and returns false to cancel;
     /// then nothing runs and nothing is recorded. Without it the Pass runs.
@@ -168,8 +186,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             var paths = ScriptList(job);
             if (paths.Count == 0) throw new InvalidOperationException($"No script matches the file pattern {job.FilePattern}.");
             var connection = store.Connections(job.ConnectionId).Single();
-            // shortcut: settings come from the Global defaults only; #33 resolves Overrides.
-            var settings = store.GlobalDefaults();
+            var settings = job.Overrides.Over(connection.Overrides.Over(store.GlobalDefaults()));
             return RunPassAsync(jobId, connection, job.Database, job.Folder, PassKind.Start, askPassword, confirmSameTarget, progress,
                 settings.ValidateBeforeRunning ? paths : null, pass => store.AddExecution(job, connection, paths, settings, pass));
         });

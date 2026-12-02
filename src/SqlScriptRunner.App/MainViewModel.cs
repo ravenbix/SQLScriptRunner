@@ -15,6 +15,8 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel(ScriptRunner runner)
     {
         Runner = runner;
+        GlobalDefaults = runner.GlobalDefaults();
+        SettingsTab = new SettingsTab(this);
         Connections = runner.Connections();
         foreach (var job in runner.Jobs())
             Jobs.Add(new JobItem(job, Connections.Single(c => c.Id == job.ConnectionId), runner.LastExecution(job.Id), this));
@@ -24,6 +26,25 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public ScriptRunner Runner { get; }
+
+    /// <summary>The saved Global defaults, under every Connection's and Job's Overrides.</summary>
+    public Settings GlobalDefaults { get; private set; }
+
+    public SettingsTab SettingsTab { get; }
+
+    /// <summary>Shows the saved Global defaults under every Connection and Job. Nothing is unsaved on them: leaving their tab asked.</summary>
+    internal void GlobalDefaultsSaved(Settings settings)
+    {
+        GlobalDefaults = settings;
+        foreach (var job in Jobs) job.SetupSettings.Refresh();
+        foreach (var connection in ConnectionItems) connection.EditSettings.Refresh();
+    }
+
+    /// <summary>Applies Light, Dark or the system setting to the app. Set by the window.</summary>
+    public Action<Appearance> ApplyAppearance { get; set; } = _ => { };
+
+    /// <summary>Opens the folder in the file manager. Set by the window.</summary>
+    public Func<string, Task> ShowFolder { get; set; } = _ => Task.CompletedTask;
 
     /// <summary>Shows the Add job dialog. Returns the added Job, or null when cancelled. Set by the window.</summary>
     public Func<Task<Job?>> AskAddJob { get; set; } = () => Task.FromResult<Job?>(null);
@@ -90,7 +111,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsConnections => Section == "connections";
     public bool IsSettings => Section == "settings";
 
-    private IEnumerable<IEditor> Editors => Jobs.Select(j => j.Editor).Concat(ConnectionItems.Select(c => c.Editor));
+    private IEnumerable<IEditor> Editors => Jobs.Select(j => j.Editor).Concat(ConnectionItems.Select(c => c.Editor)).Append(SettingsTab.Editor);
 
     public bool HasUnsavedChanges => Editors.Any(e => e.HasChanges);
 
