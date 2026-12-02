@@ -293,6 +293,19 @@ public sealed partial class MainViewModel : ObservableObject
         JobTab = SetupTab;
     }
 
+    /// <summary>Puts the job list in the saved order, the most recent activity first (US-9), after a Save or a Pass. The selection stays.</summary>
+    internal void SortJobs()
+    {
+        var rank = Runner.Jobs().Select((job, i) => (job.Id, i)).ToDictionary(r => r.Id, r => r.i);
+        var sorted = Jobs.OrderBy(j => rank.GetValueOrDefault(j.Job.Id)).ToList();
+        var selected = SelectedJob;
+        switching = true; // the list can clear its selection while a row moves
+        for (var i = 0; i < sorted.Count; i++)
+            if (Jobs[i] != sorted[i]) Jobs.Move(Jobs.IndexOf(sorted[i]), i);
+        SelectedJob = selected;
+        switching = false;
+    }
+
     // A new Job has the most recent activity, so it goes first.
     private void Open(Job job)
     {

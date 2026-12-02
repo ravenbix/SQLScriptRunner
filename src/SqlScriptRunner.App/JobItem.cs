@@ -178,6 +178,7 @@ public sealed partial class JobItem : ObservableObject
         Job = owner.Runner.UpdateJob(draft);
         Connection = owner.Connections.Single(c => c.Id == draft.ConnectionId);
         RefreshFolder();
+        owner.SortJobs();
         return Job;
     }
 
@@ -652,6 +653,7 @@ public sealed partial class JobItem : ObservableObject
             clock?.Stop();
             Starting = false;
             LastError = owner.Runner.LastError(Job.Id) ?? unexpected;
+            owner.SortJobs(); // a recorded Pass is activity
         }
     }
 
