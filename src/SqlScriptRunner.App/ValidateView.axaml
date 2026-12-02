@@ -1,0 +1,68 @@
+<!-- The Validate tab of the selected Job: the action bar and the results of the latest Validation. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.App"
+             x:Class="SqlScriptRunner.App.ValidateView"
+             x:DataType="local:JobItem">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="actions" Margin="0,0,0,12">
+      <StackPanel Orientation="Horizontal" Spacing="14">
+        <Button Content="Validate" Classes="primary" Command="{Binding ValidateCommand}" ToolTip.Tip="{Binding ValidateTip}" />
+        <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"
+                   Text="Checks the Connection, the files and the syntax with saved values. It changes nothing, and is available during a Pass." />
+      </StackPanel>
+    </Border>
+    <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding ValidationError, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <SelectableTextBlock Text="{Binding ValidationError}" TextWrapping="Wrap" />
+    </Border>
+    <Border DockPanel.Dock="Top" Classes="pane" Padding="20,18" IsVisible="{Binding !HasValidation}">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="h2" Text="This Job has not been validated yet" />
+        <TextBlock Classes="muted" Text="{Binding ValidationSummary}" IsVisible="{Binding Validating}" />
+        <TextBlock Classes="muted" Text="Select Validate to check every Script. Each one shows here as Valid or Invalid, in run order."
+                   IsVisible="{Binding !Validating}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Results pane -->
+    <Border Classes="pane" IsVisible="{Binding HasValidation}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="14,10,10,8" Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Classes="h2" Text="{Binding ValidationSummary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="When the latest Validation ran. It used the saved values of the Job." />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+              <Button Classes="chip" Classes.on="{Binding FilterValidationAll}" Command="{Binding ShowValidationCommand}" CommandParameter="All"
+                      Content="{Binding ValidationAllText}" ToolTip.Tip="Show every Script in run order" />
+              <Button Classes="chip" Classes.on="{Binding FilterValid}" Command="{Binding ShowValidationCommand}" CommandParameter="Valid"
+                      Content="{Binding ValidText}" ToolTip.Tip="Show only Valid Scripts" />
+              <Button Classes="chip" Classes.on="{Binding FilterInvalid}" Command="{Binding ShowValidationCommand}" CommandParameter="Invalid"
+                      Content="{Binding InvalidText}" ToolTip.Tip="Show only Invalid Scripts" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="label" TextWrapping="Wrap"
+                     Text="Validation checks syntax only. A Valid Script can still fail when it runs, for example on a missing table or column." />
+        </StackPanel>
+        <Border Classes="rule" BorderThickness="0,1,0,0">
+          <!-- Virtualized: only the visible rows exist, so 500 Scripts stay fast. -->
+          <ListBox Classes="dense plain" ItemsSource="{Binding VisibleValidationScripts}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:ValidationItem">
+                <Grid ColumnDefinitions="48,90,*" RowDefinitions="Auto,Auto">
+                  <TextBlock Classes="muted" Text="{Binding Number}" VerticalAlignment="Center" FontSize="12" />
+                  <Border Grid.Column="1" Classes="pill" Tag="{Binding Status}" HorizontalAlignment="Left"
+                          ToolTip.Tip="Valid: the file was read and the server found no syntax error. Invalid: see the reason below.">
+                    <TextBlock Text="{Binding Status}" />
+                  </Border>
+                  <TextBlock Grid.Column="2" Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <SelectableTextBlock Grid.Row="1" Grid.Column="2" Classes="code" Text="{Binding Error}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource ErrInk}" IsVisible="{Binding HasError}" Margin="0,2,0,0" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+      </DockPanel>
+    </Border>
+  </DockPanel>
+</UserControl>

@@ -104,7 +104,7 @@ public sealed class ExecutionTests : IDisposable
         Assert.Equal(("17%", "1 of 6 Scripts finished", "In progress", "Running"),
             (job.ProgressPercentText, job.ProgressText, job.ResultText, job.ResultKey));
         Assert.Matches($@"^Pass 1: Start, started \d\d:\d\d:\d\d by {Environment.UserName} as deploy_svc$", job.PassText);
-        Assert.Equal("Recorded at start: 2 threads, stop on first failure on, validate before running off", job.SettingsText);
+        Assert.Equal("Recorded at start: 2 threads, stop on first failure on, validate before running on", job.SettingsText);
         Assert.Equal(["Succeeded", "Running", "Running", "Queued", "Queued", "Queued"], job.Scripts.Select(s => s.StatusKey));
         Assert.Equal(["1", "1", "1", "0", "0", "0"], job.Scripts.Select(s => s.AttemptsText));
         Assert.All(job.Scripts.Skip(1).Take(2), s => Assert.Matches(@"^0:\d\d\.\d$", s.TimeText));

@@ -10,6 +10,7 @@ public sealed partial class MainViewModel : ObservableObject
 {
     /// <summary>The Job tabs in order: Setup, Validate, Execution, History.</summary>
     public const int SetupTab = 0, ExecutionTab = 2;
+    public const int ValidateTab = 1;
 
     public MainViewModel(ScriptRunner runner)
     {
