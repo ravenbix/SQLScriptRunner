@@ -19,17 +19,55 @@ public sealed partial class JobItem : ObservableObject
         FolderMissing = !Directory.Exists(job.Folder);
         editor.Load(job); // reads the folder's files
         if (execution is not null) Show(execution);
+        LastError = owner.Runner.LastError(job.Id);
     }
 
     /// <summary>The saved Job. Start and the header use it; the Setup form shows the edits.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Name), nameof(Database), nameof(ListTarget))]
+    [NotifyPropertyChangedFor(nameof(Name), nameof(Database), nameof(ListTarget), nameof(InSearch))]
     public partial Job Job { get; private set; }
 
     /// <summary>The saved Job's Connection.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SignInText), nameof(ListTarget))]
+    [NotifyPropertyChangedFor(nameof(SignInText), nameof(ListTarget), nameof(InSearch))]
     public partial Connection Connection { get; private set; }
+
+    /// <summary>True when the job list search is empty or the name, database or Connection contains it, ignoring case.</summary>
+    public bool InSearch => owner.JobSearch.Trim() is not { Length: > 0 } search ||
+        new[] { Name, Database, Connection.Name }.Any(text => text.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    internal void SearchChanged() => OnPropertyChanged(nameof(InSearch));
+
+    /// <summary>The error of the last Pass that failed to start or ended with an error. It stays until the user dismisses it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    public partial string? LastError { get; private set; }
+
+    public bool HasError => LastError is not null;
+
+    [RelayCommand]
+    private void DismissError()
+    {
+        owner.Runner.DismissError(Job.Id);
+        LastError = null;
+    }
+
+    public string CopyTip => "Add a Job with the saved values of this Job under a new name. The history is not copied.";
+
+    public string DeleteTip => Starting || InProgress
+        ? "Unavailable while a Pass is in progress."
+        : "Delete this Job and all of its Execution history, after you confirm.";
+
+    [RelayCommand]
+    private Task Copy() => owner.CopyAsync(this);
+
+    [RelayCommand(CanExecute = nameof(CanDelete))]
+    private Task Delete() => owner.DeleteAsync(this);
+
+    private bool CanDelete() => !Starting && !InProgress;
+
+    /// <summary>Shows why the Job was not deleted, on the Setup tab where Delete is.</summary>
+    internal void ShowDeleteError(string reason) => SaveError = reason;
 
     public string Name => Job.Name;
     public string Database => Job.Database;
@@ -225,19 +263,16 @@ public sealed partial class JobItem : ObservableObject
     /// <summary>The Job's most recent Execution, live while its Pass runs; null before its first.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasExecution), nameof(ExecutionTitle), nameof(TargetText), nameof(InProgress),
-        nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(StartTip))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+        nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(StartTip), nameof(DeleteTip))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand))]
     public partial Execution? Execution { get; private set; }
 
     public ObservableCollection<ScriptItem> Scripts { get; } = [];
 
-    /// <summary>Why the last Start ran nothing, such as the reason the connection failed; else null.</summary>
-    [ObservableProperty] public partial string? StartError { get; private set; }
-
     /// <summary>True from Start until the Pass ends, including while the password is asked.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StartTip))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyPropertyChangedFor(nameof(StartTip), nameof(DeleteTip))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand))]
     public partial bool Starting { get; private set; }
 
     public bool HasExecution => Execution is not null;
@@ -278,7 +313,6 @@ public sealed partial class JobItem : ObservableObject
     {
         if (!await owner.ConfirmUnsavedAsync() || !CanStart()) return; // a saved folder can be missing
         owner.JobTab = MainViewModel.ExecutionTab;
-        StartError = null;
         Starting = true;
         try
         {
@@ -289,17 +323,14 @@ public sealed partial class JobItem : ObservableObject
                 connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection)), progress));
             if (execution is not null) Show(execution);
         }
-        catch (TargetConnectionException ex)
+        catch (Exception ex) when (ex is TargetConnectionException or InvalidOperationException or IOException)
         {
-            StartError = $"Nothing ran: the connection failed. {ex.Message}";
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException)
-        {
-            StartError = $"Nothing ran. {ex.Message}";
+            // The core keeps the reason on the Job; the Job header shows it below.
         }
         finally
         {
             Starting = false;
+            LastError = owner.Runner.LastError(Job.Id);
         }
     }
 

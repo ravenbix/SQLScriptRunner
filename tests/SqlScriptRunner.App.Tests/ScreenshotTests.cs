@@ -100,6 +100,36 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Job_list_marks_a_job_with_an_error_to_review_while_another_job_is_selected()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.SelectedJob = viewModel.Jobs.Single(j => j.Name == "Hotfix 43.2");
+        var window = screens.MainWindow(viewModel);
+
+        Assert.True(viewModel.Jobs.Single(j => j.Name == "Release 44").HasError);
+        Assert.True(File.Exists(Screens.Png(window, "job-list-error-to-review")));
+    }
+
+    [AvaloniaFact]
+    public async Task Job_list_search()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = MainViewModel.SetupTab;
+        var window = screens.MainWindow(viewModel);
+        viewModel.JobSearch = "sales";
+
+        Assert.True(File.Exists(Screens.Png(window, "job-list-search")));
+    }
+
+    [AvaloniaFact]
+    public void Delete_job_dialog()
+    {
+        var dialog = screens.Show(new ConfirmDialog("Delete the Job Release 44 and all of its Execution history? This cannot be undone."));
+
+        Assert.True(File.Exists(Screens.Png(dialog, "dialog-delete-job")));
+    }
+
+    [AvaloniaFact]
     public void Unsaved_changes_dialog()
     {
         var dialog = screens.Show(new UnsavedDialog());

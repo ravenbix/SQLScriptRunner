@@ -25,6 +25,13 @@
                IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
       <!-- Job header -->
       <StackPanel DockPanel.Dock="Top" Spacing="12">
+        <Border Classes="notice error" IsVisible="{Binding HasError}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <SelectableTextBlock Text="{Binding LastError}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Dismiss" Command="{Binding DismissErrorCommand}"
+                    ToolTip.Tip="Hide this error and clear the Error to review mark in the job list" />
+          </Grid>
+        </Border>
         <StackPanel Orientation="Horizontal" Spacing="12">
           <TextBlock Classes="h1" Text="{Binding Name}" />
           <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The state of the folder, or the most recent Execution of this Job">
@@ -89,6 +96,10 @@
                                 CommandParameter="{Binding SetupConnection}"
                                 ToolTip.Tip="Open this Connection on the Connections tab. A change there applies to every Job on it." />
                       </Grid>
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="Copy job" Command="{Binding CopyCommand}" ToolTip.Tip="{Binding CopyTip}" />
+                        <Button Content="Delete job…" Command="{Binding DeleteCommand}" ToolTip.Tip="{Binding DeleteTip}" />
+                      </StackPanel>
                     </StackPanel>
                   </Border>
 
@@ -185,9 +196,6 @@
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding StartTip}" />
               </StackPanel>
-            </Border>
-            <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding StartError, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <TextBlock Text="{Binding StartError}" TextWrapping="Wrap" />
             </Border>
             <Border DockPanel.Dock="Top" Classes="pane" Padding="20,18" IsVisible="{Binding !HasExecution}">
               <StackPanel Spacing="4">
