@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Threading;
 
 namespace SqlScriptRunner.App;
 
@@ -27,7 +29,50 @@ public sealed partial class ExecutionView : UserControl
     // Below this window height the progress band is compact. The minimum window, 1280 x 720, is below it.
     private const double ShortHeight = 760;
 
-    public ExecutionView() => InitializeComponent();
+    private JobItem? job;
+
+    public ExecutionView()
+    {
+        InitializeComponent();
+        // The list follows SelectedScript here, not with a binding: a filter that hides the Script clears the list's selection, and a
+        // binding would not select it again when the Script shows again.
+        DataContextChanged += (_, _) =>
+        {
+            if (job is not null) job.PropertyChanged -= OnJobChanged;
+            job = DataContext as JobItem;
+            if (job is not null) job.PropertyChanged += OnJobChanged;
+            ShowSelection();
+        };
+        ScriptsList.SelectionChanged += (_, _) =>
+        {
+            if (job is not null && ScriptsList.SelectedItem is ScriptItem script) job.SelectedScript = script;
+        };
+        // A click on a strip cell selects its Script in the list.
+        Strip.PointerPressed += (_, e) =>
+        {
+            if (job is null || Strip.ItemAt(e.GetPosition(Strip)) is not { } script) return;
+            job.SelectScript(script);
+            ScriptsList.ScrollIntoView(script);
+        };
+        // Follow new messages while a Script runs.
+        MessagesScroll.ScrollChanged += (_, e) =>
+        {
+            if (e.ExtentDelta.Y > 0) MessagesScroll.ScrollToEnd();
+        };
+        CopyButton.Click += async (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard && job?.SelectedScript is { } script)
+                await clipboard.SetTextAsync(script.Messages);
+        };
+    }
+
+    private void OnJobChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(JobItem.SelectedScript) or nameof(JobItem.VisibleScripts)) ShowSelection();
+    }
+
+    // After the list has its new items. A Script that the filter hides leaves the list without a selection.
+    private void ShowSelection() => Dispatcher.UIThread.Post(() => ScriptsList.SelectedItem = job?.SelectedScript);
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {

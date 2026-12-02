@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -175,6 +177,122 @@ public sealed class ExecutionTests : IDisposable
 
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
             t => t.IsEffectivelyVisible && t.Text == "This Job has not been executed yet");
+    }
+
+    [AvaloniaFact]
+    public async Task The_selected_script_shows_its_status_its_error_and_its_messages()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        screens.Target.Messages = sql => sql == "select 2" ? ["Step 1", "(3 rows affected)"] : [];
+        screens.Target.BatchError = sql => sql == "select 2" ? "Invalid object name 'missing'." : null;
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+
+        job.SelectedScript = job.Scripts[1];
+
+        var selected = job.SelectedScript;
+        Assert.Equal(("002.sql", "Failed", "Line 1 (batch 1): Invalid object name 'missing'."), (selected.Path, selected.StatusLabel, selected.Error));
+        Assert.Equal("Step 1\n(3 rows affected)\n", selected.Messages);
+        Assert.Equal("Copy the messages of this Attempt to the clipboard", selected.CopyTip);
+        Assert.Equal("Unavailable: this Attempt has no messages.", job.Scripts[0].CopyTip);
+    }
+
+    [AvaloniaFact]
+    public async Task The_messages_of_a_selected_running_script_show_while_it_runs()
+    {
+        var viewModel = ViewModel(scripts: 1, threads: 1);
+        var release = new TaskCompletionSource();
+        screens.Target.Messages = _ => ["Step 1"];
+        screens.Target.WhileRunning = _ => release.Task;
+        var job = viewModel.SelectedJob!;
+        var start = job.StartCommand.ExecuteAsync(null);
+        await WaitUntil(() => job.Running == 1);
+
+        job.SelectedScript = job.Scripts[0];
+
+        Assert.Equal("Step 1\n", job.SelectedScript.Messages);
+        release.SetResult();
+        await start;
+        Assert.Equal("Step 1\n", job.SelectedScript.Messages);
+    }
+
+    [AvaloniaFact]
+    public async Task A_click_on_a_strip_cell_selects_its_script_and_a_filter_that_hides_it_goes_back_to_all()
+    {
+        var viewModel = ViewModel(scripts: 60, threads: 4);
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+        job.ShowScriptsCommand.Execute("Failed");
+        Dispatcher.UIThread.RunJobs();
+        var strip = window.GetVisualDescendants().OfType<ScriptStrip>().Single();
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
+
+        var last = Enumerable.Range(0, (int)strip.Bounds.Width).Select(x => new Point(x, 1)).Last(p => strip.ItemAt(p) == job.Scripts[^1]);
+        var cell = strip.TranslatePoint(last, window)!.Value;
+        window.MouseDown(cell, MouseButton.Left);
+        window.MouseUp(cell, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+        Assert.True(job.FilterAll);
+        Assert.Same(job.Scripts[^1], job.SelectedScript);
+        Assert.Same(job.Scripts[^1], list.SelectedItem);
+        Assert.NotNull(list.ContainerFromItem(job.Scripts[^1])); // scrolled into view
+    }
+
+    [AvaloniaFact]
+    public async Task The_scripts_list_keeps_its_selection_while_the_pass_runs()
+    {
+        var viewModel = ViewModel(scripts: 6, threads: 1);
+        var release = new TaskCompletionSource();
+        screens.Target.WhileRunning = sql => sql is "select 5" or "select 6" ? release.Task : Task.Delay(300);
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+        var start = job.StartCommand.ExecuteAsync(null);
+        await WaitUntil(() => job.Running == 1);
+        job.ShowScriptsCommand.Execute("Queued");
+        Dispatcher.UIThread.RunJobs();
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
+        list.SelectedItem = job.Scripts[4];
+
+        // Each report while the Queued filter is on rebuilds the visible list. Then the selected Script runs and leaves it.
+        await WaitUntil(() => job.Scripts[4].StatusKey == "Running");
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Same(job.Scripts[4], job.SelectedScript);
+        job.ShowScriptsCommand.Execute("All");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(job.Scripts[4], list.SelectedItem);
+        release.SetResult();
+        await start;
+    }
+
+    [AvaloniaFact]
+    public async Task The_messages_box_follows_new_messages_and_copy_puts_them_on_the_clipboard()
+    {
+        var viewModel = ViewModel(scripts: 1, threads: 1);
+        screens.Target.Messages = _ => Enumerable.Range(1, 200).Select(i => $"Step {i}");
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+
+        job.SelectedScript = job.Scripts[0];
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+
+        var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "MessagesScroll");
+        Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
+        Assert.Equal(scroll.Extent.Height - scroll.Viewport.Height, scroll.Offset.Y, 1);
+
+        window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "CopyButton")
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(job.SelectedScript.Messages, await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(window.Clipboard!));
     }
 
     private static async Task WaitUntil(Func<bool> condition)
