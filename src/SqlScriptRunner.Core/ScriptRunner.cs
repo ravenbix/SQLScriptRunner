@@ -203,6 +203,8 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             running.Add(Task.Run(async () =>
             {
                 var messages = new MessageLog();
+                var key = (execution.Id, scripts[index].Path);
+                runningMessages[key] = messages;
                 try
                 {
                     var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[index].Path), messages.Add);
@@ -216,6 +218,8 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
                 }
                 finally
                 {
+                    // After the Attempt saved its messages, so a reader always finds them in one place or the other.
+                    runningMessages.TryRemove(key, out _);
                     threads.Release();
                 }
             }));
@@ -251,6 +255,16 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             return ex is FileNotFoundException or DirectoryNotFoundException ? $"File not found: {path}" : ex.Message;
         }
     }
+
+    // The messages of each running Attempt, by Execution id and Script path.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(long, string), MessageLog> runningMessages = new();
+
+    /// <summary>
+    /// The messages so far of the Script's running Attempt, or null when it is not running. A finished Attempt keeps its messages in
+    /// <see cref="Script.Messages"/>.
+    /// </summary>
+    public string? RunningMessages(long executionId, string path) =>
+        runningMessages.TryGetValue((executionId, path), out var messages) ? messages.ToString() : null;
 
     /// <summary>The messages of one Attempt, one per line. Lines can come from any thread.</summary>
     private sealed class MessageLog

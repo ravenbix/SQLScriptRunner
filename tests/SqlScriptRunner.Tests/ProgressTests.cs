@@ -129,6 +129,26 @@ public sealed class ProgressTests : IDisposable
         Assert.Equal(["Step 1\n(3 rows affected)\n", ""], workspace.Runner(target).GetExecution(execution.Id)!.Scripts.Select(s => s.Messages));
     }
 
+    [Fact]
+    public async Task A_running_scripts_messages_can_be_read_while_it_runs()
+    {
+        workspace.Script("a.sql", "print 'Step 1'");
+        target.Messages = _ => ["Step 1"];
+        var (runner, job) = DevJob();
+        var progress = new Reports();
+        string? whileRunning = null;
+        target.WhileRunning = _ =>
+        {
+            lock (progress.Snapshots) whileRunning = runner.RunningMessages(progress.Snapshots[0].Id, "a.sql");
+            return Task.CompletedTask;
+        };
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"), progress);
+
+        Assert.Equal("Step 1\n", whileRunning);
+        Assert.Null(runner.RunningMessages(execution!.Id, "a.sql"));
+    }
+
     private (ScriptRunner Runner, Job Job) DevJob(int threads = 4, TimeProvider? time = null)
     {
         var runner = workspace.Runner(target, time: time);
