@@ -523,7 +523,7 @@ public sealed partial class JobItem : ObservableObject
     private async Task Start()
     {
         if (!await owner.ConfirmUnsavedAsync() || !CanStart()) return; // a saved folder can be missing
-        await RunPassAsync((askPassword, progress) => owner.Runner.StartAsync(Job.Id, askPassword, progress));
+        await RunPassAsync((askPassword, progress, confirm) => owner.Runner.StartAsync(Job.Id, askPassword, progress, confirm));
     }
 
     // Resume and Rerun selected: only on the most recent Execution, which is the one shown, after it has Failed or Cancelled Scripts.
@@ -554,21 +554,26 @@ public sealed partial class JobItem : ObservableObject
     private Task Resume()
     {
         var id = Execution!.Id;
-        return RunPassAsync((askPassword, progress) => owner.Runner.ResumeAsync(id, askPassword, progress));
+        return RunPassAsync((askPassword, progress, confirm) => owner.Runner.ResumeAsync(id, askPassword, progress, confirm));
     }
 
     [RelayCommand(CanExecute = nameof(CanRerunSelected))]
     private Task RerunSelected()
     {
         var (id, paths) = (Execution!.Id, RerunPaths);
-        return RunPassAsync((askPassword, progress) => owner.Runner.RerunSelectedAsync(id, paths, askPassword, progress));
+        return RunPassAsync((askPassword, progress, confirm) => owner.Runner.RerunSelectedAsync(id, paths, askPassword, progress, confirm));
     }
 
     // The Pass that runs now, from its start until it ends; else null or completed.
     private Task<Execution?>? passTask;
 
+    /// <summary>Asks to continue a Pass on the Target of another Job's Active pass.</summary>
+    internal static string SameTargetQuestion(string warning) =>
+        $"{warning} Scripts of both Jobs can change the database at the same time. Continue this Pass?";
+
     /// <summary>Opens the Execution tab and runs a Pass, showing its progress.</summary>
-    private async Task RunPassAsync(Func<Func<Connection, Task<string?>>, IProgress<Execution>, Task<Execution?>> run)
+    private async Task RunPassAsync(
+        Func<Func<Connection, Task<string?>>, IProgress<Execution>, Func<string, Task<bool>>, Task<Execution?>> run)
     {
         owner.JobTab = MainViewModel.ExecutionTab;
         Starting = true;
@@ -578,8 +583,9 @@ public sealed partial class JobItem : ObservableObject
         clock.Start();
         try
         {
-            // The core's file and database work runs off the UI thread; the Sign in dialog comes back to it.
-            passTask = Task.Run(() => run(connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection)), new Latest(this)));
+            // The core's file and database work runs off the UI thread; the Sign in and same-Target dialogs come back to it.
+            passTask = Task.Run(() => run(connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection)), new Latest(this),
+                warning => Dispatcher.UIThread.InvokeAsync(() => owner.AskConfirm(SameTargetQuestion(warning)))));
             var execution = await passTask;
             latest = null;
             if (execution is not null) Show(execution);

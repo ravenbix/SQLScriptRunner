@@ -439,6 +439,42 @@ public sealed class ExecutionTests : IDisposable
         Assert.Equal(job.SelectedScript.Messages, await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(window.Clipboard!));
     }
 
+    [AvaloniaFact]
+    public async Task Two_jobs_run_at_once_each_with_its_progress_and_the_second_on_the_same_target_asks_first()
+    {
+        var job = ViewModel(scripts: 2, threads: 1).SelectedJob!.Job;
+        screens.Runner.AddJob("Hotfix 12", job.ConnectionId, "Sales", job.Folder);
+        var viewModel = new MainViewModel(screens.Runner) { AskPassword = _ => Task.FromResult<string?>("pw") };
+        var (release44, hotfix) = (viewModel.Jobs.Single(j => j.Name == "Release 44"), viewModel.Jobs.Single(j => j.Name == "Hotfix 12"));
+        var release = new TaskCompletionSource();
+        screens.Target.WhileRunning = _ => release.Task;
+        var answers = new Queue<bool>([false, true]);
+        var asked = new List<string>();
+        viewModel.AskConfirm = question =>
+        {
+            asked.Add(question);
+            return Task.FromResult(answers.Dequeue());
+        };
+
+        var running = release44.StartCommand.ExecuteAsync(null);
+        await WaitUntil(() => release44.Running == 1);
+        Assert.False(release44.StartCommand.CanExecute(null));
+        Assert.Equal("Unavailable while a Pass is in progress.", release44.StartTip);
+        Assert.True(hotfix.StartCommand.CanExecute(null));
+
+        await hotfix.StartCommand.ExecuteAsync(null); // No
+        Assert.Equal(["The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Scripts of both Jobs can change " +
+            "the database at the same time. Continue this Pass?"], asked);
+        Assert.Equal("Not executed yet", hotfix.ListStatus);
+
+        var second = hotfix.StartCommand.ExecuteAsync(null); // Yes
+        await WaitUntil(() => hotfix.Running == 1);
+        Assert.Equal(("Pass 1, 0%", "Pass 1, 0%"), (release44.ListStatus, hotfix.ListStatus));
+        release.SetResult();
+        await Task.WhenAll(running, second);
+        Assert.Equal(("Succeeded", "Succeeded"), (release44.ListStatus, hotfix.ListStatus));
+    }
+
     private static async Task WaitUntil(Func<bool> condition)
     {
         var timeout = Stopwatch.StartNew();

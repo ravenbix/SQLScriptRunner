@@ -49,6 +49,12 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Asks the question with Yes and No. True for Yes. Set by the window.</summary>
     public Func<string, Task<bool>> AskConfirm { get; set; } = _ => Task.FromResult(false);
 
+    /// <summary>The crash-recovery warning in the band under the header, or null. It stays until the user dismisses it.</summary>
+    [ObservableProperty] public partial string? CrashWarning { get; set; }
+
+    [RelayCommand]
+    private void DismissCrashWarning() => CrashWarning = null;
+
     /// <summary>Every Connection, by name, for the Connection box on Setup.</summary>
     [ObservableProperty] public partial IReadOnlyList<Connection> Connections { get; private set; }
 

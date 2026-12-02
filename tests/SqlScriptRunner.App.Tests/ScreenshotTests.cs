@@ -53,6 +53,35 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Crash_recovery_warning_under_the_header_until_it_is_dismissed()
+    {
+        await FakeJobs();
+        var runner = screens.Runner;
+        runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = 1 });
+        var crashed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        screens.Target.WhileRunning = _ =>
+        {
+            crashed.TrySetResult();
+            return new TaskCompletionSource().Task; // the app "crashes" while the first Script runs
+        };
+        var job = runner.AddJob("Index rebuild", runner.Connections()[0].Id, "Sales", screens.Folder("rebuild",
+            ("01_drop.sql", "drop index ix on dbo.orders"), ("02_rebuild.sql", "alter index all on dbo.orders rebuild"),
+            ("03_stats.sql", "update statistics dbo.orders")));
+        _ = runner.StartAsync(job.Id, _ => Task.FromResult<string?>("pw"));
+        await crashed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var warning = runner.RecoverInterrupted(); // at startup, before the window opens
+        var viewModel = new MainViewModel(runner) { JobTab = MainViewModel.ExecutionTab, CrashWarning = warning };
+        var window = screens.MainWindow(viewModel);
+        var band = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "CrashBand");
+
+        Assert.True(band.IsVisible);
+        Assert.True(File.Exists(Screens.Png(window, "crash-warning")));
+        viewModel.DismissCrashWarningCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(band.IsVisible);
+    }
+
+    [AvaloniaFact]
     public async Task Setup_tab_with_unsaved_changes()
     {
         var viewModel = await FakeJobs();
@@ -328,6 +357,52 @@ public sealed class ScreenshotTests : IDisposable
         foreach (var (question, name) in new[] { (JobItem.CancelQuestion, "dialog-cancel"), (JobItem.ForceStopQuestion, "dialog-force-stop"),
                      (MainViewModel.ClosePassQuestion, "dialog-close-during-pass") })
             Assert.True(File.Exists(Screens.Png(screens.Show(new ConfirmDialog(question)), name)));
+    }
+
+    /// <summary>
+    /// Two Jobs run at once against the same database: the job list shows the progress of each, and the second one asked first.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Two_jobs_in_progress_and_the_same_target_warning()
+    {
+        screens.Runner.SaveGlobalDefaults(screens.Runner.GlobalDefaults() with { Threads = 2 });
+        screens.Target.ServerName = _ => "SQL01";
+        var hold = new TaskCompletionSource();
+        // Release 45 runs 1-16 of 40; Hotfix 45.1 runs 1-3 of 10.
+        screens.Target.WhileRunning = sql => sql.Contains("hotfix") ? (int.Parse(sql.Split(' ')[^1]) > 3 ? hold.Task : Task.CompletedTask)
+            : int.Parse(sql.Split(' ')[^1]) > 16 ? hold.Task : Task.CompletedTask;
+        var connection = screens.Runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");
+        screens.Runner.AddJob("Release 45", connection.Id, "Sales", screens.Folder("release-45", Enumerable.Range(1, 40)
+            .Select(i => ($"{i:000}_change.sql", $"select {i}")).ToArray()));
+        screens.Runner.AddJob("Hotfix 45.1", connection.Id, "Sales", screens.Folder("hotfix-45-1", Enumerable.Range(1, 10)
+            .Select(i => ($"{i:00}_fix.sql", $"select 'hotfix', {i}")).ToArray()));
+        var viewModel = new MainViewModel(screens.Runner);
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        string? question = null;
+        viewModel.AskConfirm = q => Task.FromResult((question = q) is not null);
+        var (release, hotfix) = (viewModel.Jobs.Single(j => j.Name == "Release 45"), viewModel.Jobs.Single(j => j.Name == "Hotfix 45.1"));
+
+        var first = release.StartCommand.ExecuteAsync(null);
+        await Until(() => (release.Succeeded, release.Running) == (16, 2));
+        viewModel.SelectedJob = hotfix;
+        var second = hotfix.StartCommand.ExecuteAsync(null);
+        await Until(() => (hotfix.Succeeded, hotfix.Running) == (3, 2));
+        var list = Screens.Png(window, "jobs-two-in-progress");
+        var dialog = Screens.Png(screens.Show(new ConfirmDialog(question!)), "dialog-same-target");
+        hold.SetResult();
+        await Task.WhenAll(first, second);
+
+        Assert.True(File.Exists(list) && File.Exists(dialog));
+
+        static async Task Until(Func<bool> condition)
+        {
+            for (var waited = 0; !condition(); waited += 20)
+            {
+                Assert.True(waited < 10_000, "The Scripts did not start.");
+                await Task.Delay(20);
+            }
+        }
     }
 
     /// <summary>The Selected Script pane: a running Script with its messages so far, and a failed Script with its error.</summary>

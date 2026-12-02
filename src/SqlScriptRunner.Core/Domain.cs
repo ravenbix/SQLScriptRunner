@@ -64,6 +64,9 @@ public sealed record Script(
 
     /// <summary>The error of a Script that the user force stopped. It does not make the Execution Failed.</summary>
     public const string ForceStopped = "Force stopped by user";
+
+    /// <summary>The error of a Script that was running when the app closed unexpectedly. It may be partly applied.</summary>
+    public const string Interrupted = "Interrupted";
 }
 
 /// <summary>One Start, Resume or Rerun selected within an Execution, numbered from 1.</summary>
