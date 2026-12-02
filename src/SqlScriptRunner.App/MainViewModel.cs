@@ -207,7 +207,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>
     /// True when the app can close: nothing is unsaved, or the user saved or discarded it; and no Pass is in progress, or the user chose
-    /// to force stop it. Then it completes only when every Pass has ended.
+    /// to force stop it. Then it completes only when every Pass has ended. A Pass that has not recorded its Execution yet records nothing.
     /// </summary>
     public async Task<bool> ConfirmCloseAsync()
     {
@@ -216,6 +216,12 @@ public sealed partial class MainViewModel : ObservableObject
         if (!await AskConfirm(ClosePassQuestion)) return false;
         await Task.WhenAll(Jobs.Where(j => j.Starting).Select(j => j.ForceStopForCloseAsync()));
         return true;
+    }
+
+    /// <summary>Stops every Validation in progress, when the window has closed. A Validation changes nothing, so it stops without a question.</summary>
+    public void StopValidations()
+    {
+        foreach (var job in Jobs) job.StopValidate();
     }
 
     /// <summary>Reads every Job's folder state again, for example when the window gets focus. There is no file-system watcher.</summary>
@@ -285,6 +291,19 @@ public sealed partial class MainViewModel : ObservableObject
         if (!await ConfirmUnsavedAsync()) return;
         Open(Runner.CopyJob(job.Job.Id, $"{job.Name} (copy)"));
         JobTab = SetupTab;
+    }
+
+    /// <summary>Puts the job list in the saved order, the most recent activity first (US-9), after a Save or a Pass. The selection stays.</summary>
+    internal void SortJobs()
+    {
+        var rank = Runner.Jobs().Select((job, i) => (job.Id, i)).ToDictionary(r => r.Id, r => r.i);
+        var sorted = Jobs.OrderBy(j => rank.GetValueOrDefault(j.Job.Id)).ToList();
+        var selected = SelectedJob;
+        switching = true; // the list can clear its selection while a row moves
+        for (var i = 0; i < sorted.Count; i++)
+            if (Jobs[i] != sorted[i]) Jobs.Move(Jobs.IndexOf(sorted[i]), i);
+        SelectedJob = selected;
+        switching = false;
     }
 
     // A new Job has the most recent activity, so it goes first.

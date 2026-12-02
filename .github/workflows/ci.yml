@@ -68,7 +68,7 @@ jobs:
           SSR_REQUIRE_SECRET_SERVICE: '1'
         run: dbus-run-session -- sh -c 'echo ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null && dotnet test --configuration Release'
 
-      # The headless screen renders, for a person to check against VERDICT.md.
+      # The headless screen renders, for a person to check against prototype/MainWindow/VERDICT.md on branch prototype/main-window.
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

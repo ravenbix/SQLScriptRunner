@@ -159,7 +159,7 @@ public sealed partial class JobItem
     private async Task DeleteAllExecutions()
     {
         var n = History.Count;
-        if (!await owner.AskConfirm($"Delete the history of all {n} Execution{(n == 1 ? "" : "s")} of {Name}? This cannot be undone.")) return;
+        if (!await owner.AskConfirm($"Delete the history of all {HistoryItem.Count(n, "Execution")} of {Name}? This cannot be undone.")) return;
         Deleted(() => owner.Runner.DeleteExecutions(Job.Id));
     }
 
@@ -214,7 +214,7 @@ public sealed class HistoryItem(Execution execution)
 
     public string PassesTitle => $"Passes of {Title}";
 
-    public string SummaryText => Execution.Passes[^1] is var last
+    public string SummaryText => Execution.LatestPass is var last
         ? $"Target {last.ServerName}, {last.DatabaseName}. Started {Started.ToLocalTime():d MMM yyyy, HH:mm:ss}. " +
           $"{Count(Execution.Passes.Count, "Pass", "Passes")}, {Count(Execution.Scripts.Count, "Script")}."
         : "";
@@ -223,7 +223,7 @@ public sealed class HistoryItem(Execution execution)
     public IReadOnlyList<StatusCount> Counts =>
     [
         .. new[] { ScriptStatus.Running, ScriptStatus.Queued, ScriptStatus.Succeeded, ScriptStatus.Failed, ScriptStatus.Cancelled }
-            .Select(status => (status, n: Execution.Scripts.Count(s => s.Status == status)))
+            .Select(status => (status, n: Execution.Count(status)))
             .Where(c => c.n > 0)
             .Select(c => new StatusCount($"{c.status}", $"{c.status} {c.n}")),
     ];
@@ -235,14 +235,19 @@ public sealed class HistoryItem(Execution execution)
     internal static DateTimeOffset End(IEnumerable<Script> attempts, DateTimeOffset start) =>
         attempts.Select(a => a.StartedAt + a.Duration).OfType<DateTimeOffset>().DefaultIfEmpty(start).Max();
 
-    internal static string Count(int n, string one, string? many = null) => $"{n} {(n == 1 ? one : many ?? one + "s")}";
+    internal static string Count(int n, string one, string? many = null) => $"{n} {Plural(n, one, many)}";
+
+    /// <summary>The word for <paramref name="n"/> things: <paramref name="one"/>, else <paramref name="many"/> or one with "s".</summary>
+    internal static string Plural(int n, string one, string? many = null) => n == 1 ? one : many ?? one + "s";
 }
 
 /// <summary>A Pass of an Execution on the History tab.</summary>
 /// <param name="attempts">The Attempts that the Pass made.</param>
 public sealed class PassItem(Pass pass, IReadOnlyList<Script> attempts)
 {
-    public string Title => $"Pass {pass.Number}: {(pass.Kind == PassKind.RerunSelected ? "Rerun selected" : pass.Kind)}";
+    public string Title => $"Pass {pass.Number}: {KindText(pass.Kind)}";
+
+    internal static string KindText(PassKind kind) => kind == PassKind.RerunSelected ? "Rerun selected" : $"{kind}";
     public string OutcomeText => pass.Result is { } result ? $"{result}" : "In progress";
     public string OutcomeKey => pass.Result is { } result ? $"{result}" : "Running";
     public string DurationText => pass.Result is null ? "" : ScriptItem.Format(HistoryItem.End(attempts, pass.StartedAt) - pass.StartedAt);

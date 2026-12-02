@@ -13,7 +13,7 @@
         <TextBlock Text="Threads" />
         <TextBlock Classes="label" Text="Scripts that run at the same time, 1 to 32" />
       </StackPanel>
-      <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" FormatString="0" Value="{Binding Threads.Value}" Width="110"
+      <NumericUpDown Grid.Column="1" Minimum="1" Maximum="{x:Static local:SettingsTab.MaxThreads}" FormatString="0" Value="{Binding Threads.Value}" Width="110"
                      ToolTip.Tip="Changing the value overrides the level below" />
       <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
         <Border Classes="mark plain" Classes.over="{Binding Threads.Overridden}" ToolTip.Tip="{Binding Threads.SourceTip}">

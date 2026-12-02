@@ -170,10 +170,12 @@ public sealed class BatchTests : IDisposable
     [InlineData(":connect sql02")]
     [InlineData("!! dir")]
     [InlineData("select * from $(Table)")]
+    [InlineData("exec [$(Proc)]")]
+    [InlineData("select 1 as [it's], $(Table)")]
     public async Task A_script_with_SQLCMD_syntax_fails_at_start_and_none_of_its_batches_run(string command)
     {
         workspace.Script("a.sql", $"select 1\nGO\n{command}\nselect 2\n");
-        workspace.Script("b.sql", "/*\n:setvar InComment 1\n$(InComment)\n*/\nprint '\n!! in a string $(x)\n' -- $(y)\nexec [$(z)]");
+        workspace.Script("b.sql", "/*\n:setvar InComment 1\n$(InComment)\n*/\nprint '\n!! in a string $(x)\n' -- $(y)\nexec [it's]");
 
         var execution = await Start();
 

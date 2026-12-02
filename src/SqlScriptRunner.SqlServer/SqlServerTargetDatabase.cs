@@ -82,7 +82,8 @@ public sealed class SqlServerTargetDatabase(SqlConnectionStringBuilder? template
         // shortcut: 3 round trips for each batch; keep PARSEONLY on across batches if Validate over a slow link is too slow.
         public async Task<BatchFailure?> ParseBatchAsync(string sql, CancellationToken cancellationToken = default)
         {
-            await ExecuteBatchAsync("set parseonly on;", cancellationToken: cancellationToken);
+            // Without PARSEONLY on, the batch would execute, so it is not sent.
+            if (await ExecuteBatchAsync("set parseonly on;", cancellationToken: cancellationToken) is { } failure) return failure;
             try
             {
                 return await ExecuteBatchAsync(sql, cancellationToken: cancellationToken);

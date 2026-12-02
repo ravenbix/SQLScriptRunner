@@ -5,7 +5,7 @@ using SqlScriptRunner.Core;
 namespace SqlScriptRunner.App;
 
 /// <summary>The Settings tab: the Global defaults with a save bar, Appearance (applies at once), and where the local data is.</summary>
-public sealed partial class SettingsTab : ObservableObject
+public sealed partial class SettingsTab : SaveBarScreen<Settings>
 {
     private readonly MainViewModel owner;
     private readonly Editor<Settings> editor;
@@ -18,16 +18,17 @@ public sealed partial class SettingsTab : ObservableObject
         appearance = (int)owner.Runner.Appearance();
     }
 
-    public IEditor Editor => editor;
+    protected override Editor<Settings> SaveBarEditor => editor;
 
     [ObservableProperty] public partial decimal EditThreads { get; set; }
     [ObservableProperty] public partial bool EditStopOnFailure { get; set; }
     [ObservableProperty] public partial bool EditValidateBeforeRunning { get; set; }
 
-    public bool IsDirty => editor.HasChanges;
-    public string SaveStateText => editor.Status;
-    public string SaveTip => IsDirty ? "Save the Global defaults. Every Job that does not override them uses them from its next Execution." : "Unavailable: there are no unsaved changes.";
-    public string DiscardTip => IsDirty ? "Return every Global default to its last saved value." : "Unavailable: there are no unsaved changes.";
+    protected override string SaveAction => "Save the Global defaults. Every Job that does not override them uses them from its next Execution.";
+    protected override string DiscardAction => "Return every Global default to its last saved value.";
+
+    /// <summary><see cref="Settings.MaxThreads"/> for the threads boxes, whose maximum is a decimal.</summary>
+    public const decimal MaxThreads = Settings.MaxThreads;
 
     public string OriginalText => $"Original defaults: {Summary(Settings.Original)}";
 
@@ -43,13 +44,6 @@ public sealed partial class SettingsTab : ObservableObject
         if (e.PropertyName?.StartsWith("Edit", StringComparison.Ordinal) == true) ShowSaveState();
     }
 
-    private void ShowSaveState()
-    {
-        foreach (var name in new[] { nameof(IsDirty), nameof(SaveStateText), nameof(SaveTip), nameof(DiscardTip) }) OnPropertyChanged(name);
-        SaveCommand.NotifyCanExecuteChanged();
-        DiscardCommand.NotifyCanExecuteChanged();
-    }
-
     private Settings Draft() => new((int)EditThreads, EditStopOnFailure, EditValidateBeforeRunning);
 
     private Settings? SaveDraft(Settings draft)
@@ -63,16 +57,6 @@ public sealed partial class SettingsTab : ObservableObject
     {
         if (settings is not null) (EditThreads, EditStopOnFailure, EditValidateBeforeRunning) = (settings.Threads, settings.StopOnFailure, settings.ValidateBeforeRunning);
     }
-
-    [RelayCommand(CanExecute = nameof(IsDirty))]
-    private void Save()
-    {
-        editor.Save();
-        ShowSaveState();
-    }
-
-    [RelayCommand(CanExecute = nameof(IsDirty))]
-    private void Discard() => editor.Discard();
 
     /// <summary>Sets the original values as unsaved changes; Save keeps them.</summary>
     [RelayCommand]

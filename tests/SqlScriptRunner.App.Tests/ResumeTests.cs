@@ -96,6 +96,32 @@ public sealed class ResumeTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Resume_and_rerun_selected_ask_about_unsaved_changes_first_and_cancel_runs_nothing()
+    {
+        var viewModel = ViewModel(scripts: 2, stopOnFailure: false);
+        screens.Target.BatchError = _ => "Deploy check failed";
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+        screens.Target.Executed.Clear();
+        var asked = 0;
+        viewModel.AskUnsaved = () =>
+        {
+            asked++;
+            return Task.FromResult(UnsavedChoice.Cancel);
+        };
+        job.SetupName = "Release 45";
+        job.SelectedScripts = [job.Scripts[0]];
+
+        await job.ResumeCommand.ExecuteAsync(null);
+        await job.RerunSelectedCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, asked);
+        Assert.Empty(screens.Target.Executed);
+        Assert.Single(job.Execution!.Passes);
+        Assert.True(job.IsDirty);
+    }
+
+    [AvaloniaFact]
     public async Task The_selected_script_shows_each_attempt_as_a_pill_with_its_start_time_and_error_in_the_tooltip()
     {
         var viewModel = ViewModel(scripts: 1);

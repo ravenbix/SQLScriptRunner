@@ -74,7 +74,7 @@ public sealed partial class ScriptRunner
             throw new InvalidDataException(NotAnExport);
         return file;
 
-        static bool ValidThreads(Overrides? overrides) => overrides is not null && overrides.Threads is null or (>= 1 and <= 32);
+        static bool ValidThreads(Overrides? overrides) => overrides is not null && overrides.Threads is null or (>= 1 and <= Settings.MaxThreads);
     }
 
     /// <summary>The Connection here with the same server, sign-in method and login name as the imported one; else null.</summary>
@@ -84,7 +84,8 @@ public sealed partial class ScriptRunner
 
     /// <summary>
     /// Adds the chosen Jobs and Connections in one transaction: if it fails, nothing is imported. Nothing is overwritten: a name that
-    /// exists gets the import date and time added, for example "Release 43 (2026-11-30 12:14:58)". A Job keeps its folder as exported.
+    /// exists gets the import date and time added, for example "Release 43 (2026-11-30 12:14:58)", then a number if that name exists too.
+    /// A Job keeps its folder as exported.
     /// An imported Connection has no remembered password, so its first Pass asks for it. Returns the added Jobs.
     /// </summary>
     /// <exception cref="InvalidDataException">A chosen Job's Connection is not in the file; nothing is imported.</exception>

@@ -26,50 +26,59 @@ public sealed partial class ScriptRunner
     /// <summary>
     /// Validates the Job with its saved values: signs in like <see cref="StartAsync"/>, then reads each Script of its
     /// <see cref="ScriptList"/> and checks the syntax of each batch on the server, which executes nothing. Available at any time, also
-    /// during an Active pass. Returns null when the user cancels the password prompt.
+    /// during an Active pass. Returns null when the user cancels the password prompt, or <paramref name="cancellationToken"/> stops it,
+    /// also while the prompt is open.
     /// </summary>
     /// <exception cref="InvalidOperationException">No Script matches.</exception>
     /// <exception cref="DirectoryNotFoundException">The Job's folder is not found.</exception>
     /// <exception cref="TargetConnectionException">The connection failed, or the Connection has a <see cref="Connection.Warning"/>.</exception>
-    public async Task<Validation?> ValidateAsync(long jobId, Func<Connection, Task<string?>> askPassword)
+    public async Task<Validation?> ValidateAsync(long jobId, Func<Connection, Task<string?>> askPassword, CancellationToken cancellationToken = default)
     {
         var job = store.Jobs(jobId).Single();
         var paths = ScriptList(job);
         if (paths.Count == 0) throw new InvalidOperationException($"No script matches the file pattern {job.FilePattern}.");
-        if (await SignInAsync(store.Connections(job.ConnectionId).Single(), job.Database, askPassword) is not { } target) return null;
-        await using var session = await targetDatabase.ConnectAsync(target);
-        return await ValidateAsync(session, job.Folder, paths);
+        try
+        {
+            if (await SignInAsync(store.Connections(job.ConnectionId).Single(), job.Database, askPassword, cancellationToken) is not { } target)
+                return null;
+            await using var session = await targetDatabase.ConnectAsync(target, cancellationToken);
+            return await ValidateAsync(session, job.Folder, paths, cancellationToken);
+        }
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+            return null; // stopped, whatever the stop interrupted
+        }
     }
 
     /// <summary>Validates the Scripts in the session, one after another. Each Script stops at its first Invalid batch.</summary>
-    private async Task<Validation> ValidateAsync(ITargetSession session, string folder, IReadOnlyList<string> paths)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> stopped it.</exception>
+    private async Task<Validation> ValidateAsync(ITargetSession session, string folder, IReadOnlyList<string> paths, CancellationToken cancellationToken)
     {
         var scripts = new List<ScriptValidation>();
         foreach (var path in paths)
-            scripts.Add(new ScriptValidation(path, await ValidateScriptAsync(session, Path.Combine(folder, path))));
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            scripts.Add(new ScriptValidation(path, await ValidateScriptAsync(session, Path.Combine(folder, path), cancellationToken)));
+        }
         return new Validation(time.GetUtcNow(), scripts);
     }
 
-    private static async Task<string?> ValidateScriptAsync(ITargetSession session, string path)
+    private static async Task<string?> ValidateScriptAsync(ITargetSession session, string path, CancellationToken cancellationToken)
     {
         try
         {
-            foreach (var batch in ScriptFile.Split(await ScriptFile.ReadAsync(path)))
+            foreach (var batch in ScriptFile.Split(await ScriptFile.ReadAsync(path, cancellationToken)))
             {
                 // A batch that turns PARSEONLY off would execute during a Validation, so it is never sent (ADR-0003).
                 if (ScriptFile.ParseOnlyLine(batch.Sql) is { } line)
                     return $"Line {batch.StartLine + line - 1} (batch {batch.Number}): PARSEONLY is not allowed in a Script. Validate never sends this batch.";
-                if (await session.ParseBatchAsync(batch.Sql) is { } failure) return batch.ErrorText(failure);
+                if (await session.ParseBatchAsync(batch.Sql, cancellationToken) is { } failure) return batch.ErrorText(failure);
             }
             return null;
         }
-        catch (NotSupportedException ex)
+        catch (Exception ex) when (ex is NotSupportedException or IOException or UnauthorizedAccessException)
         {
-            return ex.Message;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return ex is FileNotFoundException or DirectoryNotFoundException ? $"File not found: {path}" : ex.Message;
+            return ScriptError(ex, path);
         }
     }
 }

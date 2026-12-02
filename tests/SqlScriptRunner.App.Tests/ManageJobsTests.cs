@@ -97,6 +97,40 @@ public sealed class ManageJobsTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Save_and_a_pass_move_the_job_to_the_top_of_the_list_and_keep_it_selected()
+    {
+        var viewModel = ViewModel();
+        screens.MainWindow(viewModel);
+        // After the window, which sets the real dialogs.
+        var unsavedAsked = 0;
+        viewModel.AskUnsaved = () =>
+        {
+            unsavedAsked++;
+            return Task.FromResult(UnsavedChoice.Cancel);
+        };
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw");
+        var nightly = Job(viewModel, "Nightly maintenance");
+        viewModel.SelectedJob = nightly;
+
+        nightly.SetupName = "Nightly";
+        nightly.SaveCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(["Nightly", "Release 44", "Hotfix 43.2"], viewModel.Jobs.Select(j => j.Name));
+        Assert.Same(nightly, viewModel.SelectedJob);
+
+        var hotfix = Job(viewModel, "Hotfix 43.2");
+        viewModel.SelectedJob = hotfix;
+        await hotfix.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(["Hotfix 43.2", "Nightly", "Release 44"], viewModel.Jobs.Select(j => j.Name));
+        Assert.Same(hotfix, viewModel.SelectedJob);
+        Assert.Equal(viewModel.Jobs.Select(j => j.Job.Id), screens.Runner.Jobs().Select(j => j.Id));
+        Assert.Equal(0, unsavedAsked); // moving a row does not look like a change of Job
+    }
+
+    [AvaloniaFact]
     public async Task Delete_asks_first_then_deletes_the_job_with_its_history_and_opens_the_next_job()
     {
         var viewModel = ViewModel();
@@ -162,6 +196,20 @@ public sealed class ManageJobsTests : IDisposable
 
         Assert.False(reopened.HasError);
         Assert.Null(Job(new MainViewModel(screens.Runner), "Release 44").LastError);
+    }
+
+    [AvaloniaFact]
+    public async Task An_unexpected_error_marks_the_job_and_the_app_goes_on()
+    {
+        var viewModel = ViewModel();
+        viewModel.AskPassword = _ => throw new TimeoutException("The Sign in dialog did not answer.");
+        var job = viewModel.SelectedJob!;
+
+        await job.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal("The Pass stopped on an unexpected error. The Sign in dialog did not answer.", job.LastError);
+        Assert.False(job.Starting);
+        Assert.True(job.StartCommand.CanExecute(null));
     }
 
     [AvaloniaFact]

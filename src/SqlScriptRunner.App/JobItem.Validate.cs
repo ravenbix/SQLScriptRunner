@@ -72,12 +72,13 @@ public sealed partial class JobItem
         if (!await owner.ConfirmUnsavedAsync() || !CanValidate()) return;
         Validating = true;
         ValidationError = null;
+        var stop = validateStop = new CancellationTokenSource();
         try
         {
             // The core's file and database work runs off the UI thread; the Sign in dialog comes back to it.
             var id = Job.Id;
-            if (await Task.Run(() => owner.Runner.ValidateAsync(id, connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection))))
-                is { } validation)
+            if (await Task.Run(() => owner.Runner.ValidateAsync(id, connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection)),
+                    stop.Token)) is { } validation)
                 Show(validation);
         }
         catch (Exception ex) when (ex is TargetConnectionException or InvalidOperationException or IOException)
@@ -89,6 +90,9 @@ public sealed partial class JobItem
             Validating = false;
         }
     }
+
+    // Stops the Validation in progress when the app closes. Not disposed: it has no timer.
+    private CancellationTokenSource? validateStop;
 
     private void Show(Validation validation)
     {

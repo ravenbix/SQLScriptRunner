@@ -206,9 +206,8 @@ internal sealed class Store
     public Job AddJob(string name, long connectionId, string database, string folder)
     {
         using var db = Open();
-        var id = Insert(db, $"insert into job (name, connection_id, database, folder, activity) values ($0, $1, $2, $3, {NextActivity})",
-            name, connectionId, database, folder);
-        return new Job(id, name, connectionId, database, folder);
+        var job = new Job(0, name, connectionId, database, folder);
+        return job with { Id = InsertJob(db, job) };
     }
 
     public List<Job> Jobs(long? id = null)
@@ -233,9 +232,7 @@ internal sealed class Store
         using var db = Open();
         using var tx = db.BeginTransaction();
         Command(db, "delete from exclusion where job_id = $0", job.Id).ExecuteNonQuery();
-        // Matching ignores case but the primary key does not: keep one row per file.
-        foreach (var path in job.Exclusions.Distinct(StringComparer.OrdinalIgnoreCase))
-            Command(db, "insert into exclusion (job_id, path) values ($0, $1)", job.Id, path).ExecuteNonQuery();
+        InsertExclusions(db, job.Id, job.Exclusions);
         Command(db, $"""
             update job set name = $1, connection_id = $2, database = $3, folder = $4, file_pattern = $5, include_subfolders = $6,
                 threads = $7, stop_on_failure = $8, validate_before_running = $9, activity = {NextActivity}
@@ -249,16 +246,10 @@ internal sealed class Store
     /// <summary>Adds a Job with the same definition, Exclusions and Overrides under a new name. Returns its id.</summary>
     public long CopyJob(long id, string name)
     {
+        var job = Jobs(id).Single() with { Name = name };
         using var db = Open();
         using var tx = db.BeginTransaction();
-        var copy = Insert(db, $"""
-            insert into job (name, connection_id, database, folder, file_pattern, include_subfolders, threads, stop_on_failure,
-                validate_before_running, activity)
-            select $1, connection_id, database, folder, file_pattern, include_subfolders, threads, stop_on_failure,
-                validate_before_running, {NextActivity}
-            from job where id = $0
-            """, id, name);
-        Command(db, "insert into exclusion (job_id, path) select $1, path from exclusion where job_id = $0", id, copy).ExecuteNonQuery();
+        var copy = InsertJob(db, job);
         tx.Commit();
         return copy;
     }
@@ -306,7 +297,8 @@ internal sealed class Store
 
     /// <summary>
     /// Adds the Connections, except those in <paramref name="reuse"/> (file id to existing id), and the Jobs, in one transaction. A name
-    /// that exists gets " (<paramref name="stamp"/>)" added. Returns the ids of the added Jobs.
+    /// that exists, also one added before in this import, gets " (<paramref name="stamp"/>)" added, with a number from the second.
+    /// Returns the ids of the added Jobs.
     /// </summary>
     /// <exception cref="InvalidDataException">A Job's Connection is not given; nothing is added.</exception>
     public List<long> Import(IEnumerable<Connection> connections, IReadOnlyDictionary<long, long> reuse, IEnumerable<Job> jobs, string stamp)
@@ -325,22 +317,40 @@ internal sealed class Store
         foreach (var job in jobs)
         {
             if (!ids.TryGetValue(job.ConnectionId, out var connectionId)) throw new InvalidDataException($"The Connection of the Job {job.Name} is not in the file.");
-            var id = Insert(db, $"""
-                insert into job (name, connection_id, database, folder, file_pattern, include_subfolders, threads, stop_on_failure,
-                    validate_before_running, activity)
-                values ($0, $1, $2, $3, $4, $5, $6, $7, $8, {NextActivity})
-                """, Unique(db, "job", job.Name, stamp), connectionId, job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders,
-                job.Overrides.Threads, job.Overrides.StopOnFailure, job.Overrides.ValidateBeforeRunning);
-            foreach (var path in job.Exclusions.Distinct(StringComparer.OrdinalIgnoreCase))
-                Command(db, "insert into exclusion (job_id, path) values ($0, $1)", id, path).ExecuteNonQuery();
-            added.Add(id);
+                added.Add(InsertJob(db, job with { Name = Unique(db, "job", job.Name, stamp), ConnectionId = connectionId }));
         }
         tx.Commit();
         return added;
     }
 
-    private static string Unique(SqliteConnection db, string table, string name, string stamp) =>
-        Command(db, $"select 1 from {table} where name = $0", name).ExecuteScalar() is null ? name : $"{name} ({stamp})";
+    /// <summary>Adds the Job under a new id, with its Exclusions and the most recent activity. Returns its id.</summary>
+    private static long InsertJob(SqliteConnection db, Job job)
+    {
+        var id = Insert(db, $"""
+            insert into job (name, connection_id, database, folder, file_pattern, include_subfolders, threads, stop_on_failure,
+                validate_before_running, activity)
+            values ($0, $1, $2, $3, $4, $5, $6, $7, $8, {NextActivity})
+            """, job.Name, job.ConnectionId, job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders,
+            job.Overrides.Threads, job.Overrides.StopOnFailure, job.Overrides.ValidateBeforeRunning);
+        InsertExclusions(db, id, job.Exclusions);
+        return id;
+    }
+
+    // Matching ignores case but the primary key does not: keep one row per file.
+    private static void InsertExclusions(SqliteConnection db, long jobId, IEnumerable<string> exclusions)
+    {
+        foreach (var path in exclusions.Distinct(StringComparer.OrdinalIgnoreCase))
+            Command(db, "insert into exclusion (job_id, path) values ($0, $1)", jobId, path).ExecuteNonQuery();
+    }
+
+    // Items added earlier in the same import count too, so two that clash get "(stamp)" and "(stamp 2)".
+    private static string Unique(SqliteConnection db, string table, string name, string stamp)
+    {
+        var unique = name;
+        for (var n = 1; Command(db, $"select 1 from {table} where name = $0", unique).ExecuteScalar() is not null; n++)
+            unique = n == 1 ? $"{name} ({stamp})" : $"{name} ({stamp} {n})";
+        return unique;
+    }
 
     public string? LastError(long jobId)
     {
@@ -377,15 +387,7 @@ internal sealed class Store
         Command(db, $"update job set activity = {NextActivity} where id = $0", job.Id).ExecuteNonQuery();
         for (var i = 0; i < paths.Count; i++)
             Command(db, "insert into script (execution_id, ordinal, path) values ($0, $1, $2)", id, i, paths[i]).ExecuteNonQuery();
-        Command(db, """
-            insert into pass (execution_id, number, kind, started_at, os_user, server_login, server_name, database_name)
-            values ($0, $1, $2, $3, $4, $5, $6, $7)
-            """,
-            id, pass.Number, pass.Kind.ToString(), pass.StartedAt.ToString("O"), pass.OsUser, pass.ServerLogin, pass.ServerName, pass.DatabaseName)
-            .ExecuteNonQuery();
-        for (var i = 0; i < paths.Count; i++)
-            Command(db, "insert into attempt (execution_id, ordinal, pass, status) values ($0, $1, $2, $3)",
-                id, i, pass.Number, nameof(ScriptStatus.Queued)).ExecuteNonQuery();
+        InsertPass(db, id, pass, Enumerable.Range(0, paths.Count));
         tx.Commit();
         return new Execution(id, job.Id, (int)number, connection.Name, connection.Server, job.Database,
             paths.Select(path => new Script(path, ScriptStatus.Queued, Pass: pass.Number)).ToList(), [pass], settings, null,
@@ -400,6 +402,16 @@ internal sealed class Store
     {
         using var db = Open();
         using var tx = db.BeginTransaction();
+        InsertPass(db, executionId, pass, ordinals);
+        Command(db, "update execution set result = null where id = $0", executionId).ExecuteNonQuery();
+        Command(db, $"update job set activity = {NextActivity} where id = (select job_id from execution where id = $0)", executionId)
+            .ExecuteNonQuery();
+        tx.Commit();
+    }
+
+    /// <summary>Adds the Pass with a Queued Attempt for each Script at the given ordinals.</summary>
+    private static void InsertPass(SqliteConnection db, long executionId, Pass pass, IEnumerable<int> ordinals)
+    {
         Command(db, """
             insert into pass (execution_id, number, kind, started_at, os_user, server_login, server_name, database_name)
             values ($0, $1, $2, $3, $4, $5, $6, $7)
@@ -409,10 +421,6 @@ internal sealed class Store
         foreach (var ordinal in ordinals)
             Command(db, "insert into attempt (execution_id, ordinal, pass, status) values ($0, $1, $2, $3)",
                 executionId, ordinal, pass.Number, nameof(ScriptStatus.Queued)).ExecuteNonQuery();
-        Command(db, "update execution set result = null where id = $0", executionId).ExecuteNonQuery();
-        Command(db, $"update job set activity = {NextActivity} where id = (select job_id from execution where id = $0)", executionId)
-            .ExecuteNonQuery();
-        tx.Commit();
     }
 
     /// <summary>

@@ -7,7 +7,7 @@ using SqlScriptRunner.Core;
 namespace SqlScriptRunner.App;
 
 /// <summary>A Job in the job list, with its Setup form, the Execution that the Execution tab shows, and its History.</summary>
-public sealed partial class JobItem : ObservableObject
+public sealed partial class JobItem : SaveBarScreen<Job>
 {
     private readonly MainViewModel owner;
     private readonly Editor<Job> editor;
@@ -101,7 +101,7 @@ public sealed partial class JobItem : ObservableObject
 
     // Setup: edits show at once and take effect only on Save (US-14).
 
-    public IEditor Editor => editor;
+    protected override Editor<Job> SaveBarEditor => editor;
 
     [ObservableProperty] public partial string SetupName { get; set; } = "";
 
@@ -133,14 +133,10 @@ public sealed partial class JobItem : ObservableObject
         SetupSettings.Refresh();
     }
 
-    public bool IsDirty => editor.HasChanges;
-    public string SaveStateText => editor.Status;
-
     /// <summary>Why the last Save did not save; else null.</summary>
     [ObservableProperty] public partial string? SaveError { get; private set; }
 
-    public string SaveTip => IsDirty ? "Save the changes. Validate and the next Pass use them." : "Unavailable: there are no unsaved changes.";
-    public string DiscardTip => IsDirty ? "Return every field to its last saved value." : "Unavailable: there are no unsaved changes.";
+    protected override string SaveAction => "Save the changes. Validate and the next Pass use them.";
 
     // Any edit on the form can change whether there are unsaved changes.
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
@@ -152,10 +148,7 @@ public sealed partial class JobItem : ObservableObject
             OnPropertyChanged(nameof(ValidateTip));
             ValidateCommand.NotifyCanExecuteChanged();
         }
-        if (e.PropertyName?.StartsWith("Setup", StringComparison.Ordinal) != true) return;
-        foreach (var name in new[] { nameof(IsDirty), nameof(SaveStateText), nameof(SaveTip), nameof(DiscardTip) }) OnPropertyChanged(name);
-        SaveCommand.NotifyCanExecuteChanged();
-        DiscardCommand.NotifyCanExecuteChanged();
+        if (e.PropertyName?.StartsWith("Setup", StringComparison.Ordinal) == true) ShowSaveState();
     }
 
     // No Connection chosen is ConnectionId 0, so it differs from the saved Job and Save reports it.
@@ -178,6 +171,7 @@ public sealed partial class JobItem : ObservableObject
         Job = owner.Runner.UpdateJob(draft);
         Connection = owner.Connections.Single(c => c.Id == draft.ConnectionId);
         RefreshFolder();
+        owner.SortJobs();
         return Job;
     }
 
@@ -196,12 +190,6 @@ public sealed partial class JobItem : ObservableObject
     }
 
     private bool showing;
-
-    [RelayCommand(CanExecute = nameof(IsDirty))]
-    private void Save() => editor.Save();
-
-    [RelayCommand(CanExecute = nameof(IsDirty))]
-    private void Discard() => editor.Discard();
 
     [RelayCommand]
     private async Task Browse()
@@ -332,8 +320,10 @@ public sealed partial class JobItem : ObservableObject
 
     /// <summary>True from Start, Resume or Rerun selected until the Pass ends, including while the password is asked.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StartTip), nameof(DeleteTip), nameof(ResumeTip), nameof(RerunSelectedTip))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand), nameof(ResumeCommand), nameof(RerunSelectedCommand))]
+    [NotifyPropertyChangedFor(nameof(StartTip), nameof(DeleteTip), nameof(ResumeTip), nameof(RerunSelectedTip), nameof(CancelTip),
+        nameof(ForceStopTip))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand), nameof(ResumeCommand), nameof(RerunSelectedCommand),
+        nameof(CancelCommand), nameof(ForceStopCommand))]
     public partial bool Starting { get; private set; }
 
     public bool HasExecution => Execution is not null;
@@ -395,7 +385,7 @@ public sealed partial class JobItem : ObservableObject
     public string StoppingText =>
         Execution is not { Result: null } execution ? ""
         : StopRequest ?? (execution.Settings.StopOnFailure
-            && execution.Scripts.FirstOrDefault(s => s.Status == ScriptStatus.Failed && s.Pass == execution.Passes[^1].Number) is { } failure
+            && execution.LatestPassScripts.FirstOrDefault(s => s.Status == ScriptStatus.Failed) is { } failure
                 ? $"Stopping because {failure.Path} failed…"
                 : "");
 
@@ -426,59 +416,63 @@ public sealed partial class JobItem : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(CancelCommand), nameof(ForceStopCommand))]
     public partial string? StopRequest { get; private set; }
 
-    private bool CanCancel() => !IsPast && InProgress && StopRequest is null;
+    // Also while the Pass signs in, validates or asks about the same Target: then it stops before it records anything.
+    private bool CanCancel() => !IsPast && (Starting || InProgress) && StopRequest is null;
 
-    private bool CanForceStop() => !IsPast && InProgress && StopRequest != ForceStopping;
+    private bool CanForceStop() => !IsPast && (Starting || InProgress) && StopRequest != ForceStopping;
 
     public string CancelTip => IsPast ? PastUnavailable
-        : !InProgress ? "Unavailable: no Pass is in progress."
+        : !Starting && !InProgress ? "Unavailable: no Pass is in progress."
         : StopRequest is not null ? "Unavailable: the Pass is already stopping."
         : "Stop the Pass after you confirm: no new Script starts, running Scripts finish and queued Scripts are Cancelled.";
 
     public string ForceStopTip => IsPast ? PastUnavailable
-        : !InProgress ? "Unavailable: no Pass is in progress."
+        : !Starting && !InProgress ? "Unavailable: no Pass is in progress."
         : StopRequest == ForceStopping ? "Unavailable: the Pass is already force stopping."
         : "Stop the Pass now, after you confirm: running Scripts are cancelled part-way and fail, and queued Scripts are Cancelled.";
 
     [RelayCommand(CanExecute = nameof(CanCancel))]
     private async Task Cancel()
     {
-        if (Execution is not { } execution || !await owner.AskConfirm(CancelQuestion) || !CanCancel()) return;
+        if (!await owner.AskConfirm(CancelQuestion) || !CanCancel()) return;
         StopRequest = Cancelling;
-        await Task.Run(() => owner.Runner.Cancel(execution.Id));
+        var stop = passStop;
+        await Task.Run(() => stop?.Cancel()); // the core cancels a recorded Pass like Cancel
     }
 
     [RelayCommand(CanExecute = nameof(CanForceStop))]
     private async Task ForceStop()
     {
-        if (Execution is not { } execution || !await owner.AskConfirm(ForceStopQuestion) || !CanForceStop()) return;
-        StopRequest = ForceStopping;
-        await Task.Run(() => owner.Runner.ForceStop(execution.Id));
+        if (!await owner.AskConfirm(ForceStopQuestion) || !CanForceStop()) return;
+        await ForceStopNowAsync();
     }
 
-    /// <summary>Force stops the Pass, also one that is still connecting, and completes when it has ended. For closing the app.</summary>
-    internal async Task ForceStopForCloseAsync()
+    /// <summary>Stops a Pass that has not recorded its Execution yet, so no Script starts; else force stops it.</summary>
+    private async Task ForceStopNowAsync()
     {
         StopRequest = ForceStopping;
-        long? stopped = null;
-        // A Pass that is still connecting has no Execution yet; it is force stopped when it reports one.
-        while (passTask is { IsCompleted: false } pass)
-        {
-            if ((Volatile.Read(ref latest) ?? Execution) is { Result: null } execution && execution.Id != stopped)
-            {
-                stopped = execution.Id;
-                await Task.Run(() => owner.Runner.ForceStop(execution.Id));
-            }
-            await Task.WhenAny(pass, Task.Delay(100));
-        }
+        var stop = passStop;
+        await Task.Run(() => stop?.Cancel());
+        // Read after the stop: a Pass recorded before it has reported its Execution by then, and one recorded after it starts no Script.
+        if ((Volatile.Read(ref latest) ?? current) is { Result: null } execution) await Task.Run(() => owner.Runner.ForceStop(execution.Id));
     }
+
+    /// <summary>Force stops the Pass, also one that is still signing in, and completes when it has ended. For closing the app.</summary>
+    internal async Task ForceStopForCloseAsync()
+    {
+        await ForceStopNowAsync();
+        if (passTask is { } pass) await ((Task)pass).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    /// <summary>Stops the Validation in progress, if any. For closing the app: a Validation changes nothing, so it stops without a question.</summary>
+    internal void StopValidate() => validateStop?.Cancel();
 
     public double Progress => Scripts.Count == 0 ? 0 : 100.0 * Finished / Scripts.Count;
     public string ProgressPercentText => $"{Progress:0}%";
     public string ProgressText => $"{Finished} of {Scripts.Count} Scripts finished";
 
     public string PassText => Execution?.Passes is [.., var pass]
-        ? $"Pass {pass.Number}: {(pass.Kind == PassKind.RerunSelected ? "Rerun selected" : pass.Kind)}, " +
+        ? $"Pass {pass.Number}: {PassItem.KindText(pass.Kind)}, " +
           $"started {pass.StartedAt.ToLocalTime():HH:mm:ss} by {pass.OsUser} as {pass.ServerLogin}"
         : "";
 
@@ -554,7 +548,7 @@ public sealed partial class JobItem : ObservableObject
     private async Task Start()
     {
         if (!await owner.ConfirmUnsavedAsync() || !CanStart()) return; // a saved folder can be missing
-        await RunPassAsync((askPassword, progress, confirm) => owner.Runner.StartAsync(Job.Id, askPassword, progress, confirm));
+        await RunPassAsync((askPassword, progress, confirm, stop) => owner.Runner.StartAsync(Job.Id, askPassword, progress, confirm, stop));
     }
 
     // Resume and Rerun selected: only on the most recent Execution, which is the one shown, after it has Failed or Cancelled Scripts.
@@ -579,24 +573,31 @@ public sealed partial class JobItem : ObservableObject
 
     public string RerunSelectedTip => RerunUnavailable ?? (RerunPaths.Count is var n && n == 0
         ? "Unavailable: select one or more Failed or Cancelled Scripts. Use Ctrl or Shift to select more than one."
-        : $"Run the {n} selected Failed or Cancelled Script{(n == 1 ? "" : "s")} again in a new Pass, with the values that this Execution recorded.");
+        : $"Run the {n} selected Failed or Cancelled {HistoryItem.Plural(n, "Script")} again in a new Pass, with the values that this Execution recorded.");
 
+    /// <summary>Asks about unsaved changes first (US-14), then resumes.</summary>
     [RelayCommand(CanExecute = nameof(CanRerun))]
-    private Task Resume()
+    private async Task Resume()
     {
+        if (!await owner.ConfirmUnsavedAsync() || !CanRerun()) return;
         var id = Execution!.Id;
-        return RunPassAsync((askPassword, progress, confirm) => owner.Runner.ResumeAsync(id, askPassword, progress, confirm));
+        await RunPassAsync((askPassword, progress, confirm, stop) => owner.Runner.ResumeAsync(id, askPassword, progress, confirm, stop));
     }
 
+    /// <summary>Asks about unsaved changes first (US-14), then reruns the selected Failed and Cancelled Scripts.</summary>
     [RelayCommand(CanExecute = nameof(CanRerunSelected))]
-    private Task RerunSelected()
+    private async Task RerunSelected()
     {
+        if (!await owner.ConfirmUnsavedAsync() || !CanRerunSelected()) return;
         var (id, paths) = (Execution!.Id, RerunPaths);
-        return RunPassAsync((askPassword, progress, confirm) => owner.Runner.RerunSelectedAsync(id, paths, askPassword, progress, confirm));
+        await RunPassAsync((askPassword, progress, confirm, stop) => owner.Runner.RerunSelectedAsync(id, paths, askPassword, progress, confirm, stop));
     }
 
     // The Pass that runs now, from its start until it ends; else null or completed.
     private Task<Execution?>? passTask;
+
+    // Stops the Pass that runs now: see ScriptRunner.StartAsync. Not disposed: it has no timer, and a stop can come at any moment.
+    private CancellationTokenSource? passStop;
 
     /// <summary>Asks to continue a Pass on the Target of another Job's Active pass.</summary>
     internal static string SameTargetQuestion(string warning) =>
@@ -604,26 +605,30 @@ public sealed partial class JobItem : ObservableObject
 
     /// <summary>Opens the Execution tab and runs a Pass, showing its progress.</summary>
     private async Task RunPassAsync(
-        Func<Func<Connection, Task<string?>>, IProgress<Execution>, Func<string, Task<bool>>, Task<Execution?>> run)
+        Func<Func<Connection, Task<string?>>, IProgress<Execution>, Func<string, Task<bool>>, CancellationToken, Task<Execution?>> run)
     {
         owner.JobTab = MainViewModel.ExecutionTab;
-        Starting = true;
         StopRequest = null;
         latest = null;
+        var stop = passStop = new CancellationTokenSource();
+        Starting = true;
         clock ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => Refresh());
         clock.Start();
+        string? unexpected = null;
         try
         {
             // The core's file and database work runs off the UI thread; the Sign in and same-Target dialogs come back to it.
             passTask = Task.Run(() => run(connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection)), new Latest(this),
-                warning => Dispatcher.UIThread.InvokeAsync(() => owner.AskConfirm(SameTargetQuestion(warning)))));
+                warning => Dispatcher.UIThread.InvokeAsync(() => owner.AskConfirm(SameTargetQuestion(warning))), stop.Token));
             var execution = await passTask;
             latest = null;
             if (execution is not null) Show(execution);
         }
-        catch (Exception ex) when (ex is TargetConnectionException or InvalidOperationException or IOException)
+        catch (Exception ex)
         {
-            // The core keeps the reason on the Job; the Job header shows it below. Invalid Scripts show on the Validate tab.
+            // The core keeps the reason on the Job, also of an unexpected error; the Job header shows it below. Invalid Scripts show on
+            // the Validate tab.
+            unexpected = ex.Message;
             if (ex is ValidationFailedException failed)
             {
                 Show(failed.Validation);
@@ -634,7 +639,8 @@ public sealed partial class JobItem : ObservableObject
         {
             clock?.Stop();
             Starting = false;
-            LastError = owner.Runner.LastError(Job.Id);
+            LastError = owner.Runner.LastError(Job.Id) ?? unexpected;
+            owner.SortJobs(); // a recorded Pass is activity
         }
     }
 
@@ -672,7 +678,7 @@ public sealed partial class JobItem : ObservableObject
     private void Display(Execution execution)
     {
         Execution = execution;
-        var latestPass = execution.Passes[^1].Number;
+        var latestPass = execution.LatestPass.Number;
         if (Scripts.Count != execution.Scripts.Count || Scripts.Where((s, i) => s.Script.Path != execution.Scripts[i].Path).Any())
         {
             SelectedScript = null; // a Script of the previous list
@@ -688,16 +694,8 @@ public sealed partial class JobItem : ObservableObject
             }
         OnPropertyChanged(nameof(RerunSelectedTip));
         RerunSelectedCommand.NotifyCanExecuteChanged();
-        (running, queued, succeeded, failed, cancelled) = (0, 0, 0, 0, 0);
-        foreach (var script in execution.Scripts)
-            switch (script.Status)
-            {
-                case ScriptStatus.Running: running++; break;
-                case ScriptStatus.Queued: queued++; break;
-                case ScriptStatus.Succeeded: succeeded++; break;
-                case ScriptStatus.Failed: failed++; break;
-                case ScriptStatus.Cancelled: cancelled++; break;
-            }
+        (running, queued, succeeded, failed, cancelled) = (execution.Count(ScriptStatus.Running), execution.Count(ScriptStatus.Queued),
+            execution.Count(ScriptStatus.Succeeded), execution.Count(ScriptStatus.Failed), execution.Count(ScriptStatus.Cancelled));
         StripVersion++;
         foreach (var name in (string[])[nameof(StripVersion), nameof(Running), nameof(Queued), nameof(Succeeded), nameof(Failed), nameof(Cancelled),
             nameof(Progress), nameof(ProgressPercentText), nameof(ProgressText), nameof(ResultText), nameof(ResultKey), nameof(ListStatus),
@@ -711,9 +709,7 @@ public sealed partial class JobItem : ObservableObject
     /// <summary>Now while the Pass runs; else when the last Script of the latest Pass finished.</summary>
     private static DateTimeOffset End(Execution execution) => execution.Result is null
         ? DateTimeOffset.UtcNow
-        : execution.Scripts.Where(s => s.Pass == execution.Passes[^1].Number && s is { StartedAt: not null, Duration: not null })
-            .Select(s => s.StartedAt!.Value + s.Duration!.Value)
-            .DefaultIfEmpty(execution.Passes[^1].StartedAt).Max();
+        : HistoryItem.End(execution.LatestPassScripts, execution.LatestPass.StartedAt);
 }
 
 /// <summary>A file in the Setup list: it matches the pattern on the form. Clearing <see cref="IsIncluded"/> makes an Exclusion.</summary>

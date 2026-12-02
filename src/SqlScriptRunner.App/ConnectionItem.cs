@@ -5,7 +5,7 @@ using SqlScriptRunner.Core;
 namespace SqlScriptRunner.App;
 
 /// <summary>A Connection in the list on the Connections tab, with its form.</summary>
-public sealed partial class ConnectionItem : ObservableObject
+public sealed partial class ConnectionItem : SaveBarScreen<Connection>
 {
     private readonly MainViewModel owner;
     private readonly Editor<Connection> editor;
@@ -36,7 +36,7 @@ public sealed partial class ConnectionItem : ObservableObject
 
     // The form: edits show at once and take effect only on Save (US-14).
 
-    public IEditor Editor => editor;
+    protected override Editor<Connection> SaveBarEditor => editor;
 
     [ObservableProperty] public partial string EditName { get; set; } = "";
     [ObservableProperty] public partial string EditServer { get; set; } = "";
@@ -72,27 +72,16 @@ public sealed partial class ConnectionItem : ObservableObject
     /// <summary>The password for Test connection, and to remember on Save when Remember password is ticked. Typing it is not an edit.</summary>
     [ObservableProperty] public partial string Password { get; set; } = "";
 
-    public bool IsDirty => editor.HasChanges;
-    public string SaveStateText => editor.Status;
-
     /// <summary>Why the last Save or Delete did not happen; else null.</summary>
     [ObservableProperty] public partial string? SaveError { get; private set; }
 
-    public string SaveTip => IsDirty ? "Save the changes. Every Job on this Connection uses them." : "Unavailable: there are no unsaved changes.";
-    public string DiscardTip => IsDirty ? "Return every field to its last saved value." : "Unavailable: there are no unsaved changes.";
+    protected override string SaveAction => "Save the changes. Every Job on this Connection uses them.";
 
     // Any edit on the form can change whether there are unsaved changes.
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
         if (e.PropertyName?.StartsWith("Edit", StringComparison.Ordinal) == true) ShowSaveState();
-    }
-
-    private void ShowSaveState()
-    {
-        foreach (var name in new[] { nameof(IsDirty), nameof(SaveStateText), nameof(SaveTip), nameof(DiscardTip) }) OnPropertyChanged(name);
-        SaveCommand.NotifyCanExecuteChanged();
-        DiscardCommand.NotifyCanExecuteChanged();
     }
 
     private Connection Draft() => Connection with
@@ -122,17 +111,6 @@ public sealed partial class ConnectionItem : ObservableObject
         EditTrustServerCertificate = connection.TrustServerCertificate;
         EditSettings.Value = connection.Overrides;
     }
-
-    // A Save can leave every edit field as it was, so no field change reports the new save state.
-    [RelayCommand(CanExecute = nameof(IsDirty))]
-    private void Save()
-    {
-        editor.Save();
-        ShowSaveState();
-    }
-
-    [RelayCommand(CanExecute = nameof(IsDirty))]
-    private void Discard() => editor.Discard();
 
     /// <summary>The result of the last Test connection; empty before the first.</summary>
     [ObservableProperty] public partial string TestResult { get; private set; } = "";

@@ -1,3 +1,6 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
 namespace SqlScriptRunner.App;
 
 /// <summary>A screen whose edits show at once and take effect only on Save (US-14). It has no Avalonia types, so tests use it directly.</summary>
@@ -68,4 +71,47 @@ public sealed class Editor<T>(Func<T?> draft, Func<T, T?> save, Action<T?> show,
     }
 
     public void Discard() => show(Saved);
+}
+
+/// <summary>
+/// A screen with a save bar (US-14): whether it has unsaved changes, and Save and Discard with their tooltips. The screen calls
+/// <see cref="ShowSaveState"/> after each edit.
+/// </summary>
+public abstract partial class SaveBarScreen<T> : ObservableObject where T : class
+{
+    private const string NoChanges = "Unavailable: there are no unsaved changes.";
+
+    /// <summary>The screen's editor, made in its constructor from its draft, save and show methods.</summary>
+    protected abstract Editor<T> SaveBarEditor { get; }
+
+    /// <summary>What Save does, for its tooltip.</summary>
+    protected abstract string SaveAction { get; }
+
+    /// <summary>What Discard does, for its tooltip.</summary>
+    protected virtual string DiscardAction => "Return every field to its last saved value.";
+
+    public IEditor Editor => SaveBarEditor;
+
+    public bool IsDirty => SaveBarEditor.HasChanges;
+    public string SaveStateText => SaveBarEditor.Status;
+    public string SaveTip => IsDirty ? SaveAction : NoChanges;
+    public string DiscardTip => IsDirty ? DiscardAction : NoChanges;
+
+    protected void ShowSaveState()
+    {
+        foreach (var name in new[] { nameof(IsDirty), nameof(SaveStateText), nameof(SaveTip), nameof(DiscardTip) }) OnPropertyChanged(name);
+        SaveCommand.NotifyCanExecuteChanged();
+        DiscardCommand.NotifyCanExecuteChanged();
+    }
+
+    // A Save can leave every edit field as it was, so no field change reports the new save state.
+    [RelayCommand(CanExecute = nameof(IsDirty))]
+    private void Save()
+    {
+        SaveBarEditor.Save();
+        ShowSaveState();
+    }
+
+    [RelayCommand(CanExecute = nameof(IsDirty))]
+    private void Discard() => SaveBarEditor.Discard();
 }

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
 
 namespace SqlScriptRunner.App.Tests;
 
@@ -17,6 +18,15 @@ public sealed class WindowTests : IDisposable
         Assert.Equal((1280, 720, 1280, 720), (window.Width, window.Height, window.MinWidth, window.MinHeight));
         Assert.Equal(WindowStartupLocation.CenterScreen, window.WindowStartupLocation);
         Assert.NotNull(window.Icon);
+    }
+
+    [AvaloniaFact]
+    public void The_yes_tooltip_of_the_confirm_dialog_fits_every_question_it_asks()
+    {
+        var yes = new ConfirmDialog("The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Continue this Pass?")
+            .GetLogicalDescendants().OfType<Button>().Single(b => b.Content as string == "Yes");
+
+        Assert.DoesNotContain("undone", ToolTip.GetTip(yes) as string);
     }
 
     // On the UI thread: disposing Screens touches the dispatcher, and from a test thread that runs before the first AvaloniaFact it

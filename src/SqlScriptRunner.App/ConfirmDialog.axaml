@@ -5,7 +5,7 @@
   <StackPanel Margin="16" Spacing="12">
     <TextBlock x:Name="Question" TextWrapping="Wrap" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Yes" Classes="danger" Click="Yes" ToolTip.Tip="Do it. It cannot be undone." />
+      <Button Content="Yes" Classes="danger" Click="Yes" ToolTip.Tip="Do what the question asks." />
       <Button Content="No" IsCancel="True" IsDefault="True" Click="No" ToolTip.Tip="Stay here and change nothing" />
     </StackPanel>
   </StackPanel>
