@@ -87,6 +87,13 @@
           <TextBlock Grid.Column="5" Classes="label detail" HorizontalAlignment="Right" VerticalAlignment="Bottom" TextWrapping="Wrap" TextAlignment="Right"
                      Text="One cell for each Script, in run order." />
         </Grid>
+
+        <!-- The stopping notice, while the Pass ends -->
+        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsStopping}"
+                    ToolTip.Tip="Stop on first failure is on: no new Script starts, running Scripts finish and queued Scripts are Cancelled">
+          <Ellipse Classes="dot" Tag="Failed" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding StoppingText}" FontWeight="SemiBold" />
+        </StackPanel>
       </StackPanel>
     </Border>
 
