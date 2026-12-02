@@ -70,6 +70,87 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Asks the question with Yes and No. True for Yes. Set by the window.</summary>
     public Func<string, Task<bool>> AskConfirm { get; set; } = _ => Task.FromResult(false);
 
+    /// <summary>Shows the open file picker for an export file. Returns the chosen path, or null when cancelled. Set by the window.</summary>
+    public Func<Task<string?>> AskOpenExport { get; set; } = () => Task.FromResult<string?>(null);
+
+    /// <summary>Shows the save file picker for an export file. Returns the chosen path, or null when cancelled. Set by the window.</summary>
+    public Func<Task<string?>> AskSaveExport { get; set; } = () => Task.FromResult<string?>(null);
+
+    /// <summary>Shows the Import or Export dialog, which ticks the choice in place. True to go on. Set by the window.</summary>
+    public Func<TransferChoice, Task<bool>> AskTransfer { get; set; } = _ => Task.FromResult(false);
+
+    /// <summary>Why the last import or export failed, in a band under the header; else null.</summary>
+    [ObservableProperty] public partial string? TransferError { get; set; }
+
+    [RelayCommand]
+    private void DismissTransferError() => TransferError = null;
+
+    /// <summary>Asks which saved Jobs and Connections to export, then where, and writes the file.</summary>
+    [RelayCommand]
+    private async Task Export()
+    {
+        var choice = new TransferChoice("Export",
+            "Choose the Jobs and Connections to export. A Job brings its Connection. Login names are exported; passwords and Execution " +
+            "history never are. Saved values are exported.",
+            "Export…", "Choose where to save the file, then export",
+            Jobs.Select(j => new Pick(j.Job.Id, j.Name, $"{j.Job.Database} on {j.Connection.Name}") { IsChosen = j == SelectedJob }).ToList(),
+            Connections.Select(c => new Pick(c.Id, c.Name, $"{c.Server}, {JobItem.SignIn(c)}") { IsChosen = false }).ToList());
+        if (!await AskTransfer(choice) || choice.ChosenJobs.Count + choice.ChosenConnections.Count == 0) return;
+        if (await AskSaveExport() is not { } path) return;
+        try
+        {
+            Runner.Export(path, choice.ChosenJobs, choice.ChosenConnections);
+            TransferError = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            TransferError = $"The export failed: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// After the unsaved changes question, reads an export file, shows what it contains, and imports the chosen items in one
+    /// transaction. Imported Jobs open in the job list.
+    /// </summary>
+    [RelayCommand]
+    private async Task Import()
+    {
+        if (!await ConfirmUnsavedAsync() || await AskOpenExport() is not { } path) return;
+        ExportFile file;
+        try
+        {
+            file = ScriptRunner.ReadExport(path);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            TransferError = ex.Message;
+            return;
+        }
+        var choice = new TransferChoice("Import",
+            $"The file contains {file.Jobs.Count} Jobs and {file.Connections.Count} Connections. Choose what to import. A Job brings its " +
+            "Connection. Nothing is overwritten: a name that exists gets the date and time added. A SQL login asks for its password " +
+            "the first time it is used.",
+            "Import", "Import the ticked items in one step. If it fails, nothing is imported.",
+            file.Jobs.Select(j => new Pick(j.Id, j.Name, $"{j.Database} on {file.Connections.Single(c => c.Id == j.ConnectionId).Name}, {j.Folder}")).ToList(),
+            file.Connections.Select(c => new Pick(c.Id, c.Name, $"{c.Server}, {JobItem.SignIn(c)}", Runner.Match(c)?.Name)).ToList());
+        if (!await AskTransfer(choice)) return;
+        IReadOnlyList<Job> added;
+        try
+        {
+            added = Runner.Import(file, new ImportChoice(choice.ChosenJobs, choice.ChosenConnections,
+                choice.Connections.Where(p => p.HasMatch && p.Reuse).Select(p => p.Id).ToList()));
+        }
+        catch (InvalidDataException ex)
+        {
+            TransferError = ex.Message;
+            return;
+        }
+        TransferError = null;
+        ReloadConnections();
+        foreach (var job in added) Open(job); // the last added has the most recent activity, so it ends first, as in the store
+        if (added.Count > 0) Section = "jobs";
+    }
+
     /// <summary>The crash-recovery warning in the band under the header, or null. It stays until the user dismisses it.</summary>
     [ObservableProperty] public partial string? CrashWarning { get; set; }
 

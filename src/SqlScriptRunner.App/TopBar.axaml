@@ -1,4 +1,4 @@
-<!-- The app header: logo, title and the Jobs, Connections and Settings sections; the crash-recovery warning under it. -->
+<!-- The app header: logo, title, the Jobs, Connections and Settings sections, Import and Export; the import or export error and the crash-recovery warning under it. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:SqlScriptRunner.App"
@@ -25,6 +25,19 @@
           <Button Classes="nav" Classes.current="{Binding IsSettings}" Content="Settings" Command="{Binding GoCommand}" CommandParameter="settings"
                   ToolTip.Tip="Global defaults and appearance" />
         </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button Classes="onheader" Content="Import…" Command="{Binding ImportCommand}"
+                  ToolTip.Tip="Bring in Jobs and Connections from an export file. You see what the file contains and choose. Nothing is overwritten." />
+          <Button Classes="onheader" Content="Export…" Command="{Binding ExportCommand}"
+                  ToolTip.Tip="Save Jobs and Connections to a file for a colleague. Passwords and Execution history are never exported." />
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border x:Name="TransferBand" Classes="notice error" CornerRadius="0" BorderThickness="0,0,0,1" Padding="18,8"
+            IsVisible="{Binding TransferError, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <SelectableTextBlock Text="{Binding TransferError}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Content="Dismiss" Command="{Binding DismissTransferErrorCommand}" ToolTip.Tip="Hide this message" />
       </Grid>
     </Border>
     <Border x:Name="CrashBand" Classes="notice warn" CornerRadius="0" BorderThickness="0,0,0,1" Padding="18,8"

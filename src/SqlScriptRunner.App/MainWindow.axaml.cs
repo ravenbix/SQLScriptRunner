@@ -29,6 +29,17 @@ public sealed partial class MainWindow : Window
                 Title = "Export the Execution to CSV", SuggestedFileName = name, DefaultExtension = "csv",
                 FileTypeChoices = [new FilePickerFileType("CSV file") { Patterns = ["*.csv"] }],
             }) is { } file ? file.TryGetLocalPath() : null;
+        viewModel.AskTransfer = choice => new TransferDialog(choice).ShowDialog<bool>(this);
+        FilePickerFileType exportType = new("SQL Script Runner export") { Patterns = ["*.json"] };
+        viewModel.AskSaveExport = async () =>
+            await StorageProvider.SaveFilePickerAsync(new()
+            {
+                Title = "Export Jobs and Connections", SuggestedFileName = "SQL Script Runner export", DefaultExtension = "json",
+                FileTypeChoices = [exportType],
+            }) is { } file ? file.TryGetLocalPath() : null;
+        viewModel.AskOpenExport = async () =>
+            await StorageProvider.OpenFilePickerAsync(new() { Title = "Import Jobs and Connections", FileTypeFilter = [exportType, FilePickerFileTypes.All] })
+                is [var file, ..] ? file.TryGetLocalPath() : null;
         viewModel.ApplyAppearance = App.Apply;
         viewModel.ShowFolder = folder => Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder));
         // There is no file-system watcher: the folder state is read again when the window gets focus.
