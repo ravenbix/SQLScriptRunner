@@ -16,6 +16,8 @@ public sealed partial class MainWindow : Window
         viewModel.AskAddJob = () => new AddJobDialog(viewModel.Runner).ShowDialog<Core.Job?>(this);
         viewModel.AskPassword = connection => new SignInDialog(connection).ShowDialog<string?>(this);
         viewModel.AskUnsaved = () => new UnsavedDialog().ShowDialog<UnsavedChoice>(this);
+        viewModel.AskNewConnection = () => new ConnectionDialog(viewModel.Runner).ShowDialog<Core.Connection?>(this);
+        viewModel.AskConfirm = question => new ConfirmDialog(question).ShowDialog<bool>(this);
         viewModel.AskFolder = async () =>
             await StorageProvider.OpenFolderPickerAsync(new() { Title = "Choose the folder with the Scripts" }) is [var folder, ..]
                 ? folder.TryGetLocalPath() : null;
