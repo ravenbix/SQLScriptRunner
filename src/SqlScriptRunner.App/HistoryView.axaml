@@ -1,0 +1,94 @@
+<!-- The History tab of the selected Job: its Executions, newest first, and every Pass of the selected one. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.App"
+             x:Class="SqlScriptRunner.App.HistoryView"
+             x:DataType="local:JobItem">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding HistoryError, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <TextBlock Text="{Binding HistoryError}" TextWrapping="Wrap" />
+    </Border>
+    <Border Classes="pane" Padding="20,18" VerticalAlignment="Top" IsVisible="{Binding !HasHistory}">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="h2" Text="No Execution yet" />
+        <TextBlock Classes="muted" Text="Each Execution of this Job shows here, with every Pass. Select Start on the Execution tab to begin." />
+      </StackPanel>
+    </Border>
+    <Grid ColumnDefinitions="320,14,*" IsVisible="{Binding HasHistory}">
+      <Border Classes="pane">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="14,10,10,8">
+            <TextBlock Classes="h2" Text="Executions" VerticalAlignment="Center" ToolTip.Tip="Every Execution of this Job, newest first" />
+            <Button Grid.Column="1" Content="Delete all…" Command="{Binding DeleteAllExecutionsCommand}" ToolTip.Tip="{Binding DeleteAllTip}" />
+          </Grid>
+          <ListBox x:Name="Executions" Classes="plain" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedHistory}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:HistoryItem">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="2" Margin="0,3"
+                      ToolTip.Tip="Double-click to open this Execution on the Execution tab">
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                  <Border Grid.Column="1" Classes="pill" Tag="{Binding ResultKey}"
+                          ToolTip.Tip="The result of this Execution. It comes from each Script's latest Attempt.">
+                    <TextBlock Text="{Binding ResultText}" />
+                  </Border>
+                  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="label" Text="{Binding WhenText}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+      <Border Grid.Column="2" Classes="pane">
+        <DockPanel IsVisible="{Binding SelectedHistory, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="16,12,12,10">
+            <StackPanel Spacing="3" DataContext="{Binding SelectedHistory}" x:DataType="local:HistoryItem">
+              <TextBlock Classes="h2" Text="{Binding PassesTitle}" />
+              <TextBlock Classes="label" Text="{Binding SummaryText}" TextWrapping="Wrap"
+                         ToolTip.Tip="The Target is @@SERVERNAME and DB_NAME() as the server reported them when the latest Pass connected" />
+              <ItemsControl ItemsSource="{Binding Counts}" ToolTip.Tip="Scripts in each status, by their latest Attempt">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="local:StatusCount">
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,0">
+                      <Ellipse Classes="dot" Tag="{Binding Key}" VerticalAlignment="Center" />
+                      <TextBlock Classes="label" Text="{Binding Text}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="primary" Content="Show Scripts" VerticalAlignment="Top"
+                    Command="{Binding OpenExecutionCommand}" ToolTip.Tip="{Binding OpenExecutionTip}" />
+            <Button Grid.Column="2" Content="Export CSV…" VerticalAlignment="Top" Command="{Binding ExportCsvCommand}" ToolTip.Tip="{Binding ExportCsvTip}" />
+            <Button Grid.Column="3" Classes="danger" Content="Delete…" VerticalAlignment="Top"
+                    Command="{Binding DeleteExecutionCommand}" ToolTip.Tip="{Binding DeleteExecutionTip}" />
+          </Grid>
+          <Border Classes="rule" BorderThickness="0,1,0,0">
+            <ScrollViewer>
+              <ItemsControl ItemsSource="{Binding SelectedHistory.Passes}" Margin="16,4">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="local:PassItem">
+                    <Border Classes="rule" BorderThickness="0,0,0,1" Padding="0,10">
+                      <Grid ColumnDefinitions="*,Auto,80" RowDefinitions="Auto,Auto" RowSpacing="2">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                        <Border Grid.Column="1" Classes="pill" Tag="{Binding OutcomeKey}" ToolTip.Tip="The outcome of the Scripts that ran in this Pass">
+                          <TextBlock Text="{Binding OutcomeText}" />
+                        </Border>
+                        <TextBlock Grid.Column="2" Text="{Binding DurationText}" HorizontalAlignment="Right" FontFamily="{StaticResource Display}" FontSize="15"
+                                   ToolTip.Tip="How long the Pass took, to the end of its last Script" />
+                        <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Classes="label" Text="{Binding Detail}"
+                                   ToolTip.Tip="When the Pass started, the operating system user who started it, the sign-in the server reported, and the Scripts it ran" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Border>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</UserControl>

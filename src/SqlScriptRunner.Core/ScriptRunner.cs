@@ -85,11 +85,20 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     public Job CopyJob(long jobId, string name) => store.Jobs(store.CopyJob(jobId, name)).Single();
 
     /// <summary>Deletes the Job and its history. The caller asks the user to confirm first.</summary>
-    /// <exception cref="InvalidOperationException">The Job has an Active pass; nothing is deleted.</exception>
+    /// <exception cref="InvalidOperationException">The Job has an Active pass, or one is signing in; nothing is deleted.</exception>
     public void DeleteJob(long jobId)
     {
-        if (!store.DeleteJob(jobId))
-            throw new InvalidOperationException("The Job has a Pass in progress. Delete it after the Pass ends.");
+        // Claimed like a Pass, so no Pass starts while the Job is deleted.
+        var claimed = busyJobs.TryAdd(jobId, null);
+        try
+        {
+            if (!claimed || !store.DeleteJob(jobId))
+                throw new InvalidOperationException("The Job has a Pass in progress. Delete it after the Pass ends.");
+        }
+        finally
+        {
+            if (claimed) busyJobs.TryRemove(jobId, out _);
+        }
     }
 
     /// <summary>The error of the Job's last Pass that failed to start or ended with an error, kept until it is dismissed; else null.</summary>
@@ -136,14 +145,19 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// default threads, each in its own session. Each file is read when it starts and run batch by batch. Each Script's result is
     /// saved the moment it finishes, and every change is reported to <paramref name="progress"/>, from any thread.
     /// Returns null when the user cancels the password prompt; then nothing runs.
+    /// When another Job's Active pass has the same Target, <paramref name="confirmSameTarget"/> gets a warning and returns false to cancel;
+    /// then nothing runs and nothing is recorded. Without it the Pass runs.
     /// </summary>
-    /// <exception cref="InvalidOperationException">No Script matches; nothing was asked or run.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// No Script matches, or the Job already has an Active pass or one that is signing in; nothing was asked or run.
+    /// </exception>
     /// <exception cref="DirectoryNotFoundException">The Job's folder is not found; nothing was asked or run.</exception>
     /// <exception cref="TargetConnectionException">
     /// The connection failed, or the Connection has a <see cref="Connection.Warning"/>; no Script ran and no Execution is recorded.
     /// </exception>
     /// <remarks>A Pass that fails to start or ends with a failed Script leaves its error on the Job: see <see cref="LastError"/>.</remarks>
-    public Task<Execution?> StartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null) =>
+    public Task<Execution?> StartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null,
+        Func<string, Task<bool>>? confirmSameTarget = null) =>
         WithLastErrorAsync(jobId, () =>
         {
             var job = store.Jobs(jobId).Single();
@@ -153,21 +167,22 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             // shortcut: settings come from the Global defaults only and the Pass runs without validation, and records that; #33
             // resolves Overrides, #30 records its setting instead.
             var settings = store.GlobalDefaults() with { ValidateBeforeRunning = false };
-            return RunPassAsync(connection, job.Database, job.Folder, PassKind.Start, askPassword, progress,
+            return RunPassAsync(jobId, connection, job.Database, job.Folder, PassKind.Start, askPassword, confirmSameTarget, progress,
                 pass => store.AddExecution(job, connection, paths, settings, pass));
         });
 
     /// <summary>
     /// Starts a Resume Pass of the Execution: like <see cref="StartAsync"/>, but it runs only the Failed and Cancelled Scripts, each in a
     /// new Attempt, with the script list, Connection, database and settings that the Execution recorded. Succeeded Scripts keep their
-    /// status. Returns null when the user cancels the password prompt; then nothing runs.
+    /// status. Returns null when the user cancels the password prompt or the same-Target warning; then nothing runs.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The Execution is not the Job's most recent, has a Pass in progress, or has no Failed or Cancelled Script; nothing ran.
     /// </exception>
     /// <exception cref="TargetConnectionException">The connection failed; no Script ran and no Pass is recorded.</exception>
-    public Task<Execution?> ResumeAsync(long executionId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null) =>
-        RerunAsync(executionId, PassKind.Resume, _ => true, askPassword, progress);
+    public Task<Execution?> ResumeAsync(long executionId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null,
+        Func<string, Task<bool>>? confirmSameTarget = null) =>
+        RerunAsync(executionId, PassKind.Resume, _ => true, askPassword, confirmSameTarget, progress);
 
     /// <summary>
     /// Starts a Rerun selected Pass of the Execution: like <see cref="ResumeAsync"/>, but it runs only the chosen Scripts that are Failed or
@@ -175,14 +190,14 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// </summary>
     /// <exception cref="InvalidOperationException">As for <see cref="ResumeAsync"/>, or no chosen Script is Failed or Cancelled.</exception>
     public Task<Execution?> RerunSelectedAsync(long executionId, IEnumerable<string> paths, Func<Connection, Task<string?>> askPassword,
-        IProgress<Execution>? progress = null)
+        IProgress<Execution>? progress = null, Func<string, Task<bool>>? confirmSameTarget = null)
     {
         var chosen = paths.ToHashSet();
-        return RerunAsync(executionId, PassKind.RerunSelected, s => chosen.Contains(s.Path), askPassword, progress);
+        return RerunAsync(executionId, PassKind.RerunSelected, s => chosen.Contains(s.Path), askPassword, confirmSameTarget, progress);
     }
 
     private Task<Execution?> RerunAsync(long executionId, PassKind kind, Func<Script, bool> chosen, Func<Connection, Task<string?>> askPassword,
-        IProgress<Execution>? progress)
+        Func<string, Task<bool>>? confirmSameTarget, IProgress<Execution>? progress)
     {
         var execution = store.GetExecution(executionId) ?? throw new InvalidOperationException("The Execution is not found.");
         return WithLastErrorAsync(execution.JobId, () =>
@@ -193,8 +208,8 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             var ordinals = execution.Scripts.Select((s, i) => (s, i))
                 .Where(x => x.s.Status is ScriptStatus.Failed or ScriptStatus.Cancelled && chosen(x.s)).Select(x => x.i).ToList();
             if (ordinals.Count == 0) throw new InvalidOperationException("No Failed or Cancelled Script is chosen.");
-            var (connection, folder) = store.Recorded(executionId);
-            return RunPassAsync(connection, connection.DefaultDatabase, folder, kind, askPassword, progress, pass =>
+            var (connection, folder, _) = store.Recorded(executionId);
+            return RunPassAsync(execution.JobId, connection, connection.DefaultDatabase, folder, kind, askPassword, confirmSameTarget, progress, pass =>
             {
                 pass = pass with { Number = execution.Passes.Count + 1 };
                 store.AddPass(executionId, pass, ordinals);
@@ -207,9 +222,14 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         });
     }
 
-    /// <summary>Keeps the error of a Pass that fails to start or ends with a failed Script on the Job: see <see cref="LastError"/>.</summary>
+    /// <summary>
+    /// Claims the Job for one Pass until it ends, and keeps the error of a Pass that fails to start or ends with a failed Script on the
+    /// Job: see <see cref="LastError"/>.
+    /// </summary>
     private async Task<Execution?> WithLastErrorAsync(long jobId, Func<Task<Execution?>> run)
     {
+        // In this process only: one instance runs for each data folder. Not kept as the Job's error, which belongs to the running Pass.
+        if (!busyJobs.TryAdd(jobId, null)) throw new InvalidOperationException("The Job has a Pass in progress.");
         Execution? execution;
         try
         {
@@ -219,6 +239,10 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         {
             store.SetLastError(jobId, ex is TargetConnectionException ? $"Nothing ran: the connection failed. {ex.Message}" : $"Nothing ran. {ex.Message}");
             throw;
+        }
+        finally
+        {
+            busyJobs.TryRemove(jobId, out _);
         }
         if (execution is not null) SetPassError(execution);
         return execution;
@@ -273,10 +297,11 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
 
     /// <summary>
     /// Signs in, connects once, then records the Pass with <paramref name="record"/>, which returns the Execution with the Pass's Scripts
-    /// Queued, and runs them. Returns null when the user cancels the password prompt.
+    /// Queued, and runs them. Returns null when the user cancels the password prompt or the same-Target warning.
     /// </summary>
-    private async Task<Execution?> RunPassAsync(Connection connection, string database, string folder, PassKind kind,
-        Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress, Func<Pass, Execution> record)
+    private async Task<Execution?> RunPassAsync(long jobId, Connection connection, string database, string folder, PassKind kind,
+        Func<Connection, Task<string?>> askPassword, Func<string, Task<bool>>? confirmSameTarget, IProgress<Execution>? progress,
+        Func<Pass, Execution> record)
     {
         if (connection.Warning is { } warning) throw new TargetConnectionException(warning);
         var password = connection.SignIn == SignIn.Windows ? "" : RememberedPassword(connection.Id) ?? await askPassword(connection);
@@ -285,6 +310,15 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         SessionIdentity identity;
         await using (var session = await targetDatabase.ConnectAsync(target))
             identity = await session.IdentityAsync();
+        // Set before the warning, so two Passes that connect at once both warn.
+        busyJobs[jobId] = (identity.ServerName, identity.Database);
+        var sameTarget = busyJobs.Where(j => j.Key != jobId && j.Value is var (server, db) &&
+                server.Equals(identity.ServerName, StringComparison.OrdinalIgnoreCase) && db.Equals(identity.Database, StringComparison.OrdinalIgnoreCase))
+            .Select(j => store.Jobs(j.Key).SingleOrDefault()?.Name).OfType<string>().ToList();
+        if (sameTarget.Count > 0 && confirmSameTarget is not null && !await confirmSameTarget(
+                $"The Job{(sameTarget.Count == 1 ? "" : "s")} {string.Join(", ", sameTarget)} {(sameTarget.Count == 1 ? "has a Pass" : "have Passes")} " +
+                $"in progress on the same Target, {identity.ServerName}, {identity.Database}."))
+            return null;
         var execution = record(new Pass(1, kind, time.GetUtcNow(), Environment.UserName, identity.Login, identity.ServerName, identity.Database));
         var pass = execution.Passes[^1];
         var settings = execution.Settings;
@@ -355,6 +389,9 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             await Task.WhenAll(running);
         }
     }
+
+    // Each Job with a Pass from its start until it ends, including while it signs in, by Job id; with its Target once connected.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, (string Server, string Database)?> busyJobs = new();
 
     // The Active pass of each Execution, by Execution id.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ActivePass> activePasses = new();

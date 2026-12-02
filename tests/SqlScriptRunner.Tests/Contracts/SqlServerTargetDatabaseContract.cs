@@ -229,6 +229,52 @@ public sealed class SqlServerScriptFailureTests : IClassFixture<SqlServerFixture
     }
 }
 
+/// <summary>Several Jobs on the same database at once, against a real SQL Server. Skips when SSR_TEST_SQLSERVER is not set.</summary>
+public sealed class SqlServerSeveralJobsTests : IClassFixture<SqlServerFixture>, IDisposable
+{
+    private readonly SqlServerFixture fixture;
+    private readonly TempWorkspace workspace;
+
+    public SqlServerSeveralJobsTests(SqlServerFixture fixture)
+    {
+        Assert.SkipWhen(SqlServerFixture.Server is null, $"Set {SqlServerFixture.Variable} to run the SQL Server contract suite.");
+        this.fixture = fixture;
+        workspace = new();
+    }
+
+    public void Dispose() => workspace.Dispose();
+
+    [Fact]
+    public async Task A_second_job_on_the_same_database_warns_with_the_reported_target_and_runs_while_the_first_one_runs()
+    {
+        workspace.Script("slow/a.sql", "waitfor delay '00:00:05'");
+        workspace.Script("quick/a.sql", "select 1");
+        var runner = workspace.Runner(new SqlServerTargetDatabase(fixture.Template));
+        var connection = runner.AddConnection("Contract", fixture.Template.DataSource, fixture.Template.UserID, fixture.DatabaseName);
+        var slow = runner.AddJob("Slow", connection.Id, fixture.DatabaseName, Path.Combine(workspace.ScriptFolder, "slow"));
+        var quick = runner.AddJob("Quick", connection.Id, fixture.DatabaseName, Path.Combine(workspace.ScriptFolder, "quick"));
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = runner.StartAsync(slow.Id, TempWorkspace.Password(fixture.Template.Password),
+            new Reports(e => { if (e.Scripts[0].Status == ScriptStatus.Running) running.TrySetResult(); }));
+        await running.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        string? warning = null;
+
+        var second = await runner.StartAsync(quick.Id, TempWorkspace.Password(fixture.Template.Password),
+            confirmSameTarget: w => Task.FromResult((warning = w) is not null));
+
+        Assert.Equal(ExecutionResult.Succeeded, second!.Result);
+        Assert.False(first.IsCompleted);
+        var pass = second.Passes[0];
+        Assert.Equal($"The Job Slow has a Pass in progress on the same Target, {pass.ServerName}, {fixture.DatabaseName}.", warning);
+        Assert.Equal(ExecutionResult.Succeeded, (await first)!.Result);
+    }
+
+    private sealed class Reports(Action<Execution> report) : IProgress<Execution>
+    {
+        public void Report(Execution value) => report(value);
+    }
+}
+
 /// <summary>Creates a throwaway database for one test class and drops it afterwards.</summary>
 public sealed class SqlServerFixture : IAsyncLifetime
 {
