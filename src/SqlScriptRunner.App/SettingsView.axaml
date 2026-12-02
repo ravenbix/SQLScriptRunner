@@ -33,7 +33,7 @@
               <TextBlock Text="Threads" />
               <TextBlock Classes="label" Text="Scripts that run at the same time, 1 to 32" />
             </StackPanel>
-            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" FormatString="0" Value="{Binding EditThreads}" Width="110"
+            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="{x:Static local:SettingsTab.MaxThreads}" FormatString="0" Value="{Binding EditThreads}" Width="110"
                            ToolTip.Tip="How many Scripts run at the same time, each in its own session" />
           </Grid>
           <Border Classes="rule" BorderThickness="0,1,0,0" />

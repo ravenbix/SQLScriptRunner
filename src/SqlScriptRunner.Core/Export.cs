@@ -74,7 +74,7 @@ public sealed partial class ScriptRunner
             throw new InvalidDataException(NotAnExport);
         return file;
 
-        static bool ValidThreads(Overrides? overrides) => overrides is not null && overrides.Threads is null or (>= 1 and <= 32);
+        static bool ValidThreads(Overrides? overrides) => overrides is not null && overrides.Threads is null or (>= 1 and <= Settings.MaxThreads);
     }
 
     /// <summary>The Connection here with the same server, sign-in method and login name as the imported one; else null.</summary>

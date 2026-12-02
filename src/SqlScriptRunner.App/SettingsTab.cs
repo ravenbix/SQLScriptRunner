@@ -27,6 +27,9 @@ public sealed partial class SettingsTab : SaveBarScreen<Settings>
     protected override string SaveAction => "Save the Global defaults. Every Job that does not override them uses them from its next Execution.";
     protected override string DiscardAction => "Return every Global default to its last saved value.";
 
+    /// <summary><see cref="Settings.MaxThreads"/> for the threads boxes, whose maximum is a decimal.</summary>
+    public const decimal MaxThreads = Settings.MaxThreads;
+
     public string OriginalText => $"Original defaults: {Summary(Settings.Original)}";
 
     internal static string Summary(Settings s) =>

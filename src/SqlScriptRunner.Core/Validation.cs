@@ -76,13 +76,9 @@ public sealed partial class ScriptRunner
             }
             return null;
         }
-        catch (NotSupportedException ex)
+        catch (Exception ex) when (ex is NotSupportedException or IOException or UnauthorizedAccessException)
         {
-            return ex.Message;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return ex is FileNotFoundException or DirectoryNotFoundException ? $"File not found: {path}" : ex.Message;
+            return ScriptError(ex, path);
         }
     }
 }

@@ -131,7 +131,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     {
         if (threads is not { } n) return;
         ArgumentOutOfRangeException.ThrowIfLessThan(n, 1, nameof(Settings.Threads));
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(n, 32, nameof(Settings.Threads));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(n, Settings.MaxThreads, nameof(Settings.Threads));
     }
 
     /// <summary>Light, Dark or System. It applies at once and changes no Job, so it is saved apart from the Global defaults.</summary>
@@ -562,9 +562,13 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         // Any other error too, for example a broken connection while it rolls back: the Script fails with it and the Pass goes on.
         catch (Exception ex)
         {
-            return ex is FileNotFoundException or DirectoryNotFoundException ? $"File not found: {path}" : ex.Message;
+            return ScriptError(ex, path);
         }
     }
+
+    /// <summary>The error of a Script that could not be read, validated or run, as the user reads it.</summary>
+    private static string ScriptError(Exception ex, string path) =>
+        ex is FileNotFoundException or DirectoryNotFoundException ? $"File not found: {path}" : ex.Message;
 
     // The messages of each running Attempt, by Execution id and Script path.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(long, string), MessageLog> runningMessages = new();
