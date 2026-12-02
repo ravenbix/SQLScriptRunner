@@ -103,6 +103,18 @@ public abstract class TargetDatabaseContract
     }
 
     [Fact]
+    public async Task Cancelling_a_running_batch_stops_it_and_the_session_can_still_roll_back()
+    {
+        await using var session = await Database.ConnectAsync(ValidTarget);
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => session.ExecuteBatchAsync("begin transaction; waitfor delay '00:01:00';", cancellationToken: cancel.Token));
+
+        Assert.True(await session.RollbackAsync());
+    }
+
+    [Fact]
     public async Task A_finished_batch_stays_committed_for_the_next_session()
     {
         var table = "contract_" + Guid.NewGuid().ToString("N");

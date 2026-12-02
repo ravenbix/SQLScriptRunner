@@ -26,7 +26,10 @@ public sealed class FakeTargetDatabase : ITargetDatabase
     /// <summary>Returns the name the server reports for itself (<c>@@SERVERNAME</c>). Defaults to the server the target names.</summary>
     public Func<Target, string> ServerName { get; set; } = t => t.Server;
 
-    /// <summary>Runs while a batch executes, after it is recorded and before its result. Lets a test hold batches open.</summary>
+    /// <summary>
+    /// Runs while a batch executes, after it is recorded and before its result. Lets a test hold batches open. Cancelling the batch stops
+    /// the wait.
+    /// </summary>
     public Func<string, Task> WhileRunning { get; set; } = _ => Task.CompletedTask;
 
     /// <summary>Returns true when a batch leaves a transaction open.</summary>
@@ -55,8 +58,9 @@ public sealed class FakeTargetDatabase : ITargetDatabase
         {
             lock (database.Executed) database.Executed.Add((target, sql, number));
             foreach (var line in database.Messages(sql)) onMessage?.Invoke(line);
-            await database.WhileRunning(sql);
             transactionOpen |= database.OpensTransaction(sql);
+            // Cancelling stops the batch where it waits, like a server-side cancel.
+            await database.WhileRunning(sql).WaitAsync(cancellationToken);
             return database.BatchError(sql) is { } message ? new BatchFailure(message, database.ErrorLine(sql), database.Procedure(sql)) : null;
         }
 
