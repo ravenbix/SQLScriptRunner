@@ -283,12 +283,12 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <summary>Keeps the error of the Execution's latest Pass on its Job when a Script of that Pass failed, except by a force stop.</summary>
     private void SetPassError(Execution execution)
     {
-        var pass = execution.Passes[^1];
-        if (execution.Scripts.Where(s => s.Pass == pass.Number && s.Status == ScriptStatus.Failed && s.Error != Script.ForceStopped).ToList()
-                is [var first, ..] failed)
-            store.SetLastError(execution.JobId, $"Pass {pass.Number} of Execution {execution.Number} failed: " +
-                $"{failed.Count} Script{(failed.Count == 1 ? "" : "s")} failed. First: {first.Path}");
+        if (execution.LatestPassScripts.Where(s => s.Status == ScriptStatus.Failed && s.Error != Script.ForceStopped).ToList() is [var first, ..] failed)
+            store.SetLastError(execution.JobId, $"Pass {execution.LatestPass.Number} of Execution {execution.Number} failed: " +
+                $"{Scripts(failed.Count)} failed. First: {first.Path}");
     }
+
+    private static string Scripts(int count) => $"{count} Script{(count == 1 ? "" : "s")}";
 
     /// <summary>
     /// Crash recovery: ends every Pass that the app left in progress when it closed unexpectedly. Its Running Scripts become Failed with
@@ -303,7 +303,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         foreach (var id in store.InProgressExecutionIds())
         {
             var execution = store.GetExecution(id)!;
-            var pass = execution.Passes[^1];
+            var pass = execution.LatestPass;
             var scripts = execution.Scripts.Select(s => s.Status switch
             {
                 ScriptStatus.Running => s with { Status = ScriptStatus.Failed, Error = Script.Interrupted },
@@ -311,11 +311,12 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
                 _ => s,
             }).ToArray();
             var changed = scripts.Select((s, i) => (Ordinal: i, Script: s)).Where(c => c.Script != execution.Scripts[c.Ordinal]).ToList();
+            var ended = execution with { Scripts = scripts };
             store.UpdateScripts(id, changed);
-            store.FinishPass(id, pass.Number, Result(scripts.Where(s => s.Pass == pass.Number).ToList()), Result(scripts));
+            store.FinishPass(id, pass.Number, Result(ended.LatestPassScripts.ToList()), Result(scripts));
             var (failed, cancelled) = (changed.Count(c => c.Script.Status == ScriptStatus.Failed), changed.Count(c => c.Script.Status == ScriptStatus.Cancelled));
             // Each Job that recovery changed keeps an error (US-7), also when no Script failed.
-            if (failed > 0) SetPassError(execution with { Scripts = scripts });
+            if (failed > 0) SetPassError(ended);
             else if (cancelled > 0)
                 store.SetLastError(execution.JobId, $"Pass {pass.Number} of Execution {execution.Number} was interrupted: " +
                     $"{Scripts(cancelled)} {(cancelled == 1 ? "was" : "were")} marked Cancelled.");
@@ -327,8 +328,6 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         if (lines.Count == 0) return null;
         return string.Join(" ", ["SQL Script Runner closed unexpectedly last time.", .. lines,
             .. interrupted > 0 ? ["The interrupted Scripts may be partly applied."] : Array.Empty<string>()]);
-
-        static string Scripts(int count) => $"{count} Script{(count == 1 ? "" : "s")}";
     }
 
     /// <summary>
@@ -429,7 +428,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         finally
         {
             activePasses.TryRemove(execution.Id, out _);
-            (passResult, result) = (Result(scripts.Where(s => s.Pass == pass.Number).ToList()), Result(scripts));
+            (passResult, result) = (Result((execution with { Scripts = scripts }).LatestPassScripts.ToList()), Result(scripts));
             store.FinishPass(execution.Id, pass.Number, passResult, result);
         }
         return execution with { Scripts = scripts, Passes = [.. execution.Passes.SkipLast(1), pass with { Result = passResult }], Result = result };

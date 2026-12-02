@@ -101,4 +101,13 @@ public sealed record Execution(
     Settings Settings,
     ExecutionResult? Result = null,
     string FilePattern = "*.sql",
-    bool IncludeSubfolders = true);
+    bool IncludeSubfolders = true)
+{
+    public Pass LatestPass => Passes[^1];
+
+    /// <summary>The Scripts whose latest Attempt the latest Pass made.</summary>
+    public IEnumerable<Script> LatestPassScripts => Scripts.Where(s => s.Pass == LatestPass.Number);
+
+    /// <summary>How many Scripts have the status, by their latest Attempt.</summary>
+    public int Count(ScriptStatus status) => Scripts.Count(s => s.Status == status);
+}

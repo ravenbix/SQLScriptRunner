@@ -385,7 +385,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>
     public string StoppingText =>
         Execution is not { Result: null } execution ? ""
         : StopRequest ?? (execution.Settings.StopOnFailure
-            && execution.Scripts.FirstOrDefault(s => s.Status == ScriptStatus.Failed && s.Pass == execution.Passes[^1].Number) is { } failure
+            && execution.LatestPassScripts.FirstOrDefault(s => s.Status == ScriptStatus.Failed) is { } failure
                 ? $"Stopping because {failure.Path} failed…"
                 : "");
 
@@ -472,7 +472,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>
     public string ProgressText => $"{Finished} of {Scripts.Count} Scripts finished";
 
     public string PassText => Execution?.Passes is [.., var pass]
-        ? $"Pass {pass.Number}: {(pass.Kind == PassKind.RerunSelected ? "Rerun selected" : pass.Kind)}, " +
+        ? $"Pass {pass.Number}: {PassItem.KindText(pass.Kind)}, " +
           $"started {pass.StartedAt.ToLocalTime():HH:mm:ss} by {pass.OsUser} as {pass.ServerLogin}"
         : "";
 
@@ -573,7 +573,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>
 
     public string RerunSelectedTip => RerunUnavailable ?? (RerunPaths.Count is var n && n == 0
         ? "Unavailable: select one or more Failed or Cancelled Scripts. Use Ctrl or Shift to select more than one."
-        : $"Run the {n} selected Failed or Cancelled Script{(n == 1 ? "" : "s")} again in a new Pass, with the values that this Execution recorded.");
+        : $"Run the {n} selected Failed or Cancelled {HistoryItem.Plural(n, "Script")} again in a new Pass, with the values that this Execution recorded.");
 
     /// <summary>Asks about unsaved changes first (US-14), then resumes.</summary>
     [RelayCommand(CanExecute = nameof(CanRerun))]
@@ -678,7 +678,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>
     private void Display(Execution execution)
     {
         Execution = execution;
-        var latestPass = execution.Passes[^1].Number;
+        var latestPass = execution.LatestPass.Number;
         if (Scripts.Count != execution.Scripts.Count || Scripts.Where((s, i) => s.Script.Path != execution.Scripts[i].Path).Any())
         {
             SelectedScript = null; // a Script of the previous list
@@ -694,16 +694,8 @@ public sealed partial class JobItem : SaveBarScreen<Job>
             }
         OnPropertyChanged(nameof(RerunSelectedTip));
         RerunSelectedCommand.NotifyCanExecuteChanged();
-        (running, queued, succeeded, failed, cancelled) = (0, 0, 0, 0, 0);
-        foreach (var script in execution.Scripts)
-            switch (script.Status)
-            {
-                case ScriptStatus.Running: running++; break;
-                case ScriptStatus.Queued: queued++; break;
-                case ScriptStatus.Succeeded: succeeded++; break;
-                case ScriptStatus.Failed: failed++; break;
-                case ScriptStatus.Cancelled: cancelled++; break;
-            }
+        (running, queued, succeeded, failed, cancelled) = (execution.Count(ScriptStatus.Running), execution.Count(ScriptStatus.Queued),
+            execution.Count(ScriptStatus.Succeeded), execution.Count(ScriptStatus.Failed), execution.Count(ScriptStatus.Cancelled));
         StripVersion++;
         foreach (var name in (string[])[nameof(StripVersion), nameof(Running), nameof(Queued), nameof(Succeeded), nameof(Failed), nameof(Cancelled),
             nameof(Progress), nameof(ProgressPercentText), nameof(ProgressText), nameof(ResultText), nameof(ResultKey), nameof(ListStatus),
@@ -717,9 +709,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>
     /// <summary>Now while the Pass runs; else when the last Script of the latest Pass finished.</summary>
     private static DateTimeOffset End(Execution execution) => execution.Result is null
         ? DateTimeOffset.UtcNow
-        : execution.Scripts.Where(s => s.Pass == execution.Passes[^1].Number && s is { StartedAt: not null, Duration: not null })
-            .Select(s => s.StartedAt!.Value + s.Duration!.Value)
-            .DefaultIfEmpty(execution.Passes[^1].StartedAt).Max();
+        : HistoryItem.End(execution.LatestPassScripts, execution.LatestPass.StartedAt);
 }
 
 /// <summary>A file in the Setup list: it matches the pattern on the form. Clearing <see cref="IsIncluded"/> makes an Exclusion.</summary>
