@@ -75,3 +75,26 @@ public sealed class SqlServerFixture : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 }
+
+/// <summary>
+/// Windows sign-in against a real SQL Server, such as LocalDB. Skips unless SSR_TEST_WINDOWS_SQLSERVER is set on Windows.
+/// The check that SUSER_SNAME() is the Windows user makes sure that a SQL login cannot pass it.
+/// </summary>
+public sealed class SqlServerWindowsSignInContract
+{
+    public const string Variable = "SSR_TEST_WINDOWS_SQLSERVER";
+
+    [Fact]
+    public async Task Windows_sign_in_connects_as_the_user_who_is_signed_in_to_Windows()
+    {
+        var server = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrEmpty(server) || !OperatingSystem.IsWindows(),
+            $@"Set {Variable} on Windows, for example to (localdb)\MSSQLLocalDB, to run this test.");
+        // LocalDB can take 30 s to start on the first connection.
+        var database = new SqlServerTargetDatabase(new SqlConnectionStringBuilder { TrustServerCertificate = true, ConnectTimeout = 90 });
+
+        await using var session = await database.ConnectAsync(new Target(server!, "master", "", "", SignIn: SignIn.Windows));
+
+        Assert.Equal($@"{Environment.UserDomainName}\{Environment.UserName}", (await session.IdentityAsync()).Login, ignoreCase: true);
+    }
+}
