@@ -176,30 +176,33 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             identity = await session.IdentityAsync();
         var pass = new Pass(1, PassKind.Start, time.GetUtcNow(), Environment.UserName, identity.Login, identity.ServerName, identity.Database);
 
-        // shortcut: threads come from the Global default only and the Pass runs without stop on failure or validation, and records
-        // that; #33 resolves Overrides, #25 and #30 record their settings instead.
-        var settings = store.GlobalDefaults() with { StopOnFailure = false, ValidateBeforeRunning = false };
+        // shortcut: settings come from the Global defaults only and the Pass runs without validation, and records that; #33
+        // resolves Overrides, #30 records its setting instead.
+        var settings = store.GlobalDefaults() with { ValidateBeforeRunning = false };
         var execution = store.AddExecution(job, connection, paths, settings, pass);
         progress?.Report(execution);
         var scripts = execution.Scripts.ToArray();
-        void Update(int i, Func<Script, Script> change)
+        void Update(Func<int, Script, Script> change)
         {
-            // Serialized, so snapshots and saved rows change one Script at a time, in order.
+            // Serialized, so snapshots and saved rows change together, in order.
             lock (scripts)
             {
-                scripts[i] = change(scripts[i]);
-                store.UpdateScript(execution.Id, i, scripts[i]);
+                var changed = scripts.Select((s, i) => (Ordinal: i, Script: change(i, s))).Where(c => c.Script != scripts[c.Ordinal]).ToList();
+                foreach (var (i, script) in changed) scripts[i] = script;
+                store.UpdateScripts(execution.Id, changed);
                 progress?.Report(execution with { Scripts = scripts.ToArray() });
             }
         }
-        // Scripts start in run order, each when a thread is free.
+        // Scripts start in run order, each when a thread is free. After a failure with Stop on first failure, the queued ones are
+        // Cancelled and none starts.
         using var threads = new SemaphoreSlim(settings.Threads);
         var running = new List<Task>();
         for (var i = 0; i < scripts.Length; i++)
         {
             await threads.WaitAsync();
             var index = i;
-            Update(index, s => s with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() });
+            Update((j, s) => j == index && s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() } : s);
+            if (scripts[index].Status != ScriptStatus.Running) break;
             running.Add(Task.Run(async () =>
             {
                 var messages = new MessageLog();
@@ -208,13 +211,14 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
                 try
                 {
                     var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[index].Path), messages.Add);
-                    Update(index, s => s with
+                    var stop = error is not null && settings.StopOnFailure;
+                    Update((j, s) => j == index ? s with
                     {
                         Status = error is null ? ScriptStatus.Succeeded : ScriptStatus.Failed,
                         Error = error,
                         Duration = time.GetUtcNow() - s.StartedAt,
                         Messages = messages.ToString(),
-                    });
+                    } : stop && s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Cancelled } : s);
                 }
                 finally
                 {
@@ -226,14 +230,24 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         }
         await Task.WhenAll(running);
 
-        var result = scripts.All(s => s.Status == ScriptStatus.Succeeded) ? ExecutionResult.Succeeded : ExecutionResult.Failed;
+        var result = Result(scripts);
         store.FinishPass(execution.Id, pass.Number, result, result);
         return execution with { Scripts = scripts, Passes = [pass with { Result = result }], Result = result };
     }
 
     /// <summary>
-    /// Reads one Script from disk and runs its batches in its own session. The first batch error stops the Script.
-    /// Returns the error message, or null on success.
+    /// The result of an Execution or a Pass, from each Script's latest Attempt: Failed if any Script failed for a reason other than a
+    /// force stop, else Cancelled if any Script is Cancelled or was force stopped, else Succeeded.
+    /// </summary>
+    private static ExecutionResult Result(IReadOnlyCollection<Script> scripts) =>
+        scripts.Any(s => s is { Status: ScriptStatus.Failed } && s.Error != Script.ForceStopped) ? ExecutionResult.Failed
+        : scripts.Any(s => s.Status == ScriptStatus.Cancelled || s.Error == Script.ForceStopped) ? ExecutionResult.Cancelled
+        : ExecutionResult.Succeeded;
+
+    /// <summary>
+    /// Reads one Script from disk and runs its batches in its own session, with no transaction around them, so finished batches stay
+    /// committed. The first batch error stops the Script. A transaction that the Script leaves open is rolled back before the session
+    /// closes; a Script that otherwise succeeded then fails. Returns the error message, or null on success.
     /// </summary>
     private async Task<string?> RunScriptAsync(Target target, string path, Action<string> onMessage)
     {
@@ -241,10 +255,16 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         {
             var batches = ScriptFile.Split(await ScriptFile.ReadAsync(path));
             await using var session = await targetDatabase.ConnectAsync(target);
-            foreach (var batch in batches)
-                for (var run = 0; run < batch.Count; run++)
-                    if (await session.ExecuteBatchAsync(batch.Sql, onMessage) is { } error) return batch.ErrorText(error);
-            return null;
+            var error = await RunBatchesAsync();
+            return await session.RollbackAsync() && error is null ? "Script left a transaction open; rolled back" : error;
+
+            async Task<string?> RunBatchesAsync()
+            {
+                foreach (var batch in batches)
+                    for (var run = 0; run < batch.Count; run++)
+                        if (await session.ExecuteBatchAsync(batch.Sql, onMessage) is { } failure) return batch.ErrorText(failure);
+                return null;
+            }
         }
         catch (NotSupportedException ex)
         {

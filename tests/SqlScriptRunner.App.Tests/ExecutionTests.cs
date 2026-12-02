@@ -104,7 +104,7 @@ public sealed class ExecutionTests : IDisposable
         Assert.Equal(("17%", "1 of 6 Scripts finished", "In progress", "Running"),
             (job.ProgressPercentText, job.ProgressText, job.ResultText, job.ResultKey));
         Assert.Matches($@"^Pass 1: Start, started \d\d:\d\d:\d\d by {Environment.UserName} as deploy_svc$", job.PassText);
-        Assert.Equal("Recorded at start: 2 threads, stop on first failure off, validate before running off", job.SettingsText);
+        Assert.Equal("Recorded at start: 2 threads, stop on first failure on, validate before running off", job.SettingsText);
         Assert.Equal(["Succeeded", "Running", "Running", "Queued", "Queued", "Queued"], job.Scripts.Select(s => s.StatusKey));
         Assert.Equal(["1", "1", "1", "0", "0", "0"], job.Scripts.Select(s => s.AttemptsText));
         Assert.All(job.Scripts.Skip(1).Take(2), s => Assert.Matches(@"^0:\d\d\.\d$", s.TimeText));
@@ -125,7 +125,7 @@ public sealed class ExecutionTests : IDisposable
         var job = viewModel.SelectedJob!;
         await job.StartCommand.ExecuteAsync(null);
 
-        Assert.Equal(["All 3", "Running 0", "Queued 0", "Succeeded 2", "Failed 1", "Cancelled 0"],
+        Assert.Equal(["All 3", "Running 0", "Queued 0", "Succeeded 1", "Failed 1", "Cancelled 1"],
             new[] { job.AllText, job.RunningText, job.QueuedText, job.SucceededText, job.FailedText, job.CancelledText });
         Assert.Equal(3, job.VisibleScripts.Count());
 
@@ -134,9 +134,46 @@ public sealed class ExecutionTests : IDisposable
         Assert.Equal(["002.sql"], job.VisibleScripts.Select(s => s.Path));
         Assert.True(job.FilterFailed);
 
+        job.ShowScriptsCommand.Execute("Cancelled");
+
+        Assert.Equal(["003.sql"], job.VisibleScripts.Select(s => s.Path));
+
         job.ShowScriptsCommand.Execute("All");
 
         Assert.Equal(3, job.VisibleScripts.Count());
+    }
+
+    [AvaloniaFact]
+    public async Task After_a_failure_the_band_says_it_is_stopping_until_the_running_scripts_finish()
+    {
+        var viewModel = ViewModel(scripts: 4, threads: 2);
+        // 001 fails once 002 runs; 002 finishes when the test releases it.
+        var secondRunning = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        screens.Target.BatchError = sql => sql == "select 1" ? "Deploy check failed" : null;
+        screens.Target.WhileRunning = async sql =>
+        {
+            if (sql == "select 1") await secondRunning.Task;
+            if (sql != "select 2") return;
+            secondRunning.SetResult();
+            await release.Task;
+        };
+        var job = viewModel.SelectedJob!;
+
+        var start = job.StartCommand.ExecuteAsync(null);
+        await WaitUntil(() => job.Failed == 1);
+
+        Assert.Equal("Stopping because 001.sql failed…", job.StoppingText);
+        Assert.True(job.IsStopping);
+        Assert.Equal((1, 0, 0, 1, 2), (job.Running, job.Queued, job.Succeeded, job.Failed, job.Cancelled));
+        Assert.Equal("Cancelled 2", job.CancelledText);
+        Assert.Equal(["Failed", "Running", "Cancelled", "Cancelled"], job.Scripts.Select(s => s.StatusKey));
+
+        release.SetResult();
+        await start;
+
+        Assert.False(job.IsStopping);
+        Assert.Equal(("100%", "Failed", "Failed"), (job.ProgressPercentText, job.ResultText, job.ResultKey));
     }
 
     [AvaloniaFact]

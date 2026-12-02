@@ -18,6 +18,7 @@ public sealed class FakeTargetDatabaseContract : TargetDatabaseContract
         BatchError = sql => Regex.Match(sql, @"raiserror\('([^']*)',\s*(\d+)") is { Success: true } m && int.Parse(m.Groups[2].Value) >= 11
             ? m.Groups[1].Value
             : null,
+        OpensTransaction = sql => sql.Contains("begin transaction") && !sql.Contains("commit"),
         ErrorLine = sql => sql[..sql.IndexOf("raiserror", StringComparison.Ordinal)].Count(c => c == '\n') + 1,
         Messages = sql => sql.Split(';').Select(statement =>
             Regex.Match(statement, @"print '([^']*)'") is { Success: true } print ? print.Groups[1].Value :

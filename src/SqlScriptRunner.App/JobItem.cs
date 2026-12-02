@@ -19,7 +19,7 @@ public sealed partial class JobItem : ObservableObject
     // The newest progress report that is not shown yet. The core writes it from its threads; the clock takes it.
     private Execution? latest;
 
-    private int running, queued, succeeded, failed;
+    private int running, queued, succeeded, failed, cancelled;
 
     public JobItem(Job job, Connection connection, Execution? execution, MainViewModel owner)
     {
@@ -335,9 +335,17 @@ public sealed partial class JobItem : ObservableObject
     public int Queued => queued;
     public int Succeeded => succeeded;
     public int Failed => failed;
-    // shortcut: no Script is Cancelled yet; #25 and #26 add the Cancelled status and count it here.
-    public int Cancelled => 0;
-    private int Finished => succeeded + failed + Cancelled;
+    public int Cancelled => cancelled;
+    private int Finished => succeeded + failed + cancelled;
+
+    /// <summary>The stopping notice while a Pass with Stop on first failure ends after a failure; else empty.</summary>
+    public string StoppingText =>
+        Execution is { Result: null, Settings.StopOnFailure: true } execution
+        && execution.Scripts.FirstOrDefault(s => s.Status == ScriptStatus.Failed && s.Pass == execution.Passes[^1].Number) is { } failure
+            ? $"Stopping because {failure.Path} failed…"
+            : "";
+
+    public bool IsStopping => StoppingText.Length > 0;
 
     public double Progress => Scripts.Count == 0 ? 0 : 100.0 * Finished / Scripts.Count;
     public string ProgressPercentText => $"{Progress:0}%";
@@ -471,7 +479,7 @@ public sealed partial class JobItem : ObservableObject
         else
             // An unchanged Script is the same instance, so only changed rows update.
             for (var i = 0; i < execution.Scripts.Count; i++) Scripts[i].Script = execution.Scripts[i];
-        (running, queued, succeeded, failed) = (0, 0, 0, 0);
+        (running, queued, succeeded, failed, cancelled) = (0, 0, 0, 0, 0);
         foreach (var script in execution.Scripts)
             switch (script.Status)
             {
@@ -479,12 +487,13 @@ public sealed partial class JobItem : ObservableObject
                 case ScriptStatus.Queued: queued++; break;
                 case ScriptStatus.Succeeded: succeeded++; break;
                 case ScriptStatus.Failed: failed++; break;
+                case ScriptStatus.Cancelled: cancelled++; break;
             }
         StripVersion++;
-        foreach (var name in (string[])[nameof(StripVersion), nameof(Running), nameof(Queued), nameof(Succeeded), nameof(Failed), nameof(Progress),
-            nameof(ProgressPercentText), nameof(ProgressText), nameof(ResultText), nameof(ResultKey), nameof(ListStatus),
+        foreach (var name in (string[])[nameof(StripVersion), nameof(Running), nameof(Queued), nameof(Succeeded), nameof(Failed), nameof(Cancelled),
+            nameof(Progress), nameof(ProgressPercentText), nameof(ProgressText), nameof(ResultText), nameof(ResultKey), nameof(ListStatus),
             nameof(PassTimeText), nameof(ExecutionTimeText), nameof(AllText), nameof(RunningText), nameof(QueuedText),
-            nameof(SucceededText), nameof(FailedText)])
+            nameof(SucceededText), nameof(FailedText), nameof(CancelledText), nameof(StoppingText), nameof(IsStopping)])
             OnPropertyChanged(name);
         if (!FilterAll) OnPropertyChanged(nameof(VisibleScripts));
     }

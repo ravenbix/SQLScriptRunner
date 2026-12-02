@@ -29,6 +29,12 @@ public sealed class FakeTargetDatabase : ITargetDatabase
     /// <summary>Runs while a batch executes, after it is recorded and before its result. Lets a test hold batches open.</summary>
     public Func<string, Task> WhileRunning { get; set; } = _ => Task.CompletedTask;
 
+    /// <summary>Returns true when a batch leaves a transaction open.</summary>
+    public Func<string, bool> OpensTransaction { get; set; } = _ => false;
+
+    /// <summary>The number of each session that rolled back an open transaction.</summary>
+    public List<int> RolledBack { get; } = [];
+
     /// <summary>Every batch in the order it started, with the number of the session that ran it. Sessions count from 1.</summary>
     public List<(Target Target, string Sql, int Session)> Executed { get; } = [];
 
@@ -43,16 +49,27 @@ public sealed class FakeTargetDatabase : ITargetDatabase
 
     private sealed class Session(FakeTargetDatabase database, Target target, int number) : ITargetSession
     {
+        private bool transactionOpen;
+
         public async Task<BatchFailure?> ExecuteBatchAsync(string sql, Action<string>? onMessage = null, CancellationToken cancellationToken = default)
         {
             lock (database.Executed) database.Executed.Add((target, sql, number));
             foreach (var line in database.Messages(sql)) onMessage?.Invoke(line);
             await database.WhileRunning(sql);
+            transactionOpen |= database.OpensTransaction(sql);
             return database.BatchError(sql) is { } message ? new BatchFailure(message, database.ErrorLine(sql), database.Procedure(sql)) : null;
         }
 
         public Task<SessionIdentity> IdentityAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new SessionIdentity(database.ServerLogin(target), database.ServerName(target), target.Database));
+
+        public Task<bool> RollbackAsync(CancellationToken cancellationToken = default)
+        {
+            if (!transactionOpen) return Task.FromResult(false);
+            transactionOpen = false;
+            lock (database.RolledBack) database.RolledBack.Add(number);
+            return Task.FromResult(true);
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

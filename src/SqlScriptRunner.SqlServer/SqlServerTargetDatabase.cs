@@ -79,6 +79,14 @@ public sealed class SqlServerTargetDatabase(SqlConnectionStringBuilder? template
             }
         }
 
+        public async Task<bool> RollbackAsync(CancellationToken cancellationToken = default)
+        {
+            // An error of severity 20 or higher closes the connection, and the server rolls back its transaction.
+            if (connection.State != System.Data.ConnectionState.Open) return false;
+            await using var command = new SqlCommand("select @@trancount; if @@trancount > 0 rollback;", connection);
+            return (int)(await command.ExecuteScalarAsync(cancellationToken))! > 0;
+        }
+
         public async Task<SessionIdentity> IdentityAsync(CancellationToken cancellationToken = default)
         {
             // @@SERVERNAME is null when no local server name is defined.

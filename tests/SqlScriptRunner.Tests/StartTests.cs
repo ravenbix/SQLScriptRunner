@@ -224,11 +224,13 @@ public sealed class StartTests : IDisposable
         Assert.True(Assert.Single(target.Executed).Target.TrustServerCertificate);
     }
 
-    /// <summary>A Job that runs one Script at a time, so these tests can expect Scripts in sequence.</summary>
+    /// <summary>
+    /// A Job that runs one Script at a time, so these tests can expect Scripts in sequence, and every Script runs after a failure.
+    /// </summary>
     private (ScriptRunner Runner, Job Job) DevJob()
     {
         var runner = workspace.Runner(target);
-        runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = 1 });
+        runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = 1, StopOnFailure = false });
         var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         return (runner, runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder));
     }

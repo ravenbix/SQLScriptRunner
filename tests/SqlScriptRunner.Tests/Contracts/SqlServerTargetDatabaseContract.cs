@@ -135,6 +135,76 @@ public sealed class SqlServerErrorLineTests : IClassFixture<SqlServerFixture>, I
     }
 }
 
+/// <summary>When a Script fails and what stays committed, against a real SQL Server. Skips when SSR_TEST_SQLSERVER is not set.</summary>
+public sealed class SqlServerScriptFailureTests : IClassFixture<SqlServerFixture>, IDisposable
+{
+    private readonly SqlServerFixture fixture;
+    private readonly TempWorkspace workspace;
+
+    public SqlServerScriptFailureTests(SqlServerFixture fixture)
+    {
+        Assert.SkipWhen(SqlServerFixture.Server is null, $"Set {SqlServerFixture.Variable} to run the SQL Server contract suite.");
+        this.fixture = fixture;
+        workspace = new();
+    }
+
+    public void Dispose() => workspace.Dispose();
+
+    [Fact]
+    public async Task A_batch_error_with_severity_11_fails_the_script_and_its_later_batches_do_not_run()
+    {
+        var table = Table();
+        var script = await RunAsync(
+            $"raiserror('Only information', 10, 1)\nGO\ncreate table dbo.{table} (x int)\nGO\nraiserror('Deploy check failed', 11, 1)\nGO\ndrop table dbo.{table}\n");
+
+        Assert.Equal((ScriptStatus.Failed, "Line 5 (batch 3): Deploy check failed"), (script.Status, script.Error));
+        // The batch before the error stays committed, and the one after it did not run.
+        Assert.Equal(0, await CountAsync(table));
+    }
+
+    [Fact]
+    public async Task A_failed_script_that_leaves_a_transaction_open_is_rolled_back_and_earlier_batches_stay_committed()
+    {
+        var table = Table();
+        var script = await RunAsync(
+            $"create table dbo.{table} (x int)\nGO\nbegin transaction\ninsert dbo.{table} values (1)\nGO\nraiserror('Deploy check failed', 16, 1)\n");
+
+        Assert.Equal((ScriptStatus.Failed, "Line 6 (batch 3): Deploy check failed"), (script.Status, script.Error));
+        Assert.Equal(0, await CountAsync(table));
+    }
+
+    [Fact]
+    public async Task A_script_that_leaves_a_transaction_open_is_rolled_back_and_fails()
+    {
+        var table = Table();
+        var script = await RunAsync($"create table dbo.{table} (x int)\nGO\nbegin transaction\ninsert dbo.{table} values (1)\n");
+
+        Assert.Equal((ScriptStatus.Failed, "Script left a transaction open; rolled back"), (script.Status, script.Error));
+        Assert.Equal(0, await CountAsync(table));
+    }
+
+    private static string Table() => "failure_" + Guid.NewGuid().ToString("N");
+
+    private async Task<Script> RunAsync(string sql)
+    {
+        workspace.Script("a.sql", sql);
+        var runner = workspace.Runner(new SqlServerTargetDatabase(fixture.Template));
+        var connection = runner.AddConnection("Contract", fixture.Template.DataSource, fixture.Template.UserID, fixture.DatabaseName);
+        var job = runner.AddJob("Failure", connection.Id, fixture.DatabaseName, workspace.ScriptFolder);
+        return (await runner.StartAsync(job.Id, TempWorkspace.Password(fixture.Template.Password)))!.Scripts[0];
+    }
+
+    /// <summary>The rows in the table, read in a new session. A transaction left open would hold a lock, so the read times out.</summary>
+    private async Task<int> CountAsync(string table)
+    {
+        await using var connection = new SqlConnection(
+            new SqlConnectionStringBuilder(fixture.Template.ConnectionString) { InitialCatalog = fixture.DatabaseName }.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand($"set lock_timeout 5000; select count(*) from dbo.{table};", connection);
+        return (int)(await command.ExecuteScalarAsync())!;
+    }
+}
+
 /// <summary>Creates a throwaway database for one test class and drops it afterwards.</summary>
 public sealed class SqlServerFixture : IAsyncLifetime
 {
