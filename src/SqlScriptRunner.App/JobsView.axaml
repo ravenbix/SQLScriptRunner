@@ -53,7 +53,6 @@
             <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}">
               <TextBlock Text="{Binding SaveError}" TextWrapping="Wrap" />
             </Border>
-            <!-- shortcut: the right pane (the Scripts in run order) is empty; #21 fills it. -->
             <Grid ColumnDefinitions="440,14,*">
               <ScrollViewer>
                 <StackPanel Spacing="12" Margin="0,0,4,0">
@@ -114,6 +113,9 @@
                         <TextBox Text="{Binding SetupPattern}" FontFamily="{StaticResource Code}"
                                  ToolTip.Tip="Use * and ?, which match within one folder level. Separate patterns with ;. Case is ignored." />
                       </StackPanel>
+                      <Border Classes="notice warn" IsVisible="{Binding PatternNamesFolder}">
+                        <TextBlock TextWrapping="Wrap" Text="This pattern names a folder, but Include subfolders is off. It matches nothing." />
+                      </Border>
                       <Grid ColumnDefinitions="*,Auto">
                         <StackPanel>
                           <TextBlock Text="Include subfolders" />
@@ -126,6 +128,47 @@
                   </Border>
                 </StackPanel>
               </ScrollViewer>
+
+              <!-- The Scripts in the saved folder now, matched with the edits -->
+              <Border Grid.Column="2" Classes="pane">
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Top" Margin="14,10,10,8" Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Classes="h2" Text="{Binding SetupCountText}" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <Button Classes="chip" Classes.on="{Binding !ShowExcludedOnly}" Content="{Binding AllFilterText}"
+                                Command="{Binding ShowSetupFilesCommand}" CommandParameter="All"
+                                ToolTip.Tip="Show every file that matches the pattern" />
+                        <Button Classes="chip" Classes.on="{Binding ShowExcludedOnly}" Content="{Binding ExcludedFilterText}"
+                                Command="{Binding ShowSetupFilesCommand}" CommandParameter="Excluded"
+                                ToolTip.Tip="Show the files that match the pattern but that this Job must not run" />
+                      </StackPanel>
+                    </Grid>
+                    <Border Classes="notice warn" IsVisible="{Binding SetupMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+                      <TextBlock TextWrapping="Wrap" Text="{Binding SetupMessage}" />
+                    </Border>
+                  </StackPanel>
+                  <TextBlock DockPanel.Dock="Bottom" Classes="label" Margin="14,6" TextWrapping="Wrap"
+                             Text="Run order compares paths one folder level at a time and ignores case. Use leading zeros: 10_ sorts before 2_." />
+                  <Border Classes="rule" BorderThickness="0,1,0,0">
+                    <ListBox Classes="dense plain" ItemsSource="{Binding VisibleSetupFiles}">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:SetupFileItem">
+                          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                            <TextBlock Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="1" Classes="mark plain" IsVisible="{Binding IsExcluded}"
+                                    ToolTip.Tip="This Job does not run this file. The file is not deleted.">
+                              <TextBlock Text="Excluded" />
+                            </Border>
+                            <CheckBox Grid.Column="2" IsChecked="{Binding IsIncluded}" MinHeight="0" Height="20" Padding="0"
+                                      ToolTip.Tip="Clear to exclude this file from the Job without deleting it. Select to include it again." />
+                          </Grid>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </Border>
+                </DockPanel>
+              </Border>
             </Grid>
           </DockPanel>
         </TabItem>

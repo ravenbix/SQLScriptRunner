@@ -64,6 +64,31 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Setup_tab_with_the_script_list_and_an_exclusion()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = MainViewModel.SetupTab;
+        var window = screens.MainWindow(viewModel);
+        viewModel.SelectedJob!.SetupFiles[2].IsIncluded = false;
+
+        Assert.True(File.Exists(Screens.Png(window, "setup-script-list")));
+        viewModel.SelectedJob.DiscardCommand.Execute(null);
+    }
+
+    [AvaloniaFact]
+    public async Task Setup_tab_with_a_folder_pattern_and_subfolders_off()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = MainViewModel.SetupTab;
+        var window = screens.MainWindow(viewModel);
+        (viewModel.SelectedJob!.SetupPattern, viewModel.SelectedJob.SetupIncludeSubfolders) = ("02_Views/*.sql", false);
+
+        Assert.True(viewModel.SelectedJob.PatternNamesFolder);
+        Assert.True(File.Exists(Screens.Png(window, "setup-pattern-names-folder")));
+        viewModel.SelectedJob.DiscardCommand.Execute(null);
+    }
+
+    [AvaloniaFact]
     public async Task Setup_tab_with_the_folder_not_found()
     {
         var viewModel = await FakeJobs();

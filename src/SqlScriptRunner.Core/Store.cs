@@ -201,18 +201,27 @@ internal sealed class Store
         while (reader.Read())
             list.Add(new Job(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.GetString(4),
                 reader.GetString(5), reader.GetBoolean(6)));
-        return list;
+        var exclusions = new List<(long JobId, string Path)>();
+        using (var rows = Command(db, "select job_id, path from exclusion where $0 is null or job_id = $0 order by path", id).ExecuteReader())
+            while (rows.Read()) exclusions.Add((rows.GetInt64(0), rows.GetString(1)));
+        return list.Select(job => job with { Exclusions = exclusions.Where(e => e.JobId == job.Id).Select(e => e.Path).ToList() }).ToList();
     }
 
     public void UpdateJob(Job job)
     {
         using var db = Open();
+        using var tx = db.BeginTransaction();
+        Command(db, "delete from exclusion where job_id = $0", job.Id).ExecuteNonQuery();
+        // Matching ignores case but the primary key does not: keep one row per file.
+        foreach (var path in job.Exclusions.Distinct(StringComparer.OrdinalIgnoreCase))
+            Command(db, "insert into exclusion (job_id, path) values ($0, $1)", job.Id, path).ExecuteNonQuery();
         Command(db, $"""
             update job set name = $1, connection_id = $2, database = $3, folder = $4, file_pattern = $5, include_subfolders = $6,
                 activity = {NextActivity}
             where id = $0
             """,
             job.Id, job.Name, job.ConnectionId, job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders).ExecuteNonQuery();
+        tx.Commit();
     }
 
     private const string NextActivity = "(select coalesce(max(activity), 0) + 1 from job)";
