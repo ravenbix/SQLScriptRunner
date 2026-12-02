@@ -34,9 +34,9 @@ public sealed record Job(long Id, string Name, long ConnectionId, string Databas
     public override int GetHashCode() => HashCode.Combine(Id, Name, ConnectionId, Database, Folder, FilePattern, IncludeSubfolders);
 }
 
-public enum ScriptStatus { Queued, Running, Succeeded, Failed }
+public enum ScriptStatus { Queued, Running, Succeeded, Failed, Cancelled }
 
-public enum ExecutionResult { Succeeded, Failed }
+public enum ExecutionResult { Succeeded, Failed, Cancelled }
 
 /// <summary>What started a Pass.</summary>
 public enum PassKind { Start, Resume, RerunSelected }
@@ -56,7 +56,11 @@ public sealed record Script(
     DateTimeOffset? StartedAt = null,
     TimeSpan? Duration = null,
     int Pass = 1,
-    string Messages = "");
+    string Messages = "")
+{
+    /// <summary>The error of a Script that the user force stopped. It does not make the Execution Failed.</summary>
+    public const string ForceStopped = "Force stopped by user";
+}
 
 /// <summary>One Start, Resume or Rerun selected within an Execution, numbered from 1.</summary>
 /// <param name="OsUser">The user signed in to the operating system who started the Pass.</param>

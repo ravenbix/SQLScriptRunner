@@ -343,17 +343,20 @@ internal sealed class Store
             settings.Threads, settings.StopOnFailure, settings.ValidateBeforeRunning).ExecuteNonQuery();
     }
 
-    /// <summary>Saves the Script's Attempt in the Pass that <see cref="Script.Pass"/> names.</summary>
-    public void UpdateScript(long executionId, int ordinal, Script script)
+    /// <summary>Saves each Script's Attempt in the Pass that <see cref="Script.Pass"/> names, all in one transaction.</summary>
+    public void UpdateScripts(long executionId, IEnumerable<(int Ordinal, Script Script)> scripts)
     {
         using var db = Open();
-        Command(db, """
-            update attempt set status = $3, error = $4, started_at = $5, duration_ticks = $6, messages = $7
-            where execution_id = $0 and ordinal = $1 and pass = $2
-            """,
-            executionId, ordinal, script.Pass, script.Status.ToString(), script.Error, script.StartedAt?.ToString("O"), script.Duration?.Ticks,
-            script.Messages)
-            .ExecuteNonQuery();
+        using var tx = db.BeginTransaction();
+        foreach (var (ordinal, script) in scripts)
+            Command(db, """
+                update attempt set status = $3, error = $4, started_at = $5, duration_ticks = $6, messages = $7
+                where execution_id = $0 and ordinal = $1 and pass = $2
+                """,
+                executionId, ordinal, script.Pass, script.Status.ToString(), script.Error, script.StartedAt?.ToString("O"), script.Duration?.Ticks,
+                script.Messages)
+                .ExecuteNonQuery();
+        tx.Commit();
     }
 
     public void FinishPass(long executionId, int pass, ExecutionResult passResult, ExecutionResult executionResult)
