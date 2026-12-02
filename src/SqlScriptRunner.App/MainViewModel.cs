@@ -27,7 +27,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Shows the Add job dialog. Returns the added Job, or null when cancelled. Set by the window.</summary>
     public Func<Task<Job?>> AskAddJob { get; set; } = () => Task.FromResult<Job?>(null);
 
-    /// <summary>Shows the Sign in dialog. Returns the password, or null when cancelled. Set by the window.</summary>
+    /// <summary>
+    /// Asks for the password when a Pass starts and none is remembered. Returns the password, or null when cancelled. The window sets it to
+    /// the Sign in dialog.
+    /// </summary>
     public Func<Connection, Task<string?>> AskPassword { get; set; } = _ => Task.FromResult<string?>(null);
 
     /// <summary>Asks Save and continue, Discard changes or Cancel. Set by the window.</summary>
@@ -156,10 +159,20 @@ public sealed partial class MainViewModel : ObservableObject
         if (IsConnections && ConnectionItems.FirstOrDefault(c => c.Connection.Id == connection?.Id) is { } item) SelectedConnection = item;
     }
 
-    /// <summary>Saves the Connection; every Job on it shows its new server and sign-in.</summary>
-    internal Connection SaveConnection(Connection connection)
+    /// <summary>
+    /// Returns the password from the Sign in dialog. Ticking Remember password there takes effect at once. The window wraps
+    /// <see cref="AskPassword"/> with it.
+    /// </summary>
+    public string SignedIn(Connection connection, SignInAnswer answer)
     {
-        var saved = Runner.UpdateConnection(connection);
+        if (answer.Remember && Runner.CanRememberPasswords) Runner.RememberPassword(connection.Id, answer.Password);
+        return answer.Password;
+    }
+
+    /// <summary>Saves the Connection, and remembers or forgets the password; every Job on it shows its new server and sign-in.</summary>
+    internal Connection SaveConnection(Connection connection, string password)
+    {
+        var saved = Runner.UpdateConnection(connection, password);
         ReloadConnections();
         return saved;
     }

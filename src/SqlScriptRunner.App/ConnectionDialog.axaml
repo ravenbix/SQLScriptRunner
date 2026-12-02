@@ -25,14 +25,22 @@
         </Grid>
         <Grid ColumnDefinitions="*,12,*">
           <StackPanel Classes="fld">
-            <TextBlock Classes="label" Text="Login" />
-            <TextBox x:Name="Login" ToolTip.Tip="The SQL login. The tool asks for its password each time a Pass starts." />
+            <TextBlock Classes="label" Text="Sign-in method" />
+            <ComboBox x:Name="SignInMethod" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnSignInChanged">
+              <ComboBoxItem>SQL login</ComboBoxItem>
+              <ComboBoxItem>Windows sign-in</ComboBoxItem>
+            </ComboBox>
           </StackPanel>
-          <StackPanel Grid.Column="2" Classes="fld">
-            <TextBlock Classes="label" Text="Password" />
-            <TextBox x:Name="Password" PasswordChar="•" ToolTip.Tip="Used to test the connection. It is not saved." />
+          <StackPanel Grid.Column="2" Classes="fld" x:Name="LoginField">
+            <TextBlock Classes="label" Text="Login" />
+            <TextBox x:Name="Login" ToolTip.Tip="The SQL login for every Job on this Connection" />
           </StackPanel>
         </Grid>
+        <StackPanel Classes="fld" x:Name="PasswordField">
+          <TextBlock Classes="label" Text="Password" />
+          <TextBox x:Name="Password" PasswordChar="•" ToolTip.Tip="Used to test the connection. It is saved only when Remember password is ticked." />
+          <CheckBox x:Name="Remember" Content="Remember password" />
+        </StackPanel>
         <CheckBox x:Name="TrustServerCertificate" Content="Trust server certificate"
                   ToolTip.Tip="Accept a certificate that is not trusted, for example a self-signed one on local Docker. Off by default." />
         <StackPanel Orientation="Horizontal" Spacing="10">

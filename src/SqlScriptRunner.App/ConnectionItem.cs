@@ -19,12 +19,15 @@ public sealed partial class ConnectionItem : ObservableObject
 
     /// <summary>The saved Connection; the form shows the edits.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Name), nameof(Server), nameof(SignInText))]
+    [NotifyPropertyChangedFor(nameof(Name), nameof(Server), nameof(SignInText), nameof(Warning))]
     public partial Connection Connection { get; private set; }
 
     public string Name => Connection.Name;
     public string Server => Connection.Server;
     public string SignInText => JobItem.SignIn(Connection);
+
+    /// <summary>Why the Jobs on the saved Connection cannot Validate or Start on this computer; else null.</summary>
+    public string? Warning => Connection.Warning;
 
     // The form: edits show at once and take effect only on Save (US-14).
 
@@ -36,7 +39,29 @@ public sealed partial class ConnectionItem : ObservableObject
     [ObservableProperty] public partial string EditLogin { get; set; } = "";
     [ObservableProperty] public partial bool EditTrustServerCertificate { get; set; }
 
-    /// <summary>The password for Test connection. It is not saved, so it is not an edit.</summary>
+    /// <summary>0 for SQL login, 1 for Windows sign-in: the items of the Sign-in method box.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSqlLogin), nameof(CanChooseSignIn), nameof(SignInTip))]
+    public partial int EditSignInIndex { get; set; }
+
+    [ObservableProperty] public partial bool EditRememberPassword { get; set; }
+
+    public bool IsSqlLogin => EditSignInIndex == 0;
+
+    /// <summary>Windows sign-in is offered only on Windows. Elsewhere a Connection that has it can change to a SQL login.</summary>
+    public bool CanChooseSignIn => OperatingSystem.IsWindows() || !IsSqlLogin;
+
+    public string SignInTip => CanChooseSignIn
+        ? "SQL login asks for a password. Windows sign-in uses the user who is signed in to Windows."
+        : $"Unavailable: {Connection.WindowsOnly}. This Connection uses a SQL login.";
+
+    public bool CanRememberPasswords => owner.Runner.CanRememberPasswords;
+
+    public string RememberTip => CanRememberPasswords
+        ? "Off by default. A remembered password is encrypted, and the operating system holds the key. Otherwise you are asked each time a Pass starts."
+        : "Unavailable: this computer has no secret store, so you are asked for the password each time a Pass starts.";
+
+    /// <summary>The password for Test connection, and to remember on Save when Remember password is ticked. Typing it is not an edit.</summary>
     [ObservableProperty] public partial string Password { get; set; } = "";
 
     public bool IsDirty => editor.HasChanges;
@@ -52,7 +77,11 @@ public sealed partial class ConnectionItem : ObservableObject
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName?.StartsWith("Edit", StringComparison.Ordinal) != true) return;
+        if (e.PropertyName?.StartsWith("Edit", StringComparison.Ordinal) == true) ShowSaveState();
+    }
+
+    private void ShowSaveState()
+    {
         foreach (var name in new[] { nameof(IsDirty), nameof(SaveStateText), nameof(SaveTip), nameof(DiscardTip) }) OnPropertyChanged(name);
         SaveCommand.NotifyCanExecuteChanged();
         DiscardCommand.NotifyCanExecuteChanged();
@@ -60,19 +89,18 @@ public sealed partial class ConnectionItem : ObservableObject
 
     private Connection Draft() => Connection with
     {
-        Name = EditName.Trim(), Server = EditServer.Trim(), DefaultDatabase = EditDefaultDatabase.Trim(), Login = EditLogin.Trim(),
-        TrustServerCertificate = EditTrustServerCertificate,
+        Name = EditName.Trim(), Server = EditServer.Trim(), DefaultDatabase = EditDefaultDatabase.Trim(),
+        Login = IsSqlLogin ? EditLogin.Trim() : "", SignIn = IsSqlLogin ? SignIn.SqlLogin : SignIn.Windows,
+        PasswordRemembered = IsSqlLogin && EditRememberPassword, TrustServerCertificate = EditTrustServerCertificate,
     };
 
     private Connection? SaveDraft(Connection draft)
     {
-        if (draft is { Name: "" } or { Server: "" } or { Login: "" })
-        {
-            SaveError = "Enter a name, a server and a login.";
-            return null;
-        }
-        SaveError = null;
-        Connection = owner.SaveConnection(draft);
+        SaveError = draft is { Name: "" } or { Server: "" } or { SignIn: SignIn.SqlLogin, Login: "" } ? "Enter a name, a server and a login."
+            : draft.PasswordRemembered && !Connection.PasswordRemembered && Password == "" ? "Enter the password to remember it."
+            : null;
+        if (SaveError is not null) return null;
+        Connection = owner.SaveConnection(draft, Password);
         return Connection;
     }
 
@@ -81,11 +109,17 @@ public sealed partial class ConnectionItem : ObservableObject
         SaveError = null;
         if (connection is null) return;
         (EditName, EditServer, EditDefaultDatabase, EditLogin) = (connection.Name, connection.Server, connection.DefaultDatabase, connection.Login);
+        (EditSignInIndex, EditRememberPassword) = (connection.SignIn == SignIn.Windows ? 1 : 0, connection.PasswordRemembered);
         EditTrustServerCertificate = connection.TrustServerCertificate;
     }
 
+    // A Save can leave every edit field as it was, so no field change reports the new save state.
     [RelayCommand(CanExecute = nameof(IsDirty))]
-    private void Save() => editor.Save();
+    private void Save()
+    {
+        editor.Save();
+        ShowSaveState();
+    }
 
     [RelayCommand(CanExecute = nameof(IsDirty))]
     private void Discard() => editor.Discard();
@@ -103,7 +137,7 @@ public sealed partial class ConnectionItem : ObservableObject
         (TestResult, TestKey) = ("Connecting…", "Running");
         var draft = Draft();
         var reason = await owner.Runner.TestConnectionAsync(new Target(draft.Server, draft.DefaultDatabase, draft.Login, Password,
-            draft.TrustServerCertificate));
+            draft.TrustServerCertificate, draft.SignIn));
         (TestResult, TestKey) = reason is null ? ("Connected.", "Succeeded") : ($"The connection failed. {reason}", "Failed");
     }
 

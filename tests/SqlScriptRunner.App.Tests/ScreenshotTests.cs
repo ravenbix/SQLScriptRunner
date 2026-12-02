@@ -206,8 +206,38 @@ public sealed class ScreenshotTests : IDisposable
     public void Sign_in_dialog()
     {
         var connection = screens.Runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");
-        var dialog = screens.Show(new SignInDialog(connection));
+        var dialog = screens.Show(new SignInDialog(connection, canRemember: true));
 
+        Assert.True(dialog.Get<CheckBox>("Remember").IsEnabled);
+        Assert.False(dialog.Get<CheckBox>("Remember").IsChecked);
         Assert.True(File.Exists(Screens.Png(dialog, "dialog-sign-in")));
+    }
+
+    [AvaloniaFact]
+    public async Task Connections_tab_with_a_remembered_password()
+    {
+        var viewModel = await FakeJobs();
+        var window = screens.MainWindow(viewModel);
+        await viewModel.GoCommand.ExecuteAsync("connections");
+        viewModel.SelectedConnection = viewModel.ConnectionItems.Single(c => c.Name == "SQL01 test");
+        (viewModel.SelectedConnection.EditRememberPassword, viewModel.SelectedConnection.Password) = (true, "pw");
+        viewModel.SelectedConnection.SaveCommand.Execute(null);
+
+        Assert.True(screens.Runner.Connections().Single(c => c.Name == "SQL01 test").PasswordRemembered);
+        Assert.True(File.Exists(Screens.Png(window, "connections-remember-password")));
+    }
+
+    /// <summary>On Windows the form shows Windows sign-in without a login; elsewhere it shows the warning.</summary>
+    [AvaloniaFact]
+    public async Task Connections_tab_with_windows_sign_in()
+    {
+        var connection = screens.Runner.AddConnection("SQL02 integrated", "sql02.corp.local", "", "Sales", signIn: Core.SignIn.Windows);
+        var viewModel = await FakeJobs();
+        var window = screens.MainWindow(viewModel);
+        await viewModel.GoCommand.ExecuteAsync("connections");
+        viewModel.SelectedConnection = viewModel.ConnectionItems.Single(c => c.Connection.Id == connection.Id);
+
+        Assert.Equal("Windows sign-in", viewModel.SelectedConnection.SignInText);
+        Assert.True(File.Exists(Screens.Png(window, OperatingSystem.IsWindows() ? "connections-windows-sign-in" : "connections-windows-sign-in-warning")));
     }
 }
