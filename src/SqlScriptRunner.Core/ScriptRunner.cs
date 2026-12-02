@@ -180,7 +180,6 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         // resolves Overrides, #30 records its setting instead.
         var settings = store.GlobalDefaults() with { ValidateBeforeRunning = false };
         var execution = store.AddExecution(job, connection, paths, settings, pass);
-        progress?.Report(execution);
         var scripts = execution.Scripts.ToArray();
         void Update(Func<int, Script, Script> change)
         {
@@ -193,8 +192,26 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
                 progress?.Report(execution with { Scripts = scripts.ToArray() });
             }
         }
-        // Scripts start in run order, each when a thread is free. After a failure with Stop on first failure, the queued ones are
-        // Cancelled and none starts.
+        var stop = new ActivePass(() => Update((_, s) => s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Cancelled } : s));
+        activePasses[execution.Id] = stop;
+        try
+        {
+            progress?.Report(execution);
+            await RunScriptsAsync();
+        }
+        finally
+        {
+            activePasses.TryRemove(execution.Id, out _);
+        }
+
+        var result = Result(scripts);
+        store.FinishPass(execution.Id, pass.Number, result, result);
+        return execution with { Scripts = scripts, Passes = [pass with { Result = result }], Result = result };
+
+        // Scripts start in run order, each when a thread is free. After a failure with Stop on first failure, or after Cancel or
+        // Force stop, the queued ones are Cancelled and none starts.
+        async Task RunScriptsAsync()
+        {
         using var threads = new SemaphoreSlim(settings.Threads);
         var running = new List<Task>();
         for (var i = 0; i < scripts.Length; i++)
@@ -229,10 +246,26 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             }));
         }
         await Task.WhenAll(running);
+        }
+    }
 
-        var result = Result(scripts);
-        store.FinishPass(execution.Id, pass.Number, result, result);
-        return execution with { Scripts = scripts, Passes = [pass with { Result = result }], Result = result };
+    // The Active pass of each Execution, by Execution id.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ActivePass> activePasses = new();
+
+    /// <summary>Lets Cancel and Force stop reach an Active pass. CancelQueued marks its queued Scripts Cancelled.</summary>
+    private sealed record ActivePass(Action CancelQueued)
+    {
+        // Not disposed: it has no timer, and Force stop can come at any moment.
+        public CancellationTokenSource ForceStop { get; } = new();
+    }
+
+    /// <summary>
+    /// Cancels the Execution's Active pass, like Stop on first failure: no new Script starts, running Scripts finish and queued Scripts
+    /// become Cancelled. The caller asks the user to confirm first. Does nothing when no Pass is in progress.
+    /// </summary>
+    public void Cancel(long executionId)
+    {
+        if (activePasses.TryGetValue(executionId, out var pass)) pass.CancelQueued();
     }
 
     /// <summary>

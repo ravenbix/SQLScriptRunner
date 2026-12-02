@@ -4,7 +4,7 @@ using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
-/// <summary>Script failure and Stop on first failure (US-5, US-8).</summary>
+/// <summary>Script failure, Stop on first failure, Cancel and Force stop (US-5, US-6, US-8).</summary>
 public sealed class FailureTests : IDisposable
 {
     private readonly TempWorkspace workspace = new();
@@ -88,6 +88,33 @@ public sealed class FailureTests : IDisposable
 
         Assert.Equal((ScriptStatus.Failed, "Line 3 (batch 2): Deploy check failed"), (execution!.Scripts[0].Status, execution.Scripts[0].Error));
         Assert.Equal([target.Executed[^1].Session], target.RolledBack);
+    }
+
+    [Fact]
+    public async Task After_cancel_no_new_script_starts_running_ones_finish_queued_ones_are_cancelled_and_the_result_is_cancelled()
+    {
+        foreach (var name in new[] { "a", "b", "c", "d" })
+            workspace.Script($"{name}.sql", $"select '{name}'");
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        target.WhileRunning = _ => release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var (runner, job) = DevJob(threads: 2);
+        var cancelled = false;
+        var progress = new Reports(e =>
+        {
+            if (e.Scripts.Count(s => s.Status == ScriptStatus.Running) != 2 || cancelled) return;
+            cancelled = true;
+            runner.Cancel(e.Id); // before a and b finish
+            release.SetResult();
+        });
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"), progress);
+
+        Assert.Equal([ScriptStatus.Succeeded, ScriptStatus.Succeeded, ScriptStatus.Cancelled, ScriptStatus.Cancelled],
+            execution!.Scripts.Select(s => s.Status));
+        Assert.Equal(["select 'a'", "select 'b'"], target.Executed.Select(e => e.Sql).Order());
+        Assert.Equal(ExecutionResult.Cancelled, execution.Result);
+        Assert.Equal(ExecutionResult.Cancelled, workspace.Runner(target).GetExecution(execution.Id)!.Result);
+        Assert.Null(runner.LastError(job.Id));
     }
 
     private (ScriptRunner Runner, Job Job) DevJob(int threads, bool stopOnFailure = true)
