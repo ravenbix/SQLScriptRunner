@@ -11,6 +11,12 @@ public sealed class FakeTargetDatabase : ITargetDatabase
     /// <summary>Returns the error message of a batch, or null when the batch succeeds.</summary>
     public Func<string, string?> BatchError { get; set; } = _ => null;
 
+    /// <summary>Returns the syntax error of a parsed batch, or null when its syntax is valid.</summary>
+    public Func<string, string?> ParseError { get; set; } = _ => null;
+
+    /// <summary>Every batch whose syntax was checked, in order, with the number of the session. A parsed batch executes nothing.</summary>
+    public List<(string Sql, int Session)> Parsed { get; } = [];
+
     /// <summary>Returns the line in the batch where its error was raised.</summary>
     public Func<string, int> ErrorLine { get; set; } = _ => 1;
 
@@ -62,6 +68,12 @@ public sealed class FakeTargetDatabase : ITargetDatabase
             // Cancelling stops the batch where it waits, like a server-side cancel.
             await database.WhileRunning(sql).WaitAsync(cancellationToken);
             return database.BatchError(sql) is { } message ? new BatchFailure(message, database.ErrorLine(sql), database.Procedure(sql)) : null;
+        }
+
+        public Task<BatchFailure?> ParseBatchAsync(string sql, CancellationToken cancellationToken = default)
+        {
+            lock (database.Parsed) database.Parsed.Add((sql, number));
+            return Task.FromResult(database.ParseError(sql) is { } message ? new BatchFailure(message, database.ErrorLine(sql)) : null);
         }
 
         public Task<SessionIdentity> IdentityAsync(CancellationToken cancellationToken = default) =>

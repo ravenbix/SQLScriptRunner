@@ -20,7 +20,8 @@ public sealed class FakeTargetDatabaseContract : TargetDatabaseContract
             : null,
         WhileRunning = sql => sql.Contains("waitfor") ? Task.Delay(TimeSpan.FromMinutes(1)) : Task.CompletedTask,
         OpensTransaction = sql => sql.Contains("begin transaction") && !sql.Contains("commit"),
-        ErrorLine = sql => sql[..sql.IndexOf("raiserror", StringComparison.Ordinal)].Count(c => c == '\n') + 1,
+        ParseError = sql => sql.Contains("selec ") ? "Incorrect syntax near 'from'." : null,
+        ErrorLine = sql => sql[..Regex.Match(sql, "raiserror|selec ").Index].Count(c => c == '\n') + 1,
         Messages = sql => sql.Split(';').Select(statement =>
             Regex.Match(statement, @"print '([^']*)'") is { Success: true } print ? print.Groups[1].Value :
             Regex.Match(statement, @"raiserror\('([^']*)',\s*(\d+)") is { Success: true } info && int.Parse(info.Groups[2].Value) <= 10 ? info.Groups[1].Value :
