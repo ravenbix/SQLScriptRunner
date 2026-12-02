@@ -304,6 +304,44 @@ internal sealed class Store
         return true;
     }
 
+    /// <summary>
+    /// Adds the Connections, except those in <paramref name="reuse"/> (file id to existing id), and the Jobs, in one transaction. A name
+    /// that exists gets " (<paramref name="stamp"/>)" added. Returns the ids of the added Jobs.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A Job's Connection is not given; nothing is added.</exception>
+    public List<long> Import(IEnumerable<Connection> connections, IReadOnlyDictionary<long, long> reuse, IEnumerable<Job> jobs, string stamp)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        var ids = new Dictionary<long, long>(reuse);
+        foreach (var c in connections.Where(c => !reuse.ContainsKey(c.Id)))
+            ids[c.Id] = Insert(db, """
+                insert into connection (name, server, sign_in, login, default_database, trust_server_certificate, threads, stop_on_failure,
+                    validate_before_running)
+                values ($0, $1, $2, $3, $4, $5, $6, $7, $8)
+                """, Unique(db, "connection", c.Name, stamp), c.Server, c.SignIn.ToString(), c.Login, c.DefaultDatabase,
+                c.TrustServerCertificate, c.Overrides.Threads, c.Overrides.StopOnFailure, c.Overrides.ValidateBeforeRunning);
+        var added = new List<long>();
+        foreach (var job in jobs)
+        {
+            if (!ids.TryGetValue(job.ConnectionId, out var connectionId)) throw new InvalidDataException($"The Connection of the Job {job.Name} is not in the file.");
+            var id = Insert(db, $"""
+                insert into job (name, connection_id, database, folder, file_pattern, include_subfolders, threads, stop_on_failure,
+                    validate_before_running, activity)
+                values ($0, $1, $2, $3, $4, $5, $6, $7, $8, {NextActivity})
+                """, Unique(db, "job", job.Name, stamp), connectionId, job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders,
+                job.Overrides.Threads, job.Overrides.StopOnFailure, job.Overrides.ValidateBeforeRunning);
+            foreach (var path in job.Exclusions.Distinct(StringComparer.OrdinalIgnoreCase))
+                Command(db, "insert into exclusion (job_id, path) values ($0, $1)", id, path).ExecuteNonQuery();
+            added.Add(id);
+        }
+        tx.Commit();
+        return added;
+    }
+
+    private static string Unique(SqliteConnection db, string table, string name, string stamp) =>
+        Command(db, $"select 1 from {table} where name = $0", name).ExecuteScalar() is null ? name : $"{name} ({stamp})";
+
     public string? LastError(long jobId)
     {
         using var db = Open();
