@@ -17,6 +17,7 @@ public sealed record Connection(long Id, string Name, string Server, string Logi
     public const string WindowsOnly = "Windows sign-in is available only on Windows";
 
     /// <summary>Why Validate and Start cannot use this Connection on this computer; else null.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public string? Warning => SignIn == SignIn.Windows && !OperatingSystem.IsWindows() ? WindowsOnly : null;
 }
 

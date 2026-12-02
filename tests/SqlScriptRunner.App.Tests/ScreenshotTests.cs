@@ -671,4 +671,35 @@ public sealed class ScreenshotTests : IDisposable
         Assert.True(File.Exists(collapsed));
         Assert.True(File.Exists(Screens.Png(window, "setup-settings-open")));
     }
+
+    [AvaloniaFact]
+    public async Task Import_and_export_dialogs_and_the_import_error_under_the_header()
+    {
+        var viewModel = await FakeJobs();
+        TransferChoice? export = null, import = null;
+        var path = Path.Combine(screens.Folder("exports"), "export.json");
+        viewModel.AskSaveExport = () => Task.FromResult<string?>(path);
+        viewModel.AskOpenExport = () => Task.FromResult<string?>(path);
+        viewModel.AskTransfer = choice =>
+        {
+            if (choice.Title == "Export") export = choice;
+            else import = choice;
+            choice.Jobs.ToList().ForEach(p => p.IsChosen = true);
+            return Task.FromResult(choice.Title == "Export");
+        };
+        await viewModel.ExportCommand.ExecuteAsync(null);
+        await viewModel.ImportCommand.ExecuteAsync(null);
+
+        var exportDialog = Screens.Png(screens.Show(new TransferDialog(export!)), "dialog-export");
+        var importDialog = Screens.Png(screens.Show(new TransferDialog(import!)), "dialog-import");
+        Assert.All(import!.Connections, p => Assert.NotNull(p.Match)); // the same Connections exist here
+        File.WriteAllText(path, "not an export");
+        await viewModel.ImportCommand.ExecuteAsync(null);
+        var window = screens.MainWindow(viewModel);
+
+        Assert.True(File.Exists(exportDialog));
+        Assert.True(File.Exists(importDialog));
+        Assert.True(window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "TransferBand").IsVisible);
+        Assert.True(File.Exists(Screens.Png(window, "import-error")));
+    }
 }

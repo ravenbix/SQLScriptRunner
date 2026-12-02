@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:SqlScriptRunner.App"
+        x:Class="SqlScriptRunner.App.TransferDialog"
+        x:DataType="local:TransferChoice"
+        Title="{Binding Title}" Width="600" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+  <Window.DataTemplates>
+    <DataTemplate x:DataType="local:Pick">
+      <StackPanel Margin="0,2">
+        <CheckBox IsChecked="{Binding IsChosen}" ToolTip.Tip="Tick to include it">
+          <StackPanel>
+            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="label" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
+          </StackPanel>
+        </CheckBox>
+        <CheckBox Margin="28,0,0,0" IsVisible="{Binding HasMatch}" IsChecked="{Binding Reuse}" Content="{Binding ReuseText}"
+                  ToolTip.Tip="Your Connection has the same server, sign-in method and login name. Untick to import this one as a new Connection." />
+      </StackPanel>
+    </DataTemplate>
+  </Window.DataTemplates>
+  <StackPanel Margin="16" Spacing="12">
+    <TextBlock Text="{Binding Intro}" TextWrapping="Wrap" />
+    <ScrollViewer MaxHeight="420">
+      <StackPanel Spacing="10">
+        <StackPanel Spacing="4" IsVisible="{Binding HasJobs}">
+          <TextBlock Classes="h2" FontSize="15" Text="Jobs" />
+          <ItemsControl ItemsSource="{Binding Jobs}" />
+        </StackPanel>
+        <StackPanel Spacing="4" IsVisible="{Binding HasConnections}">
+          <TextBlock Classes="h2" FontSize="15" Text="Connections" />
+          <ItemsControl ItemsSource="{Binding Connections}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="{Binding Action}" Classes="primary" IsDefault="True" Click="OnGo" ToolTip.Tip="{Binding ActionTip}" />
+      <Button Content="Cancel" IsCancel="True" Click="OnCancel" ToolTip.Tip="Close without changing anything" />
+    </StackPanel>
+  </StackPanel>
+</Window>
