@@ -7,7 +7,7 @@ using SqlScriptRunner.Core;
 namespace SqlScriptRunner.App;
 
 /// <summary>A Job in the job list, with its Setup form, the Execution that the Execution tab shows, and its History.</summary>
-public sealed partial class JobItem : ObservableObject
+public sealed partial class JobItem : SaveBarScreen<Job>
 {
     private readonly MainViewModel owner;
     private readonly Editor<Job> editor;
@@ -101,7 +101,7 @@ public sealed partial class JobItem : ObservableObject
 
     // Setup: edits show at once and take effect only on Save (US-14).
 
-    public IEditor Editor => editor;
+    protected override Editor<Job> SaveBarEditor => editor;
 
     [ObservableProperty] public partial string SetupName { get; set; } = "";
 
@@ -133,14 +133,10 @@ public sealed partial class JobItem : ObservableObject
         SetupSettings.Refresh();
     }
 
-    public bool IsDirty => editor.HasChanges;
-    public string SaveStateText => editor.Status;
-
     /// <summary>Why the last Save did not save; else null.</summary>
     [ObservableProperty] public partial string? SaveError { get; private set; }
 
-    public string SaveTip => IsDirty ? "Save the changes. Validate and the next Pass use them." : "Unavailable: there are no unsaved changes.";
-    public string DiscardTip => IsDirty ? "Return every field to its last saved value." : "Unavailable: there are no unsaved changes.";
+    protected override string SaveAction => "Save the changes. Validate and the next Pass use them.";
 
     // Any edit on the form can change whether there are unsaved changes.
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
@@ -152,10 +148,7 @@ public sealed partial class JobItem : ObservableObject
             OnPropertyChanged(nameof(ValidateTip));
             ValidateCommand.NotifyCanExecuteChanged();
         }
-        if (e.PropertyName?.StartsWith("Setup", StringComparison.Ordinal) != true) return;
-        foreach (var name in new[] { nameof(IsDirty), nameof(SaveStateText), nameof(SaveTip), nameof(DiscardTip) }) OnPropertyChanged(name);
-        SaveCommand.NotifyCanExecuteChanged();
-        DiscardCommand.NotifyCanExecuteChanged();
+        if (e.PropertyName?.StartsWith("Setup", StringComparison.Ordinal) == true) ShowSaveState();
     }
 
     // No Connection chosen is ConnectionId 0, so it differs from the saved Job and Save reports it.
@@ -197,12 +190,6 @@ public sealed partial class JobItem : ObservableObject
     }
 
     private bool showing;
-
-    [RelayCommand(CanExecute = nameof(IsDirty))]
-    private void Save() => editor.Save();
-
-    [RelayCommand(CanExecute = nameof(IsDirty))]
-    private void Discard() => editor.Discard();
 
     [RelayCommand]
     private async Task Browse()
