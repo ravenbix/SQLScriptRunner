@@ -16,8 +16,12 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            // shortcut: DPAPI on Windows only; elsewhere the password is asked each time a Pass starts. #35 adds the Keychain and Secret Service.
-            ISecretStore? secrets = OperatingSystem.IsWindows() ? new WindowsSecretStore() : null;
+            // Null (Linux without a secret service): Remember is unavailable and the password is asked each time a Pass starts.
+            ISecretStore? secrets =
+                OperatingSystem.IsWindows() ? new WindowsSecretStore()
+                : OperatingSystem.IsMacOS() ? new KeychainSecretStore()
+                : OperatingSystem.IsLinux() ? SecretServiceSecretStore.IfAvailable()
+                : null;
             var runner = new ScriptRunner(ScriptRunner.DatabasePath(Options.DataFolder), new SqlServerTargetDatabase(), secretStore: secrets);
             desktop.MainWindow = new MainWindow(new MainViewModel(runner)) { Title = Options.WindowTitle };
         }
