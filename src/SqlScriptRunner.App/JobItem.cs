@@ -133,6 +133,12 @@ public sealed partial class JobItem : ObservableObject
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        // Validate is unavailable for the same Connection, folder and file reasons as Start, which notifies StartTip on each change.
+        if (e.PropertyName == nameof(StartTip))
+        {
+            OnPropertyChanged(nameof(ValidateTip));
+            ValidateCommand.NotifyCanExecuteChanged();
+        }
         if (e.PropertyName?.StartsWith("Setup", StringComparison.Ordinal) != true) return;
         foreach (var name in new[] { nameof(IsDirty), nameof(SaveStateText), nameof(SaveTip), nameof(DiscardTip) }) OnPropertyChanged(name);
         SaveCommand.NotifyCanExecuteChanged();
@@ -323,10 +329,14 @@ public sealed partial class JobItem : ObservableObject
 
     public string StartTip => Starting || InProgress
         ? "Unavailable while a Pass is in progress."
-        : Connection.Warning is { } warning ? $"Unavailable: {warning}. Change the Connection to a SQL login."
+        : SetupUnavailable ?? "Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now.";
+
+    /// <summary>Why Validate and Start cannot use the saved Job; else null.</summary>
+    private string? SetupUnavailable =>
+        Connection.Warning is { } warning ? $"Unavailable: {warning}. Change the Connection to a SQL login."
         : FolderMissing ? "Unavailable: the folder is not found. Change the folder on Setup and save."
         : !HasScripts ? "Unavailable: no Script matches the file pattern. Change the pattern or the Exclusions on Setup."
-        : "Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now.";
+        : null;
 
     // Progress band.
     public string ResultText => Execution?.Result is { } result ? $"{result}" : "In progress";
@@ -506,7 +516,7 @@ public sealed partial class JobItem : ObservableObject
     [RelayCommand]
     private void ShowScripts(string status) => ScriptFilter = status;
 
-    private bool CanStart() => !Starting && !InProgress && Connection.Warning is null && !FolderMissing && HasScripts;
+    private bool CanStart() => !Starting && !InProgress && SetupUnavailable is null;
 
     /// <summary>Asks about unsaved changes first, then opens the Execution tab and starts.</summary>
     [RelayCommand(CanExecute = nameof(CanStart))]
@@ -582,7 +592,12 @@ public sealed partial class JobItem : ObservableObject
         }
         catch (Exception ex) when (ex is TargetConnectionException or InvalidOperationException or IOException)
         {
-            // The core keeps the reason on the Job; the Job header shows it below.
+            // The core keeps the reason on the Job; the Job header shows it below. Invalid Scripts show on the Validate tab.
+            if (ex is ValidationFailedException failed)
+            {
+                Show(failed.Validation);
+                owner.JobTab = MainViewModel.ValidateTab;
+            }
         }
         finally
         {

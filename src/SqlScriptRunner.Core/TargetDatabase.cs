@@ -28,6 +28,12 @@ public interface ITargetSession : IAsyncDisposable
     Task<BatchFailure?> ExecuteBatchAsync(string sql, Action<string>? onMessage = null, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Checks the syntax of one batch on the server with <c>SET PARSEONLY ON</c>, so it executes nothing. Returns its error, or null when
+    /// the syntax is valid. The caller never sends a batch that uses PARSEONLY itself (ADR-0003). Later batches execute as usual.
+    /// </summary>
+    Task<BatchFailure?> ParseBatchAsync(string sql, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Rolls back the transaction that this session's batches left open, if any, so it holds no locks. Returns true when one was
     /// open. A session whose connection is broken has none.
     /// </summary>

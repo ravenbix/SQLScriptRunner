@@ -115,6 +115,38 @@ public abstract class TargetDatabaseContract
     }
 
     [Fact]
+    public async Task Parsing_a_batch_executes_nothing()
+    {
+        await using var session = await Database.ConnectAsync(ValidTarget);
+
+        // Executed, the raiserror would fail the batch.
+        Assert.Null(await session.ParseBatchAsync("print 'Not run';\nraiserror('Not raised', 16, 1);"));
+    }
+
+    [Fact]
+    public async Task A_syntax_error_in_a_parsed_batch_fails_with_its_message_and_its_line()
+    {
+        await using var session = await Database.ConnectAsync(ValidTarget);
+
+        var error = await session.ParseBatchAsync("select 1;\n\nselec from;\n");
+
+        Assert.False(string.IsNullOrWhiteSpace(error?.Message));
+        Assert.Equal(3, error?.Line);
+    }
+
+    [Fact]
+    public async Task After_parsing_the_session_executes_batches_again()
+    {
+        await using var session = await Database.ConnectAsync(ValidTarget);
+        Assert.NotNull(await session.ParseBatchAsync("selec from;"));
+        Assert.Null(await session.ParseBatchAsync("select 1;"));
+
+        var error = await session.ExecuteBatchAsync("raiserror('Runs again', 16, 1);");
+
+        Assert.Contains("Runs again", error?.Message);
+    }
+
+    [Fact]
     public async Task A_finished_batch_stays_committed_for_the_next_session()
     {
         var table = "contract_" + Guid.NewGuid().ToString("N");

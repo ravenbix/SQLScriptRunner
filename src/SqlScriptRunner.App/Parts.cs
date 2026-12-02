@@ -88,6 +88,11 @@ public sealed partial class ExecutionView : UserControl
     }
 }
 
+public sealed partial class ValidateView : UserControl
+{
+    public ValidateView() => InitializeComponent();
+}
+
 public sealed partial class ConnectionsView : UserControl
 {
     public ConnectionsView() => InitializeComponent();

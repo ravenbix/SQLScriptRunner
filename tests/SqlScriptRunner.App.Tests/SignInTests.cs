@@ -148,7 +148,7 @@ public sealed class SignInTests : IDisposable
     }
 
     [Fact]
-    public void On_macOS_and_Linux_a_connection_with_windows_sign_in_shows_the_warning_and_its_jobs_cannot_start()
+    public void On_macOS_and_Linux_a_connection_with_windows_sign_in_shows_the_warning_and_its_jobs_cannot_validate_or_start()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows sign-in works on Windows.");
         runner.UpdateConnection(dev with { SignIn = SignIn.Windows, Login = "" });
@@ -160,11 +160,14 @@ public sealed class SignInTests : IDisposable
         Assert.True(connection.CanChooseSignIn); // so the user can change it to a SQL login
         Assert.False(job.StartCommand.CanExecute(null));
         Assert.Equal($"Unavailable: {OnlyOnWindows}. Change the Connection to a SQL login.", job.StartTip);
+        Assert.False(job.ValidateCommand.CanExecute(null));
+        Assert.Equal($"Unavailable: {OnlyOnWindows}. Change the Connection to a SQL login.", job.ValidateTip);
 
         (connection.EditSignInIndex, connection.EditLogin) = (0, "deployer");
         connection.SaveCommand.Execute(null);
 
         Assert.Null(connection.Warning);
         Assert.True(job.StartCommand.CanExecute(null));
+        Assert.True(job.ValidateCommand.CanExecute(null));
     }
 }

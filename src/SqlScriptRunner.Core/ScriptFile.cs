@@ -88,6 +88,10 @@ public static partial class ScriptFile
         return batches;
     }
 
+    /// <summary>The 1-based line in the batch where it uses PARSEONLY outside comments, strings and quoted names; else null.</summary>
+    internal static int? ParseOnlyLine(string sql) =>
+        ParseOnlyRegex().Match(Code(sql)) is { Success: true } match ? sql[..match.Index].Count(c => c == '\n') + 1 : null;
+
     /// <summary>The number of lines in the text. A line break at the end starts no new line.</summary>
     internal static int LineCount(string text) => LineRegex().Count(text);
 
@@ -146,6 +150,9 @@ public static partial class ScriptFile
         }
         return code.ToString();
     }
+
+    [GeneratedRegex(@"\bparseonly\b", RegexOptions.IgnoreCase)]
+    private static partial Regex ParseOnlyRegex();
 
     [GeneratedRegex(@"[^\n]*\n|[^\n]+$")]
     private static partial Regex LineRegex();
