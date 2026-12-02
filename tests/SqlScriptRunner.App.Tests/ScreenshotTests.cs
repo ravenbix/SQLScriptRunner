@@ -165,11 +165,11 @@ public sealed class ScreenshotTests : IDisposable
         Assert.True(File.Exists(Screens.Png(window, "job-never-executed")));
     }
 
-    /// <summary>60 Scripts on 4 threads: 20 finished, one of them Failed, 4 Running and the rest Queued.</summary>
+    /// <summary>60 Scripts on 4 threads with Stop on first failure off: 20 finished, one of them Failed, 4 Running and the rest Queued.</summary>
     [AvaloniaFact]
     public async Task Execution_in_progress()
     {
-        screens.Runner.SaveGlobalDefaults(screens.Runner.GlobalDefaults() with { Threads = 4 });
+        screens.Runner.SaveGlobalDefaults(screens.Runner.GlobalDefaults() with { Threads = 4, StopOnFailure = false });
         screens.Target.ServerName = _ => "SQL01";
         screens.Target.BatchError = sql => sql.Contains("dbo.missing") ? "Invalid object name 'dbo.missing'." : null;
         var hold = new TaskCompletionSource();
@@ -196,11 +196,55 @@ public sealed class ScreenshotTests : IDisposable
         Assert.True(File.Exists(path));
     }
 
+    /// <summary>
+    /// 60 Scripts on 4 threads with Stop on first failure on: Script 7 failed while 5, 6 and 8 run, so the band says it is stopping and
+    /// the queued Scripts are Cancelled.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Execution_stopping_after_a_failure()
+    {
+        screens.Runner.SaveGlobalDefaults(screens.Runner.GlobalDefaults() with { Threads = 4, StopOnFailure = true });
+        screens.Target.ServerName = _ => "SQL01";
+        screens.Target.BatchError = sql => sql.Contains("dbo.missing") ? "Invalid object name 'dbo.missing'." : null;
+        var eighthRunning = new TaskCompletionSource();
+        var hold = new TaskCompletionSource();
+        screens.Target.WhileRunning = async sql =>
+        {
+            if (sql.Contains("dbo.missing")) await eighthRunning.Task;
+            else if (int.Parse(sql.Split(' ')[^1]) is var i && i > 4)
+            {
+                if (i == 8) eighthRunning.SetResult();
+                await hold.Task;
+            }
+        };
+        var connection = screens.Runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");
+        screens.Runner.AddJob("Release 45", connection.Id, "Sales", screens.Folder("release-45", Enumerable.Range(1, 60)
+            .Select(i => ($"{(i - 1) / 20 + 1:00}_Part/{i:000}_change.sql", i == 7 ? "select * from dbo.missing where 7 = 7" : $"select {i}"))
+            .ToArray()));
+        var viewModel = new MainViewModel(screens.Runner);
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+
+        var start = job.StartCommand.ExecuteAsync(null);
+        for (var waited = 0; !job.IsStopping; waited += 20)
+        {
+            Assert.True(waited < 10_000, $"The Execution did not stop: {job.Running} running, {job.Failed} failed, {job.LastError}, {start.Exception}.");
+            await Task.Delay(20);
+        }
+        var path = Screens.Png(window, "execution-stopping");
+        hold.SetResult();
+        await start;
+
+        Assert.Equal((7, 1, 52), (job.Succeeded, job.Failed, job.Cancelled));
+        Assert.True(File.Exists(path));
+    }
+
     /// <summary>The Selected Script pane: a running Script with its messages so far, and a failed Script with its error.</summary>
     [AvaloniaFact]
     public async Task Selected_script_running_and_failed()
     {
-        screens.Runner.SaveGlobalDefaults(screens.Runner.GlobalDefaults() with { Threads = 2 });
+        screens.Runner.SaveGlobalDefaults(screens.Runner.GlobalDefaults() with { Threads = 2, StopOnFailure = false });
         screens.Target.ServerName = _ => "SQL01";
         screens.Target.BatchError = sql => sql.Contains("dbo.missing") ? "Invalid object name 'dbo.missing'." : null;
         screens.Target.Messages = sql => sql.Contains("dbo.missing")
