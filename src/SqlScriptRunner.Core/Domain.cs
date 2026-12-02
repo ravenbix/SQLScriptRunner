@@ -45,13 +45,18 @@ public enum PassKind { Start, Resume, RerunSelected }
 /// <param name="StartedAt">When the Script started running; null while Queued.</param>
 /// <param name="Duration">How long the Script ran; null until it finishes.</param>
 /// <param name="Pass">The number of the Pass that made this Attempt.</param>
+/// <param name="Messages">
+/// PRINT, informational messages and row counts, one per line, at most 1 MB. Set when the Attempt finishes; while it runs, see
+/// <see cref="ScriptRunner.RunningMessages"/>.
+/// </param>
 public sealed record Script(
     string Path,
     ScriptStatus Status,
     string? Error = null,
     DateTimeOffset? StartedAt = null,
     TimeSpan? Duration = null,
-    int Pass = 1);
+    int Pass = 1,
+    string Messages = "");
 
 /// <summary>One Start, Resume or Rerun selected within an Execution, numbered from 1.</summary>
 /// <param name="OsUser">The user signed in to the operating system who started the Pass.</param>

@@ -202,18 +202,24 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             Update(index, s => s with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() });
             running.Add(Task.Run(async () =>
             {
+                var messages = new MessageLog();
+                var key = (execution.Id, scripts[index].Path);
+                runningMessages[key] = messages;
                 try
                 {
-                    var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[index].Path));
+                    var error = await RunScriptAsync(target, Path.Combine(job.Folder, scripts[index].Path), messages.Add);
                     Update(index, s => s with
                     {
                         Status = error is null ? ScriptStatus.Succeeded : ScriptStatus.Failed,
                         Error = error,
                         Duration = time.GetUtcNow() - s.StartedAt,
+                        Messages = messages.ToString(),
                     });
                 }
                 finally
                 {
+                    // After the Attempt saved its messages, so a reader always finds them in one place or the other.
+                    runningMessages.TryRemove(key, out _);
                     threads.Release();
                 }
             }));
@@ -229,7 +235,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// Reads one Script from disk and runs its batches in its own session. The first batch error stops the Script.
     /// Returns the error message, or null on success.
     /// </summary>
-    private async Task<string?> RunScriptAsync(Target target, string path)
+    private async Task<string?> RunScriptAsync(Target target, string path, Action<string> onMessage)
     {
         try
         {
@@ -237,7 +243,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             await using var session = await targetDatabase.ConnectAsync(target);
             foreach (var batch in batches)
                 for (var run = 0; run < batch.Count; run++)
-                    if (await session.ExecuteBatchAsync(batch.Sql) is { } error) return batch.ErrorText(error);
+                    if (await session.ExecuteBatchAsync(batch.Sql, onMessage) is { } error) return batch.ErrorText(error);
             return null;
         }
         catch (NotSupportedException ex)
@@ -247,6 +253,41 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TargetConnectionException)
         {
             return ex is FileNotFoundException or DirectoryNotFoundException ? $"File not found: {path}" : ex.Message;
+        }
+    }
+
+    // The messages of each running Attempt, by Execution id and Script path.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(long, string), MessageLog> runningMessages = new();
+
+    /// <summary>
+    /// The messages so far of the Script's running Attempt, or null when it is not running. A finished Attempt keeps its messages in
+    /// <see cref="Script.Messages"/>.
+    /// </summary>
+    public string? RunningMessages(long executionId, string path) =>
+        runningMessages.TryGetValue((executionId, path), out var messages) ? messages.ToString() : null;
+
+    /// <summary>The messages of one Attempt, one per line: at most 1 MB (UTF-8), then one truncation line. Lines can come from any thread.</summary>
+    private sealed class MessageLog
+    {
+        private const int Limit = 1024 * 1024;
+        private readonly System.Text.StringBuilder text = new();
+        private int bytes;
+        private bool truncated;
+
+        public void Add(string line)
+        {
+            lock (text)
+            {
+                if (truncated) return;
+                bytes += System.Text.Encoding.UTF8.GetByteCount(line) + 1;
+                truncated = bytes > Limit;
+                text.Append(truncated ? "…output truncated" : line).Append('\n');
+            }
+        }
+
+        public override string ToString()
+        {
+            lock (text) return text.ToString();
         }
     }
 }

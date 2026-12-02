@@ -196,6 +196,45 @@ public sealed class ScreenshotTests : IDisposable
         Assert.True(File.Exists(path));
     }
 
+    /// <summary>The Selected Script pane: a running Script with its messages so far, and a failed Script with its error.</summary>
+    [AvaloniaFact]
+    public async Task Selected_script_running_and_failed()
+    {
+        screens.Runner.SaveGlobalDefaults(screens.Runner.GlobalDefaults() with { Threads = 2 });
+        screens.Target.ServerName = _ => "SQL01";
+        screens.Target.BatchError = sql => sql.Contains("dbo.missing") ? "Invalid object name 'dbo.missing'." : null;
+        screens.Target.Messages = sql => sql.Contains("dbo.missing")
+            ? ["Checking dbo.orders"]
+            : ["Adding column region to dbo.customers", "(1200 rows affected)", "Rebuilding index ix_customers_region", "(1200 rows affected)"];
+        var hold = new TaskCompletionSource();
+        screens.Target.WhileRunning = sql => sql.Contains("hold") ? hold.Task : Task.CompletedTask;
+        var connection = screens.Runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");
+        screens.Runner.AddJob("Release 45", connection.Id, "Sales", screens.Folder("release-45",
+            ("01_Tables/customers.sql", "alter table dbo.customers add region int"),
+            ("02_Views/v_orders.sql", "create view dbo.v_orders as select * from dbo.missing"),
+            ("03_Data/backfill_region.sql", "update dbo.customers set region = 1 -- hold"),
+            ("04_Procs/p_report.sql", "create procedure dbo.p_report as select 1")));
+        var viewModel = new MainViewModel(screens.Runner);
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+
+        var start = job.StartCommand.ExecuteAsync(null);
+        for (var waited = 0; job.Scripts is not [_, { StatusKey: "Failed" }, { StatusKey: "Running" }, ..]; waited += 20)
+        {
+            Assert.True(waited < 10_000, "The backfill Script did not start.");
+            await Task.Delay(20);
+        }
+        job.SelectedScript = job.Scripts[2];
+        var running = Screens.Png(window, "selected-script-running");
+        job.SelectedScript = job.Scripts[1];
+        var failed = Screens.Png(window, "selected-script-failed");
+        hold.SetResult();
+        await start;
+
+        Assert.True(File.Exists(running) && File.Exists(failed));
+    }
+
     [AvaloniaFact]
     public void Main_window_without_jobs()
     {

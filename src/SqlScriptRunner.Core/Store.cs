@@ -348,10 +348,11 @@ internal sealed class Store
     {
         using var db = Open();
         Command(db, """
-            update attempt set status = $3, error = $4, started_at = $5, duration_ticks = $6
+            update attempt set status = $3, error = $4, started_at = $5, duration_ticks = $6, messages = $7
             where execution_id = $0 and ordinal = $1 and pass = $2
             """,
-            executionId, ordinal, script.Pass, script.Status.ToString(), script.Error, script.StartedAt?.ToString("O"), script.Duration?.Ticks)
+            executionId, ordinal, script.Pass, script.Status.ToString(), script.Error, script.StartedAt?.ToString("O"), script.Duration?.Ticks,
+            script.Messages)
             .ExecuteNonQuery();
     }
 
@@ -396,7 +397,7 @@ internal sealed class Store
         }
         var scripts = new List<Script>();
         using (var reader = Command(db, """
-            select s.path, a.status, a.error, a.started_at, a.duration_ticks, a.pass
+            select s.path, a.status, a.error, a.started_at, a.duration_ticks, a.pass, a.messages
             from script s join attempt a on a.execution_id = s.execution_id and a.ordinal = s.ordinal
             where s.execution_id = $0
                 and a.pass = (select max(pass) from attempt where execution_id = s.execution_id and ordinal = s.ordinal)
@@ -408,7 +409,7 @@ internal sealed class Store
                     reader.IsDBNull(2) ? null : reader.GetString(2),
                     reader.IsDBNull(3) ? null : Time(reader.GetString(3)),
                     reader.IsDBNull(4) ? null : TimeSpan.FromTicks(reader.GetInt64(4)),
-                    reader.GetInt32(5)));
+                    reader.GetInt32(5), reader.GetString(6)));
         }
         return execution with { Scripts = scripts, Passes = passes };
     }

@@ -367,6 +367,29 @@ public sealed partial class JobItem : ObservableObject
         nameof(FilterSucceeded), nameof(FilterFailed), nameof(FilterCancelled))]
     public partial string ScriptFilter { get; set; } = "All";
 
+    /// <summary>
+    /// The Script that the Selected Script pane shows. It stays selected when a filter hides it, for example when a Queued Script
+    /// starts.
+    /// </summary>
+    [ObservableProperty] public partial ScriptItem? SelectedScript { get; set; }
+
+    partial void OnSelectedScriptChanged(ScriptItem? value) => ShowRunningMessages();
+
+    /// <summary>Selects a Script from the Script strip. When the filter hides it, the filter goes back to All.</summary>
+    public void SelectScript(ScriptItem script)
+    {
+        if (!FilterAll && ScriptFilter != script.StatusKey) ScriptFilter = "All";
+        SelectedScript = script;
+    }
+
+    /// <summary>Shows the messages so far of the selected Script while it runs.</summary>
+    private void ShowRunningMessages()
+    {
+        if (Execution is { } execution && SelectedScript is { Script.Status: ScriptStatus.Running } script
+            && owner.Runner.RunningMessages(execution.Id, script.Script.Path) is { } messages)
+            script.Messages = messages;
+    }
+
     public IEnumerable<ScriptItem> VisibleScripts => ScriptFilter == "All" ? Scripts : Scripts.Where(s => s.StatusKey == ScriptFilter).ToList();
 
     public bool FilterAll => ScriptFilter == "All";
@@ -430,6 +453,7 @@ public sealed partial class JobItem : ObservableObject
         var now = DateTimeOffset.UtcNow;
         foreach (var script in Scripts)
             if (script.Script.Status == ScriptStatus.Running) script.Tick(now);
+        ShowRunningMessages();
         OnPropertyChanged(nameof(PassTimeText));
         OnPropertyChanged(nameof(ExecutionTimeText));
     }
@@ -440,7 +464,10 @@ public sealed partial class JobItem : ObservableObject
         if (Execution is { } shown && shown.Id == execution.Id && shown.Result is not null && execution.Result is null) return;
         Execution = execution;
         if (Scripts.Count != execution.Scripts.Count || Scripts.Where((s, i) => s.Script.Path != execution.Scripts[i].Path).Any())
+        {
+            SelectedScript = null; // a Script of the previous list
             Scripts = execution.Scripts.Select((s, i) => new ScriptItem(i + 1, s)).ToList();
+        }
         else
             // An unchanged Script is the same instance, so only changed rows update.
             for (var i = 0; i < execution.Scripts.Count; i++) Scripts[i].Script = execution.Scripts[i];
@@ -507,7 +534,21 @@ public sealed partial class ScriptItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(StatusKey), nameof(StatusLabel), nameof(CellTip), nameof(AttemptsText), nameof(Error), nameof(HasError))]
     public partial Script Script { get; set; }
 
-    partial void OnScriptChanged(Script value) => Tick(DateTimeOffset.UtcNow);
+    partial void OnScriptChanged(Script value)
+    {
+        Tick(DateTimeOffset.UtcNow);
+        // Empty when an Attempt starts; all of them when it finishes. The Job shows the ones in between.
+        Messages = value.Messages;
+    }
+
+    /// <summary>The messages of the latest Attempt: so far while it runs, then all of them.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMessages), nameof(CopyTip))]
+    public partial string Messages { get; set; } = "";
+
+    public bool HasMessages => Messages.Length > 0;
+
+    public string CopyTip => HasMessages ? "Copy the messages of this Attempt to the clipboard" : "Unavailable: this Attempt has no messages.";
 
     /// <summary>The status as text. Status styles use it as their tag.</summary>
     public string StatusKey => $"{Script.Status}";

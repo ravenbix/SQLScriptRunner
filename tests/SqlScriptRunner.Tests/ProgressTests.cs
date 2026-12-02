@@ -115,6 +115,56 @@ public sealed class ProgressTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(90), workspace.Runner(target).GetExecution(execution.Id)!.Scripts[0].Duration);
     }
 
+    [Fact]
+    public async Task Each_script_keeps_its_messages_with_the_execution()
+    {
+        workspace.Script("a.sql", "print 'Step 1'");
+        workspace.Script("b.sql", "select 2");
+        target.Messages = sql => sql.StartsWith("print") ? ["Step 1", "(3 rows affected)"] : [];
+        var (runner, job) = DevJob();
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"));
+
+        Assert.Equal(["Step 1\n(3 rows affected)\n", ""], execution!.Scripts.Select(s => s.Messages));
+        Assert.Equal(["Step 1\n(3 rows affected)\n", ""], workspace.Runner(target).GetExecution(execution.Id)!.Scripts.Select(s => s.Messages));
+    }
+
+    [Fact]
+    public async Task A_running_scripts_messages_can_be_read_while_it_runs()
+    {
+        workspace.Script("a.sql", "print 'Step 1'");
+        target.Messages = _ => ["Step 1"];
+        var (runner, job) = DevJob();
+        var progress = new Reports();
+        string? whileRunning = null;
+        target.WhileRunning = _ =>
+        {
+            lock (progress.Snapshots) whileRunning = runner.RunningMessages(progress.Snapshots[0].Id, "a.sql");
+            return Task.CompletedTask;
+        };
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"), progress);
+
+        Assert.Equal("Step 1\n", whileRunning);
+        Assert.Null(runner.RunningMessages(execution!.Id, "a.sql"));
+    }
+
+    [Fact]
+    public async Task Messages_after_the_first_megabyte_are_replaced_by_one_truncation_line()
+    {
+        workspace.Script("a.sql", "select 1");
+        var line = new string('x', 999);
+        target.Messages = _ => Enumerable.Repeat(line, 1100);
+        var (runner, job) = DevJob();
+
+        var execution = await runner.StartAsync(job.Id, Password("pw"));
+
+        // Each line takes 1000 bytes with its line break, so 1048 lines fit in 1 MB (1,048,576 bytes).
+        var expected = string.Concat(Enumerable.Repeat(line + "\n", 1048)) + "…output truncated\n";
+        Assert.Equal(expected, execution!.Scripts[0].Messages);
+        Assert.Equal(expected, workspace.Runner(target).GetExecution(execution.Id)!.Scripts[0].Messages);
+    }
+
     private (ScriptRunner Runner, Job Job) DevJob(int threads = 4, TimeProvider? time = null)
     {
         var runner = workspace.Runner(target, time: time);
