@@ -51,8 +51,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           'SSR_TEST_WINDOWS_SQLSERVER=(localdb)\MSSQLLocalDB' >> $env:GITHUB_ENV
 
+      # The Secret Service contract must run on Linux: an unlocked gnome-keyring in a D-Bus session.
+      - name: Install gnome-keyring for the Secret Service contract
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dbus gnome-keyring libsecret-1-0
+
       - name: Test
+        if: runner.os != 'Linux'
         run: dotnet test --configuration Release
+
+      - name: Test with a Secret Service
+        if: runner.os == 'Linux'
+        env:
+          SSR_REQUIRE_SECRET_SERVICE: '1'
+        run: dbus-run-session -- sh -c 'echo ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null && dotnet test --configuration Release'
 
       # The headless screen renders, for a person to check against VERDICT.md.
       - name: Upload screenshots
