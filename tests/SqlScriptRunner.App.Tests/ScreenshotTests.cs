@@ -240,6 +240,51 @@ public sealed class ScreenshotTests : IDisposable
         Assert.True(File.Exists(path));
     }
 
+    /// <summary>60 Scripts on 4 threads: the user cancelled while 5 to 8 run, so the band says Cancelling… and the rest are Cancelled.</summary>
+    [AvaloniaFact]
+    public async Task Execution_cancelling()
+    {
+        screens.Runner.SaveGlobalDefaults(screens.Runner.GlobalDefaults() with { Threads = 4 });
+        screens.Target.ServerName = _ => "SQL01";
+        var hold = new TaskCompletionSource();
+        screens.Target.WhileRunning = sql => int.Parse(sql.Split(' ')[^1]) > 4 ? hold.Task : Task.CompletedTask;
+        var connection = screens.Runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");
+        screens.Runner.AddJob("Release 45", connection.Id, "Sales", screens.Folder("release-45", Enumerable.Range(1, 60)
+            .Select(i => ($"{(i - 1) / 20 + 1:00}_Part/{i:000}_change.sql", $"select {i}")).ToArray()));
+        var viewModel = new MainViewModel(screens.Runner);
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        viewModel.AskConfirm = _ => Task.FromResult(true);
+        var job = viewModel.SelectedJob!;
+
+        var start = job.StartCommand.ExecuteAsync(null);
+        for (var waited = 0; (job.Succeeded, job.Running) != (4, 4); waited += 20)
+        {
+            Assert.True(waited < 10_000, $"The Scripts did not start: {job.Running} running, {job.Succeeded} succeeded, {start.Exception}.");
+            await Task.Delay(20);
+        }
+        await job.CancelCommand.ExecuteAsync(null);
+        for (var waited = 0; job.Cancelled != 52; waited += 20)
+        {
+            Assert.True(waited < 10_000, $"The queued Scripts were not cancelled: {job.Cancelled} cancelled.");
+            await Task.Delay(20);
+        }
+        var path = Screens.Png(window, "execution-cancelling");
+        hold.SetResult();
+        await start;
+
+        Assert.Equal(("Cancelled", 8, 52), (job.ResultText, job.Succeeded, job.Cancelled));
+        Assert.True(File.Exists(path));
+    }
+
+    [AvaloniaFact]
+    public void Cancel_force_stop_and_close_during_a_pass_dialogs()
+    {
+        foreach (var (question, name) in new[] { (JobItem.CancelQuestion, "dialog-cancel"), (JobItem.ForceStopQuestion, "dialog-force-stop"),
+                     (MainViewModel.ClosePassQuestion, "dialog-close-during-pass") })
+            Assert.True(File.Exists(Screens.Png(screens.Show(new ConfirmDialog(question)), name)));
+    }
+
     /// <summary>The Selected Script pane: a running Script with its messages so far, and a failed Script with its error.</summary>
     [AvaloniaFact]
     public async Task Selected_script_running_and_failed()
