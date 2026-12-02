@@ -112,15 +112,24 @@ public sealed class ScriptRunner(string databasePath, ITargetDatabase targetData
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    /// <summary>Runs one Script as one batch in its own session. Returns the error message, or null on success.</summary>
+    /// <summary>
+    /// Reads one Script from disk and runs its batches in its own session. The first batch error stops the Script.
+    /// Returns the error message, or null on success.
+    /// </summary>
     private async Task<string?> RunScriptAsync(Target target, string path)
     {
         try
         {
-            var sql = await File.ReadAllTextAsync(path);
+            var batches = ScriptFile.Split(await ScriptFile.ReadAsync(path));
             await using var session = await targetDatabase.ConnectAsync(target);
-            // shortcut: one file is one batch; #22 splits on GO and reports the line in the file.
-            return await session.ExecuteBatchAsync(sql) is { } error ? $"Line {Math.Max(error.Line, 1)} (batch 1): {error.Message}" : null;
+            foreach (var batch in batches)
+                for (var run = 0; run < batch.Count; run++)
+                    if (await session.ExecuteBatchAsync(batch.Sql) is { } error) return batch.ErrorText(error);
+            return null;
+        }
+        catch (NotSupportedException ex)
+        {
+            return ex.Message;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TargetConnectionException)
         {

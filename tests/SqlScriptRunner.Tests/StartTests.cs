@@ -30,17 +30,6 @@ public sealed class StartTests : IDisposable
     }
 
     [Fact]
-    public async Task Each_script_file_runs_as_one_batch()
-    {
-        workspace.Script("a.sql", "create table t (x int)\nGO\ninsert t values (1)");
-        var (runner, job) = DevJob();
-
-        await runner.StartAsync(job.Id, Password("pw"));
-
-        Assert.Equal(["create table t (x int)\nGO\ninsert t values (1)"], target.Executed.Select(e => e.Sql));
-    }
-
-    [Fact]
     public async Task Each_script_status_is_reported_as_it_changes()
     {
         workspace.Script("a.sql", "select 1");
