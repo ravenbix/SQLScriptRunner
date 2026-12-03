@@ -5,11 +5,6 @@
              xmlns:core="using:SqlScriptRunner.Core"
              x:Class="SqlScriptRunner.App.JobsView"
              x:DataType="local:MainViewModel">
-  <UserControl.Styles>
-    <Style Selector="StackPanel.fld">
-      <Setter Property="Spacing" Value="4" />
-    </Style>
-  </UserControl.Styles>
   <Grid ColumnDefinitions="300,*">
     <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <local:JobList />
@@ -47,7 +42,7 @@
             <!-- Save bar -->
             <Border DockPanel.Dock="Top" Classes="savebar" Classes.dirty="{Binding IsDirty}" Margin="0,0,0,12">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-                <Ellipse Classes="dot" Tag="Cancelled" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
+                <Ellipse Classes="dot" Tag="Dirty" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
                 <Ellipse Classes="dot" Tag="Succeeded" IsVisible="{Binding !IsDirty}" ToolTip.Tip="All changes saved" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                   <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />

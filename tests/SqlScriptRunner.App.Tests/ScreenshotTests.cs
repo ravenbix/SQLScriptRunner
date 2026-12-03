@@ -45,6 +45,15 @@ public sealed class ScreenshotTests : IDisposable
         return viewModel;
     }
 
+    /// <summary>The visible unsaved dot uses the Dirty token: signal colours mean status only.</summary>
+    private static void AssertUnsavedDotIsDirty(Window window)
+    {
+        var dot = window.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>()
+            .Single(e => e.IsEffectivelyVisible && ToolTip.GetTip(e) as string == "Unsaved changes");
+        Assert.True(window.TryFindResource("Dirty", window.ActualThemeVariant, out var dirty));
+        Assert.Same(dirty, dot.Fill);
+    }
+
     [AvaloniaFact]
     public async Task Main_window_light()
     {
@@ -91,6 +100,7 @@ public sealed class ScreenshotTests : IDisposable
         viewModel.SelectedJob!.SetupPattern = "0*.sql";
 
         Assert.True(File.Exists(Screens.Png(window, "setup-unsaved")));
+        AssertUnsavedDotIsDirty(window);
         viewModel.SelectedJob.DiscardCommand.Execute(null); // so the window closes without the question
     }
 
@@ -501,6 +511,7 @@ public sealed class ScreenshotTests : IDisposable
         viewModel.SelectedConnection!.EditServer = "sql04.corp.local";
 
         Assert.True(File.Exists(Screens.Png(window, "connections-unsaved")));
+        AssertUnsavedDotIsDirty(window);
         viewModel.SelectedConnection.DiscardCommand.Execute(null); // so the window closes without the question
     }
 

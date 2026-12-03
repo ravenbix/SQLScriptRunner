@@ -4,9 +4,6 @@
              xmlns:local="using:SqlScriptRunner.App"
              x:Class="SqlScriptRunner.App.SettingRows"
              x:DataType="local:OverridesForm">
-  <UserControl.Styles>
-    <Style Selector="Grid.setting"><Setter Property="Margin" Value="0,10" /></Style>
-  </UserControl.Styles>
   <StackPanel>
     <Grid Classes="setting" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
       <StackPanel>
