@@ -58,7 +58,7 @@ public sealed class ShownExecutionTests
         Assert.Equal(("Execution 1", "SQL01, Sales"), (shown.ExecutionTitle, shown.TargetText));
         Assert.Equal("Pass 1: Start, started 11:00:00 by hank as deploy_svc", shown.PassText);
         Assert.Equal("Scripts start in run order. With 2 threads, a later Script can start before an earlier one finishes.", shown.ThreadsTip);
-        Assert.Equal("1:15.2", shown.PassTimeText);
+        Assert.Equal("00:01:15", shown.PassTimeText);
         Assert.Equal(("Pass 1, 17%", "Running", "Now", true), (shown.ListStatus, shown.ListKey, shown.ListWhen, shown.InProgress));
         Assert.Equal(("", false), (shown.StoppingText, shown.IsStopping));
     }
@@ -73,7 +73,7 @@ public sealed class ShownExecutionTests
         var ticked = shown.Tick();
 
         Assert.NotEqual(shown, ticked);
-        Assert.Equal("1:01:30", ticked.PassTimeText);
+        Assert.Equal("01:01:30", ticked.PassTimeText);
         Assert.Equal((shown.Execution, shown.ProgressPercentText), (ticked.Execution, ticked.ProgressPercentText));
     }
 
@@ -88,7 +88,7 @@ public sealed class ShownExecutionTests
 
         Assert.Equal((0, 1, 2), (shown.Succeeded, shown.Failed, shown.Cancelled));
         Assert.Equal(("Failed", "Failed", "100%"), (shown.ResultText, shown.ResultKey, shown.ProgressPercentText));
-        Assert.Equal(("0:05.0", "Failed", "Failed", "11:00", false), (shown.PassTimeText, shown.ListStatus, shown.ListKey, shown.ListWhen, shown.InProgress));
+        Assert.Equal(("00:00:05", "Failed", "Failed", "11:00", false), (shown.PassTimeText, shown.ListStatus, shown.ListKey, shown.ListWhen, shown.InProgress));
     }
 
     [Fact]

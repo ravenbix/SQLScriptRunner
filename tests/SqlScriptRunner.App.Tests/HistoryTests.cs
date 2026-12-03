@@ -53,7 +53,7 @@ public sealed class HistoryTests : IDisposable
         Assert.Equal("History (3)", job.HistoryHeader);
         Assert.Equal(["Execution 3", "Execution 2", "Execution 1"], job.History.Select(e => e.Title));
         Assert.Equal([("Succeeded", "Succeeded"), ("Failed", "Failed"), ("Succeeded", "Succeeded")], job.History.Select(e => (e.ResultText, e.ResultKey)));
-        Assert.All(job.History, e => Assert.Matches(@"^\d{1,2} \w+ \d{4}, \d\d:\d\d, took \d+:\d\d\.\d$", e.WhenText));
+        Assert.All(job.History, e => Assert.Matches(@"^\d{1,2} \w+ \d{4}, \d\d:\d\d, took \d\d:\d\d:\d\d$", e.WhenText));
 
         job.SelectedHistory = job.History[2];
         var execution = job.SelectedHistory;
@@ -63,7 +63,7 @@ public sealed class HistoryTests : IDisposable
         Assert.Equal([("Pass 1: Start", "Failed"), ("Pass 2: Resume", "Succeeded")], execution.Passes.Select(p => (p.Title, p.OutcomeKey)));
         Assert.Matches(@"^Started \d\d:\d\d:\d\d by .+ as deploy_svc, 3 Scripts$", execution.Passes[0].Detail);
         Assert.Matches(@"^Started \d\d:\d\d:\d\d by .+ as deploy_svc, 2 Scripts$", execution.Passes[1].Detail);
-        Assert.Matches(@"^\d+:\d\d\.\d$", execution.Passes[1].DurationText);
+        Assert.Matches(@"^\d\d:\d\d:\d\d$", execution.Passes[1].DurationText);
         Assert.Equal([("Succeeded 2", "Succeeded"), ("Failed 1", "Failed")], job.History[1].Counts.Select(c => (c.Text, c.Key)));
     }
 
