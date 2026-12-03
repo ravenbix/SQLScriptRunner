@@ -65,6 +65,15 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             ? System.Text.Encoding.UTF8.GetString(password)
             : null;
 
+    /// <summary>
+    /// True when the Connection exists with the same server, sign-in method and login as <paramref name="signedIn"/> (server and login
+    /// ignore case), so its remembered password belongs to that sign-in. False when the Connection changed or was deleted after an
+    /// Execution recorded it.
+    /// </summary>
+    public bool Unchanged(Connection signedIn) => store.Connections(signedIn.Id).SingleOrDefault() is { } c && c.SignIn == signedIn.SignIn &&
+        string.Equals(c.Server, signedIn.Server, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(c.Login, signedIn.Login, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Deletes an unused Connection. The caller asks the user to confirm first.</summary>
     /// <exception cref="InvalidOperationException">A Job uses the Connection; nothing is deleted.</exception>
     public void DeleteConnection(long connectionId)
@@ -236,7 +245,8 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     public string? RecoverInterrupted() => Ledger.EndInterrupted();
 
     /// <summary>
-    /// The Target with the remembered password, or the one the user enters; Windows sign-in needs none. Null when the user cancels the
+    /// The Target with the remembered password, or the one the user enters; Windows sign-in needs none. The remembered password is used
+    /// only when the Connection is <see cref="Unchanged"/>. Null when the user cancels the
     /// password prompt.
     /// </summary>
     /// <exception cref="TargetConnectionException">The Connection has a <see cref="Connection.Warning"/>.</exception>
@@ -245,7 +255,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     {
         if (connection.Warning is { } warning) throw new TargetConnectionException(warning);
         var password = connection.SignIn == SignIn.Windows ? ""
-            : RememberedPassword(connection.Id) ?? await prompts.AskPassword(connection).WaitAsync(cancellationToken);
+            : (Unchanged(connection) ? RememberedPassword(connection.Id) : null) ?? await prompts.AskPassword(connection).WaitAsync(cancellationToken);
         return password is null ? null
             : new Target(connection.Server, database, connection.Login, password, connection.TrustServerCertificate, connection.SignIn);
     }
