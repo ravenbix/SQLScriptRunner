@@ -65,7 +65,7 @@ The mark on a **Script** that succeeded in an earlier **Pass** of the same **Exe
 _Avoid_: Skipped, Succeeded*
 
 **Error to review**:
-The mark on a **Job** whose most recent **Pass** error the user has not dismissed.
+The mark on a **Job** after a **Pass** failed or was interrupted. It stays until the user dismisses it, or until a later Pass ends with its **Execution** Succeeded.
 _Avoid_: Unread error, alert
 
 **New**:
