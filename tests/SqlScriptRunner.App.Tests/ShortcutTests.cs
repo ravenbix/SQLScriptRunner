@@ -164,7 +164,7 @@ public sealed class ShortcutTests : IDisposable
             tabs.Add(ViewModel(window).JobTab);
         }
 
-        Assert.Equal([2, 1, 3, 0], tabs);
+        Assert.Equal([MainViewModel.ExecutionTab, MainViewModel.ValidateTab, MainViewModel.HistoryTab, MainViewModel.SetupTab], tabs);
     }
 
     [AvaloniaFact]

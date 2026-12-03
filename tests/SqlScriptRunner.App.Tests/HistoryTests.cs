@@ -71,7 +71,7 @@ public sealed class HistoryTests : IDisposable
     public async Task Show_scripts_opens_a_past_execution_where_only_start_is_available_and_show_latest_goes_back()
     {
         var (viewModel, job) = await ExecutedThreeTimes();
-        viewModel.JobTab = 3;
+        viewModel.JobTab = MainViewModel.HistoryTab;
         job.SelectedHistory = job.History[1];
 
         job.OpenExecutionCommand.Execute(null);
@@ -194,7 +194,7 @@ public sealed class HistoryTests : IDisposable
     public async Task The_export_csv_button_and_its_tooltip_follow_the_selected_execution()
     {
         var (viewModel, job) = await ExecutedThreeTimes();
-        viewModel.JobTab = 3;
+        viewModel.JobTab = MainViewModel.HistoryTab;
         var window = screens.MainWindow(viewModel);
         var export = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Export CSV…");
         (bool, string?) State()
@@ -214,7 +214,7 @@ public sealed class HistoryTests : IDisposable
     public async Task Screens_history_tab_and_past_execution()
     {
         var (viewModel, job) = await ExecutedThreeTimes();
-        viewModel.JobTab = 3;
+        viewModel.JobTab = MainViewModel.HistoryTab;
         var window = screens.MainWindow(viewModel);
         job.SelectedHistory = job.History[2];
         Dispatcher.UIThread.RunJobs();

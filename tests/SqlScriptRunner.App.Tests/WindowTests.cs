@@ -58,7 +58,7 @@ public sealed class WindowTests : IDisposable
     [AvaloniaTheory]
     [InlineData(MainViewModel.SetupTab)]
     [InlineData(MainViewModel.ValidateTab)]
-    [InlineData(3)] // History
+    [InlineData(MainViewModel.HistoryTab)]
     public async Task At_1280_by_600_every_control_on_the_tab_is_in_the_window_or_in_a_scroll_viewer(int tab)
     {
         var viewModel = await ExecutedJob(scripts: 30);

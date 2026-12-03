@@ -130,7 +130,7 @@ public sealed class ScreenshotTests : IDisposable
     public async Task History_with_no_Execution_selected_shows_a_prompt_at_1280_by_600()
     {
         var viewModel = await FakeJobs();
-        viewModel.JobTab = 3; // History
+        viewModel.JobTab = MainViewModel.HistoryTab;
         var window = screens.MainWindow(viewModel);
         window.Height = 600;
         viewModel.SelectedJob!.SelectedHistory = null;
@@ -255,7 +255,7 @@ public sealed class ScreenshotTests : IDisposable
     [AvaloniaTheory]
     [InlineData(MainViewModel.ExecutionTab, "small-execution")]
     [InlineData(MainViewModel.SetupTab, "small-setup")]
-    [InlineData(3, "small-history")] // History
+    [InlineData(MainViewModel.HistoryTab, "small-history")]
     public async Task Main_window_at_the_minimum_size_of_1280_by_600(int tab, string name)
     {
         var viewModel = await FakeJobs();

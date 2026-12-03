@@ -14,6 +14,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The Job tabs in order: Setup, Validate, Execution, History.</summary>
     public const int SetupTab = 0, ExecutionTab = 2;
     public const int ValidateTab = 1;
+    public const int HistoryTab = 3;
 
     /// <param name="clock">The clock for the times on screen; the system clock when null.</param>
     public MainViewModel(ScriptRunner runner, TimeProvider? clock = null)
