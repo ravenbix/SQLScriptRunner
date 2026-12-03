@@ -99,7 +99,7 @@ public sealed class UnsavedTests
         screen.Editor.Load(null);
 
         Assert.Null(screen.Form);
-        Assert.False(((IEditor)screen.Editor).HasChanges);
+        Assert.False(screen.Editor.HasChanges);
     }
 
     private static (Screen Edited, Screen Clean) TwoScreens()

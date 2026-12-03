@@ -15,6 +15,9 @@ public static class ConnectionForm
     public const string NoSecretStore =
         "Unavailable: this computer has no secret store, so you are asked for the password each time a Pass starts.";
 
+    /// <summary>The Remember password tip; it says why the option is unavailable when this computer has no secret store.</summary>
+    public static string RememberTipFor(bool canRemember) => canRemember ? RememberTip : NoSecretStore;
+
     /// <summary>Why the Connection cannot be saved; else null. Login is empty for Windows sign-in.</summary>
     /// <param name="needsPassword">True when Remember password is ticked and no password is remembered yet.</param>
     public static string? Problem(string name, string server, SignIn signIn, string login, bool needsPassword, string? password) =>

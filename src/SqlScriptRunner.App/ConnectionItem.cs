@@ -63,7 +63,7 @@ public sealed partial class ConnectionItem : SaveBarScreen<Connection>
 
     public bool CanRememberPasswords => owner.Runner.CanRememberPasswords;
 
-    public string RememberTip => CanRememberPasswords ? ConnectionForm.RememberTip : ConnectionForm.NoSecretStore;
+    public string RememberTip => ConnectionForm.RememberTipFor(CanRememberPasswords);
 
     /// <summary>The password for Test connection, and to remember on Save when Remember password is ticked. Typing it is not an edit.</summary>
     [ObservableProperty] public partial string Password { get; set; } = "";
