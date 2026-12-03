@@ -36,9 +36,6 @@ public sealed partial class JobsView : UserControl
 
 public sealed partial class ExecutionView : UserControl
 {
-    // Below this window height the progress band is compact. The minimum window, 1280 x 720, is below it.
-    private const double ShortHeight = 760;
-
     private JobItem? job;
 
     public ExecutionView()
@@ -98,12 +95,6 @@ public sealed partial class ExecutionView : UserControl
     {
         if (job?.SelectedScript is not { } script || ScriptsList.SelectedItems?.Contains(script) != true) ScriptsList.SelectedItem = job?.SelectedScript;
     });
-
-    protected override void OnSizeChanged(SizeChangedEventArgs e)
-    {
-        base.OnSizeChanged(e);
-        Band.Classes.Set("compact", (TopLevel.GetTopLevel(this)?.ClientSize.Height ?? e.NewSize.Height) < ShortHeight);
-    }
 }
 
 public sealed partial class ValidateView : UserControl

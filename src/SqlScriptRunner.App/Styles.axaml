@@ -25,12 +25,12 @@
   </Style>
   <Style Selector="TextBlock.big">
     <Setter Property="FontFamily" Value="{StaticResource Display}" />
-    <Setter Property="FontSize" Value="40" />
+    <Setter Property="FontSize" Value="26" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="TextBlock.num">
     <Setter Property="FontFamily" Value="{StaticResource Display}" />
-    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="TextBlock.label">

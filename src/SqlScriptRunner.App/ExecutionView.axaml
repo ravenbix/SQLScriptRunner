@@ -4,19 +4,9 @@
              xmlns:local="using:SqlScriptRunner.App"
              x:Class="SqlScriptRunner.App.ExecutionView"
              x:DataType="local:JobItem">
-  <!-- Compact (window height below 760 px): the same parts, smaller; the detail lines hide. The code-behind sets the class. -->
   <UserControl.Styles>
-    <Style Selector="Border.band-pane"><Setter Property="Padding" Value="20,16" /></Style>
-    <Style Selector="Border.band-pane StackPanel.body"><Setter Property="Spacing" Value="12" /></Style>
-    <Style Selector="Border.band-pane.compact"><Setter Property="Padding" Value="16,8" /></Style>
-    <Style Selector="Border.band-pane.compact StackPanel.body"><Setter Property="Spacing" Value="6" /></Style>
-    <Style Selector="Border.band-pane.compact TextBlock.detail"><Setter Property="IsVisible" Value="False" /></Style>
-    <Style Selector="Border.band-pane.compact TextBlock.big"><Setter Property="FontSize" Value="26" /></Style>
-    <Style Selector="Border.band-pane.compact TextBlock.num"><Setter Property="FontSize" Value="16" /></Style>
-    <Style Selector="Border.band-pane.compact local|ScriptStrip"><Setter Property="CellSize" Value="5,9" /><Setter Property="Gap" Value="1,1" /></Style>
-    <Style Selector="Border.band-pane.compact StackPanel.counter"><Setter Property="Orientation" Value="Horizontal" /><Setter Property="Spacing" Value="6" /></Style>
-    <Style Selector="Border.band-pane.compact StackPanel.counter > StackPanel"><Setter Property="VerticalAlignment" Value="Center" /></Style>
-    <Style Selector="Border.band-pane.compact Grid.counters"><Setter Property="ColumnSpacing" Value="22" /></Style>
+    <Style Selector="StackPanel.counter"><Setter Property="Orientation" Value="Horizontal" /><Setter Property="Spacing" Value="6" /></Style>
+    <Style Selector="StackPanel.counter > StackPanel"><Setter Property="VerticalAlignment" Value="Center" /></Style>
   </UserControl.Styles>
   <DockPanel>
     <Border DockPanel.Dock="Top" Classes="actions" Margin="0,0,0,12">
@@ -44,74 +34,50 @@
       </StackPanel>
     </Border>
 
-    <!-- Progress band -->
-    <Border x:Name="Band" DockPanel.Dock="Top" Classes="pane band-pane" Margin="0,0,0,12" IsVisible="{Binding Shown.HasExecution}">
-      <StackPanel Classes="body">
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
+    <!-- Progress band, in two rows: the title with the counters and the time, then one cell for each Script in run order -->
+    <Border DockPanel.Dock="Top" Classes="pane" Padding="16,8" Margin="0,0,0,12" IsVisible="{Binding Shown.HasExecution}">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto">
           <TextBlock Classes="big" VerticalAlignment="Center" Text="{Binding Shown.ProgressPercentText}"
                      ToolTip.Tip="Share of Scripts in this Execution that are finished: Succeeded, Failed or Cancelled" />
-          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Classes="h2" Text="{Binding Shown.ExecutionTitle}" />
-              <Border Classes="pill" Tag="{Binding Shown.ResultKey}" ToolTip.Tip="The result of this Execution. It comes from each Script's latest Attempt.">
-                <TextBlock Text="{Binding Shown.ResultText}" />
-              </Border>
+          <StackPanel Grid.Column="1" Margin="18,0,0,0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <TextBlock Classes="h2" Text="{Binding Shown.ExecutionTitle}" ToolTip.Tip="{Binding Shown.PassText}" />
+            <Border Classes="pill" Tag="{Binding Shown.ResultKey}" ToolTip.Tip="The result of this Execution. It comes from each Script's latest Attempt.">
+              <TextBlock Text="{Binding Shown.ResultText}" />
+            </Border>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Margin="16,0,8,0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+            <StackPanel Classes="counter" ToolTip.Tip="Scripts that run now, one per thread">
+              <TextBlock Classes="num" Text="{Binding Shown.Running}" />
+              <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Running" /><TextBlock Classes="label" Text="Running" /></StackPanel>
             </StackPanel>
-            <TextBlock Classes="muted detail" Text="{Binding Shown.PassText}" ToolTip.Tip="The latest Pass: what started it, when, by whom and with which sign-in" />
-            <TextBlock Classes="muted detail" Text="{Binding Shown.SettingsText}"
-                       ToolTip.Tip="The settings this Execution recorded when it started. A later change to the settings does not change them." />
+            <StackPanel Classes="counter" ToolTip.Tip="Scripts in this Pass that wait for a free thread">
+              <TextBlock Classes="num" Text="{Binding Shown.Queued}" />
+              <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Queued" /><TextBlock Classes="label" Text="Queued" /></StackPanel>
+            </StackPanel>
+            <StackPanel Classes="counter" ToolTip.Tip="Scripts whose latest Attempt succeeded">
+              <TextBlock Classes="num" Text="{Binding Shown.Succeeded}" />
+              <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Succeeded" /><TextBlock Classes="label" Text="Succeeded" /></StackPanel>
+            </StackPanel>
+            <StackPanel Classes="counter" ToolTip.Tip="Scripts whose latest Attempt failed">
+              <TextBlock Classes="num" Text="{Binding Shown.Failed}" />
+              <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Failed" /><TextBlock Classes="label" Text="Failed" /></StackPanel>
+            </StackPanel>
+            <StackPanel Classes="counter" ToolTip.Tip="Scripts that did not start because the Pass stopped">
+              <TextBlock Classes="num" Text="{Binding Shown.Cancelled}" />
+              <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Cancelled" /><TextBlock Classes="label" Text="Cancelled" /></StackPanel>
+            </StackPanel>
           </StackPanel>
-          <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
-            <TextBlock HorizontalAlignment="Right" ToolTip.Tip="How long the latest Pass has run, or how long it took">
-              <Run Classes="muted" Text="Latest Pass " /><Run Text="{Binding Shown.PassTimeText}" FontFamily="{StaticResource Display}" FontSize="18" FontWeight="SemiBold" />
-            </TextBlock>
-            <TextBlock HorizontalAlignment="Right" ToolTip.Tip="Time since the Execution started, over all its Passes">
-              <Run Classes="muted" Text="Execution " /><Run Text="{Binding Shown.ExecutionTimeText}" />
-            </TextBlock>
-          </StackPanel>
+          <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="{Binding Shown.PassTimeText}" FontFamily="{StaticResource Display}" FontSize="18" FontWeight="SemiBold"
+                     ToolTip.Tip="How long the latest Pass has run, or how long it took" />
         </Grid>
 
-        <ProgressBar Value="{Binding Shown.Progress}" Maximum="100" Height="4" MinHeight="4" ToolTip.Tip="{Binding Shown.ProgressText}" />
-
-        <!-- One cell for each Script, in run order -->
-        <local:ScriptStrip x:Name="Strip" Items="{Binding Scripts}" Version="{Binding Shown.Execution}" Cursor="Hand" />
-
-        <Grid Classes="counters" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="30">
-          <StackPanel Classes="counter" ToolTip.Tip="Scripts that run now, one per thread">
-            <TextBlock Classes="num" Text="{Binding Shown.Running}" />
-            <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Running" /><TextBlock Classes="label" Text="Running" /></StackPanel>
-          </StackPanel>
-          <StackPanel Classes="counter" Grid.Column="1" ToolTip.Tip="Scripts in this Pass that wait for a free thread">
-            <TextBlock Classes="num" Text="{Binding Shown.Queued}" />
-            <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Queued" /><TextBlock Classes="label" Text="Queued" /></StackPanel>
-          </StackPanel>
-          <StackPanel Classes="counter" Grid.Column="2" ToolTip.Tip="Scripts whose latest Attempt succeeded">
-            <TextBlock Classes="num" Text="{Binding Shown.Succeeded}" />
-            <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Succeeded" /><TextBlock Classes="label" Text="Succeeded" /></StackPanel>
-          </StackPanel>
-          <StackPanel Classes="counter" Grid.Column="3" ToolTip.Tip="Scripts whose latest Attempt failed">
-            <TextBlock Classes="num" Text="{Binding Shown.Failed}" />
-            <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Failed" /><TextBlock Classes="label" Text="Failed" /></StackPanel>
-          </StackPanel>
-          <StackPanel Classes="counter" Grid.Column="4" ToolTip.Tip="Scripts that did not start because the Pass stopped">
-            <TextBlock Classes="num" Text="{Binding Shown.Cancelled}" />
-            <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Classes="dot" Tag="Cancelled" /><TextBlock Classes="label" Text="Cancelled" /></StackPanel>
-          </StackPanel>
-          <TextBlock Grid.Column="5" Classes="label detail" HorizontalAlignment="Right" VerticalAlignment="Bottom" TextWrapping="Wrap" TextAlignment="Right"
-                     Text="One cell for each Script, in run order." />
-        </Grid>
+        <local:ScriptStrip x:Name="Strip" Items="{Binding Scripts}" Version="{Binding Shown.Execution}" Cursor="Hand" CellSize="5,9" Gap="1,1" />
 
         <!-- The stopping notice, while the Pass ends -->
         <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Shown.IsStopping}" ToolTip.Tip="{Binding Shown.StoppingTip}">
           <Ellipse Classes="dot" Tag="{Binding Shown.StoppingKey}" VerticalAlignment="Center" />
           <TextBlock Text="{Binding Shown.StoppingText}" FontWeight="SemiBold" />
-        </StackPanel>
-
-        <!-- The summary, once the Pass has ended -->
-        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Shown.HasSummary}"
-                    ToolTip.Tip="The result of the Execution, the Scripts in each status by their latest Attempt, and the time from the first Pass to the end of the latest">
-          <Ellipse Classes="dot" Tag="{Binding Shown.ResultKey}" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding Shown.SummaryText}" FontWeight="SemiBold" />
         </StackPanel>
       </StackPanel>
     </Border>

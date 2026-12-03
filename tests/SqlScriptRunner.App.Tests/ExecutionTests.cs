@@ -349,22 +349,6 @@ public sealed class ExecutionTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void Below_760_pixels_of_window_height_the_band_is_compact()
-    {
-        var viewModel = ViewModel(scripts: 1, threads: 1);
-        viewModel.JobTab = MainViewModel.ExecutionTab;
-        var window = screens.MainWindow(viewModel);
-        var band = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Band");
-
-        Assert.Contains("compact", band.Classes);
-
-        window.Height = 900;
-        Dispatcher.UIThread.RunJobs();
-
-        Assert.DoesNotContain("compact", band.Classes);
-    }
-
-    [AvaloniaFact]
     public void A_job_that_was_never_executed_says_so()
     {
         var viewModel = ViewModel(scripts: 1, threads: 1);
