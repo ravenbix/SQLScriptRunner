@@ -16,7 +16,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     // Made on first Start, so a JobItem built off the UI thread does not tie the dispatcher to that thread.
     private DispatcherTimer? clock;
 
-    // The newest progress report of the Active pass that is shown, so the clock shows each report once.
+    // The state of the Active pass's Execution that the clock showed last, so it shows each state once.
     private Execution? shownReport;
 
     private int running, queued, succeeded, failed, cancelled;
@@ -598,8 +598,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     internal static string SameTargetQuestion(string warning) =>
         $"{warning} Scripts of both Jobs can change the database at the same time. Continue this Pass?";
 
-    // The core calls the prompts from its threads; the Sign in and same-Target dialogs come back to the UI thread. Progress is not
-    // pushed: the clock shows the Pass's newest report once a tick, however fast Scripts finish.
+    // The core calls the prompts from its threads; the Sign in and same-Target dialogs come back to the UI thread.
     Task<string?> IPassPrompts.AskPassword(Connection connection) => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection));
 
     Task<bool> IPassPrompts.ConfirmSameTarget(string warning) => Dispatcher.UIThread.InvokeAsync(() => owner.AskConfirm(SameTargetQuestion(warning)));
@@ -638,7 +637,8 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     private void Refresh()
     {
-        if (Pass?.Progress is { } report && !ReferenceEquals(report, shownReport))
+        // The newest state once a tick, however fast Scripts finish.
+        if (Pass?.Execution is { } report && !ReferenceEquals(report, shownReport))
         {
             shownReport = report;
             Show(report);

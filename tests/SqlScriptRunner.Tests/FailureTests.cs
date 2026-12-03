@@ -36,7 +36,7 @@ public sealed class FailureTests : IDisposable
         var (runner, job) = DevJob(threads: 2);
         var prompts = new FakePassPrompts { OnReport = e => { if (e.Scripts[0].Status == ScriptStatus.Failed) aFailed.TrySetResult(); } };
 
-        var execution = await runner.Start(job.Id, prompts).Completion;
+        var execution = await prompts.Started(runner.Start(job.Id, prompts)).Completion;
 
         Assert.Equal([ScriptStatus.Failed, ScriptStatus.Succeeded, ScriptStatus.Cancelled, ScriptStatus.Cancelled],
             execution!.Scripts.Select(s => s.Status));
@@ -183,7 +183,7 @@ public sealed class FailureTests : IDisposable
             },
         };
 
-        await Assert.ThrowsAsync<TimeoutException>(() => runner.Start(job.Id, prompts).Completion);
+        await Assert.ThrowsAsync<TimeoutException>(() => prompts.Started(runner.Start(job.Id, prompts)).Completion);
 
         var saved = workspace.Runner(target).GetExecution(runner.LastExecution(job.Id)!.Id)!;
         Assert.Equal([(ScriptStatus.Failed, "The screen did not answer."), (ScriptStatus.Cancelled, null)], saved.Scripts.Select(s => (s.Status, s.Error)));

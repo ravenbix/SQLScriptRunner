@@ -165,7 +165,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// the remembered password or asks <paramref name="prompts"/> for it (Windows sign-in needs none), connects once, then runs the Job's
     /// <see cref="ScriptList"/>, fixed at start. Scripts start in run order, as many at a time as the threads setting (the Job's Override,
     /// else the Connection's, else the Global default), each in its own session. Each file is read when it starts and run batch by batch.
-    /// Each Script's result is saved the moment it finishes, and every change is reported to <paramref name="prompts"/>, from any thread.
+    /// Each Script's result is saved the moment it finishes, and every change shows in <see cref="ActivePass.Execution"/>.
     /// The Pass ends with null when the user cancels the password prompt; then nothing runs.
     /// When another Job's Active pass has the same Target, <paramref name="prompts"/> gets a warning and can cancel the Pass; then nothing
     /// runs and nothing is recorded.

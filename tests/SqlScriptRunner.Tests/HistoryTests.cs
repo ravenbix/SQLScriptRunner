@@ -61,7 +61,8 @@ public sealed class HistoryTests : IDisposable
         var release = new TaskCompletionSource();
         target.WhileRunning = _ => release.Task;
         var first = new TaskCompletionSource<Execution>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var running = runner.Start(job.Id, new FakePassPrompts { OnReport = e => first.TrySetResult(e) }).Completion;
+        var prompts = new FakePassPrompts { OnReport = e => first.TrySetResult(e) };
+        var running = prompts.Started(runner.Start(job.Id, prompts)).Completion;
         var inProgress = await first.Task;
 
         Assert.Throws<InvalidOperationException>(() => runner.DeleteExecution(inProgress.Id));

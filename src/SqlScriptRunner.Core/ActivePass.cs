@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 
 namespace SqlScriptRunner.Core;
 
-/// <summary>What a Pass or a Validation asks the user, and where a Pass reports its progress. The Core calls it from its threads.</summary>
+/// <summary>What a Pass or a Validation asks the user. The Core calls it from its threads.</summary>
 public interface IPassPrompts
 {
     /// <summary>
@@ -16,12 +16,6 @@ public interface IPassPrompts
     /// nothing is recorded. Validate never asks it.
     /// </summary>
     Task<bool> ConfirmSameTarget(string warning);
-
-    /// <summary>
-    /// Gets each change of the Execution, in order, from when the Pass is recorded until it ends. Validate never reports. Does nothing
-    /// unless implemented: <see cref="ActivePass.Progress"/> keeps the newest report.
-    /// </summary>
-    void Report(Execution execution) { }
 }
 
 /// <summary>
@@ -36,7 +30,7 @@ public sealed class ActivePass
     private readonly ConcurrentDictionary<string, MessageLog> runningMessages = new();
     private ExecutionLedger.PassRecord? record;
     private CancellationTokenRegistration cancelQueued;
-    private Execution? progress, ended;
+    private Execution? execution;
 
     internal ActivePass(IPassPrompts prompts, Func<ActivePass, Task<Execution?>> run)
     {
@@ -45,11 +39,11 @@ public sealed class ActivePass
         Completion = Task.Run(() => run(this));
     }
 
-    /// <summary>The newest progress report: null until the Pass is recorded. It can come from any thread.</summary>
-    public Execution? Progress => Volatile.Read(ref progress);
-
-    /// <summary>The Execution as recorded now: null until the Pass is recorded; once the Pass ended, with its result.</summary>
-    public Execution? Execution => Volatile.Read(ref ended) ?? Volatile.Read(ref record)?.Execution;
+    /// <summary>
+    /// The newest state of the Execution: null until the Pass is recorded; then each change, from any thread; once the Pass ended, with
+    /// its result. The same instance until the next change.
+    /// </summary>
+    public Execution? Execution => Volatile.Read(ref execution);
 
     /// <summary>
     /// Completes when the Pass has ended, with the ended Execution; or null when nothing ran: the user cancelled a prompt, or the Pass
@@ -90,8 +84,11 @@ public sealed class ActivePass
 
     internal IPassPrompts Prompts { get; }
 
-    /// <summary>Keeps each report as <see cref="Progress"/> and sends it on to the prompts.</summary>
+    /// <summary>Keeps each change as <see cref="Execution"/> and sends it on to <see cref="Reported"/>.</summary>
     internal IProgress<Execution> Reports { get; }
+
+    /// <summary>Gets each change of the Execution, in order, from the Pass's threads. For tests that check every change.</summary>
+    internal Action<Execution>? Reported { get; set; }
 
     /// <summary>The claimed Job; set once the Pass has claimed it.</summary>
     internal long JobId { get; private set; }
@@ -139,7 +136,8 @@ public sealed class ActivePass
     /// <summary>The Pass is recorded: from now on a stop cancels its queued Scripts. Returns the record.</summary>
     internal ExecutionLedger.PassRecord Recorded(ExecutionLedger.PassRecord recorded)
     {
-        Volatile.Write(ref record, recorded);
+        record = recorded;
+        Volatile.Write(ref execution, recorded.Execution);
         // Before the first report: a stop that came after the last check cancels every Script before one starts.
         cancelQueued = stop.Token.Register(recorded.CancelQueued);
         return recorded;
@@ -149,9 +147,9 @@ public sealed class ActivePass
     internal Execution End(Exception? unexpected)
     {
         cancelQueued.Dispose();
-        var execution = record!.End(unexpected);
-        Volatile.Write(ref ended, execution);
-        return execution;
+        var ended = record!.End(unexpected);
+        Volatile.Write(ref execution, ended);
+        return ended;
     }
 
     /// <summary>Collects the messages of the Script's Attempt while it runs, until <see cref="Finished"/>.</summary>
@@ -164,8 +162,8 @@ public sealed class ActivePass
     {
         public void Report(Execution value)
         {
-            Volatile.Write(ref pass.progress, value);
-            pass.Prompts.Report(value);
+            Volatile.Write(ref pass.execution, value);
+            pass.Reported?.Invoke(value);
         }
     }
 }

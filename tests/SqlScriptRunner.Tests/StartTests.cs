@@ -34,9 +34,9 @@ public sealed class StartTests : IDisposable
         workspace.Script("a.sql", "select 1");
         workspace.Script("b.sql", "select 2");
         var (runner, job) = DevJob();
-        var prompts = new FakePassPrompts();
+        var prompts = new FakePassPrompts { CollectReports = true };
 
-        await runner.Start(job.Id, prompts).Completion;
+        await prompts.Started(runner.Start(job.Id, prompts)).Completion;
 
         string[] StatusesOf(int script) =>
             prompts.Reports.Select(e => e.Scripts[script].Status.ToString()).Distinct().ToArray();
@@ -52,9 +52,9 @@ public sealed class StartTests : IDisposable
         workspace.Script("a.sql", "select 1");
         target.ServerName = _ => "SQL01\\PROD";
         var (runner, job) = DevJob();
-        var prompts = new FakePassPrompts();
+        var prompts = new FakePassPrompts { CollectReports = true };
 
-        await runner.Start(job.Id, prompts).Completion;
+        await prompts.Started(runner.Start(job.Id, prompts)).Completion;
 
         var first = prompts.Reports[0];
         Assert.Equal(("Dev", "sql01", "AppDb", 1), (first.Connection.Name, first.Connection.Server, first.Database, first.Number));
@@ -100,9 +100,9 @@ public sealed class StartTests : IDisposable
         workspace.Script("a.sql", "select 1");
         target.ConnectError = t => t.Password == "wrong" ? "Login failed for user 'deployer'." : null;
         var (runner, job) = DevJob();
-        var prompts = new FakePassPrompts("wrong");
+        var prompts = new FakePassPrompts("wrong") { CollectReports = true };
 
-        var error = await Assert.ThrowsAsync<TargetConnectionException>(() => runner.Start(job.Id, prompts).Completion);
+        var error = await Assert.ThrowsAsync<TargetConnectionException>(() => prompts.Started(runner.Start(job.Id, prompts)).Completion);
 
         Assert.Equal("Login failed for user 'deployer'.", error.Message);
         Assert.Empty(target.Executed);

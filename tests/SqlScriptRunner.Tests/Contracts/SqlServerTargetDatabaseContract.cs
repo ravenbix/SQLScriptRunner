@@ -293,10 +293,11 @@ public sealed class SqlServerSeveralJobsTests : IClassFixture<SqlServerFixture>,
         var slow = runner.AddJob("Slow", connection.Id, fixture.DatabaseName, Path.Combine(workspace.ScriptFolder, "slow"));
         var quick = runner.AddJob("Quick", connection.Id, fixture.DatabaseName, Path.Combine(workspace.ScriptFolder, "quick"));
         var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var first = runner.Start(slow.Id, new FakePassPrompts(fixture.Template.Password)
+        var slowPrompts = new FakePassPrompts(fixture.Template.Password)
         {
             OnReport = e => { if (e.Scripts[0].Status == ScriptStatus.Running) running.TrySetResult(); },
-        }).Completion;
+        };
+        var first = slowPrompts.Started(runner.Start(slow.Id, slowPrompts)).Completion;
         await running.Task.WaitAsync(TimeSpan.FromSeconds(30));
         string? warning = null;
 

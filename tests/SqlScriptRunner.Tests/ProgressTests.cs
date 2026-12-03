@@ -47,9 +47,9 @@ public sealed class ProgressTests : IDisposable
             Interlocked.Decrement(ref active);
         };
         var (runner, job) = DevJob(threads: 3);
-        var prompts = new FakePassPrompts();
+        var prompts = new FakePassPrompts { CollectReports = true };
 
-        var execution = await runner.Start(job.Id, prompts).Completion;
+        var execution = await prompts.Started(runner.Start(job.Id, prompts)).Completion;
 
         Assert.Equal(ExecutionResult.Succeeded, execution!.Result);
         Assert.Equal(3, prompts.Reports.Max(e => e.Scripts.Count(s => s.Status == ScriptStatus.Running)));

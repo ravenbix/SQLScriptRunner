@@ -12,25 +12,31 @@ public sealed class ActivePassTests : IDisposable
     public void Dispose() => workspace.Dispose();
 
     [Fact]
-    public async Task Progress_and_execution_are_null_until_the_pass_is_recorded_then_show_it_until_it_ends()
+    public async Task Execution_is_null_until_the_pass_is_recorded_then_its_newest_state_and_its_result_once_it_ends()
     {
         workspace.Script("a.sql", "select 'a'");
         var (runner, job) = DevJob();
         var password = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var prompts = new FakePassPrompts { OnAskPassword = _ => { asked.SetResult(); return password.Task; } };
+        FakePassPrompts prompts = null!;
+        prompts = new FakePassPrompts { OnAskPassword = _ => { asked.SetResult(); return password.Task; } };
+        Execution? whileRunning = null;
+        target.WhileRunning = _ =>
+        {
+            whileRunning = prompts.Pass.Execution;
+            return Task.CompletedTask;
+        };
 
-        var pass = runner.Start(job.Id, prompts);
+        var pass = prompts.Started(runner.Start(job.Id, prompts));
         await asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var (progressWhileAsked, executionWhileAsked) = (pass.Progress, pass.Execution);
+        var whileAsked = pass.Execution;
         password.SetResult("pw");
         var execution = await pass.Completion;
 
-        Assert.Null(progressWhileAsked);
-        Assert.Null(executionWhileAsked);
-        Assert.Same(prompts.Reports[^1], pass.Progress);
-        Assert.Equal(ScriptStatus.Succeeded, pass.Progress!.Scripts[0].Status);
-        Assert.Equal((execution!.Id, ExecutionResult.Succeeded), (pass.Execution!.Id, pass.Execution.Result));
+        Assert.Null(whileAsked);
+        Assert.Equal((ScriptStatus.Running, (ExecutionResult?)null), (whileRunning!.Scripts[0].Status, whileRunning.Result));
+        Assert.Equal((execution!.Id, ScriptStatus.Succeeded, ExecutionResult.Succeeded),
+            (pass.Execution!.Id, pass.Execution.Scripts[0].Status, pass.Execution.Result));
     }
 
     [Fact]
@@ -61,8 +67,8 @@ public sealed class ActivePassTests : IDisposable
     {
         workspace.Script("a.sql", "select 'a'");
         var (runner, job) = DevJob();
-        var prompts = new FakePassPrompts();
-        var pass = runner.Start(job.Id, prompts);
+        var prompts = new FakePassPrompts { CollectReports = true };
+        var pass = prompts.Started(runner.Start(job.Id, prompts));
         var execution = await pass.Completion;
         var reports = prompts.Reports.Count;
 
