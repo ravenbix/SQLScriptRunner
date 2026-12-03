@@ -365,7 +365,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// </summary>
     public string SignedIn(Connection connection, SignInAnswer answer)
     {
-        if (answer.Remember && Runner.CanRememberPasswords && Runner.Unchanged(connection)) Runner.RememberPassword(connection.Id, answer.Password);
+        if (answer.Remember && Runner.CanRememberPasswords && Runner.SignInUnchanged(connection)) Runner.RememberPassword(connection.Id, answer.Password);
         return answer.Password;
     }
 
