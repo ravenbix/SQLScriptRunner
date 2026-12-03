@@ -48,6 +48,7 @@ public sealed partial class JobItem
 
     /// <summary>The Execution whose Passes the History tab shows.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExportCsvTip))]
     [NotifyCanExecuteChangedFor(nameof(ExportCsvCommand))]
     public partial HistoryItem? SelectedHistory { get; set; }
 
