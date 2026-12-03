@@ -129,6 +129,42 @@ public sealed class ResumeTests : IDisposable
     }
 
     [Fact]
+    public async Task When_the_connection_changed_after_the_execution_resume_asks_for_the_password_of_the_recorded_login()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        target.BatchError = _ => "Deploy check failed";
+        var (_, job) = DevJob();
+        var runner = workspace.Runner(target, secrets: new FakeSecretStore());
+        var first = await runner.Start(job.Id, new FakePassPrompts("a-pw")).Completion;
+        var connection = runner.Connections().Single();
+        runner.UpdateConnection(connection with { Server = "SQL02", Login = "sa", PasswordRemembered = true }, "b-pw");
+        target.Executed.Clear();
+        Connection? asked = null;
+
+        await runner.Resume(first!.Id, new FakePassPrompts { OnAskPassword = c => { asked = c; return Task.FromResult<string?>("a-pw"); } }).Completion;
+
+        Assert.Equal(("sql01", "deployer"), (asked?.Server, asked?.Login));
+        Assert.Equal(new Target("sql01", "AppDb", "deployer", "a-pw"), Assert.Single(target.Executed).Target);
+    }
+
+    [Fact]
+    public async Task Resume_uses_the_remembered_password_when_the_connection_differs_only_in_case()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        target.BatchError = _ => "Deploy check failed";
+        var (_, job) = DevJob();
+        var runner = workspace.Runner(target, secrets: new FakeSecretStore());
+        var first = await runner.Start(job.Id, new FakePassPrompts("a-pw")).Completion;
+        var connection = runner.Connections().Single();
+        runner.UpdateConnection(connection with { Server = "SQL01", Login = "Deployer", PasswordRemembered = true }, "remembered");
+        target.Executed.Clear();
+
+        await runner.Resume(first!.Id, new FakePassPrompts { OnAskPassword = _ => throw new InvalidOperationException("The password was asked for.") }).Completion;
+
+        Assert.Equal(new Target("sql01", "AppDb", "deployer", "remembered"), Assert.Single(target.Executed).Target);
+    }
+
+    [Fact]
     public async Task Resume_is_refused_on_an_execution_that_is_not_the_most_recent_or_has_nothing_to_rerun()
     {
         workspace.Script("a.sql", "select 'a'");

@@ -110,6 +110,18 @@ public sealed class SignInTests : IDisposable
     }
 
     [Fact]
+    public async Task When_the_connection_changed_remember_in_the_sign_in_dialog_keeps_the_connections_remembered_password()
+    {
+        var viewModel = ViewModel();
+        runner.UpdateConnection(dev with { Server = "sql02", Login = "sa", PasswordRemembered = true }, "b-pw");
+
+        Assert.Equal("a-pw", viewModel.SignedIn(dev, new SignInAnswer("a-pw", Remember: true))); // dev is the Connection an Execution recorded
+
+        await runner.Start(runner.Jobs().Single().Id, new FakePassPrompts { OnAskPassword = _ => throw new InvalidOperationException("The password was asked for.") }).Completion;
+        Assert.Equal("b-pw", Assert.Single(target.Executed).Target.Password);
+    }
+
+    [Fact]
     public void A_sign_in_without_remember_saves_nothing()
     {
         var viewModel = ViewModel();
