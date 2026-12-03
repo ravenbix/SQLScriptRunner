@@ -49,6 +49,22 @@ public sealed class ExportTests : IDisposable
     }
 
     [Fact]
+    public void An_imported_pattern_and_exclusions_with_backslashes_are_stored_with_slashes_as_a_save_stores_them()
+    {
+        var runner = mine.Runner(target);
+        var connection = runner.AddConnection("Docker", "localhost,1433", "sa", "AppDb");
+        runner.AddJob("Release 43", connection.Id, "AppDb", mine.ScriptFolder);
+        var file = ExportAll(runner);
+        // A file edited by hand on Windows: the Setup list compares Exclusions as stored, so they must use '/' as the listed paths do.
+        file = file with { Jobs = [file.Jobs[0] with { FilePattern = @"01\*.sql", Exclusions = [@"01\skip.sql"] }] };
+
+        var importedJob = Assert.Single(theirs.Runner(target).Import(file, All(file)));
+
+        Assert.Equal("01/*.sql", importedJob.FilePattern);
+        Assert.Equal(["01/skip.sql"], importedJob.Exclusions);
+    }
+
+    [Fact]
     public async Task Login_names_are_exported_but_passwords_and_history_never_are_so_the_first_pass_asks_for_the_password()
     {
         mine.Script("a.sql", "select 1");

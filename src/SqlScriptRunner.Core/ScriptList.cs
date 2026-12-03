@@ -71,4 +71,7 @@ public sealed partial class ScriptRunner
     });
 
     private static string ToSlashes(string path) => path.Replace('\\', '/');
+
+    /// <summary>The Job with its file pattern and Exclusions stored with '/', as the listed paths are, so they compare as stored.</summary>
+    private static Job WithSlashes(Job job) => job with { FilePattern = ToSlashes(job.FilePattern), Exclusions = job.Exclusions.Select(ToSlashes).ToArray() };
 }
