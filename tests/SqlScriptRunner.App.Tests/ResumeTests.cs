@@ -129,7 +129,7 @@ public sealed class ResumeTests : IDisposable
 
         var attempts = job.SelectedScript.Attempts;
         Assert.Equal([("Pass 1: Failed", "Failed"), ("Pass 2: Succeeded", "Succeeded")], attempts.Select(a => (a.Text, a.Key)));
-        Assert.Matches(@"^Started \d\d:\d\d:\d\d\nTook 0:\d\d\.\d\nLine 1 \(batch 1\): Deploy check failed$", attempts[0].Tip);
+        Assert.Matches(@"^Started \d\d:\d\d:\d\d\nTook \d\d:\d\d:\d\d\nLine 1 \(batch 1\): Deploy check failed$", attempts[0].Tip);
         Assert.DoesNotContain("Deploy", attempts[1].Tip);
     }
 

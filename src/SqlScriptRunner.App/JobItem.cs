@@ -630,11 +630,11 @@ public sealed partial class ScriptItem : ObservableObject
         _ => "",
     };
 
-    // Hours are not cut at 24, so a long duration shows in full.
+    // HH:MM:SS with the part of a second cut off; hours are not cut at 24, so a long duration shows in full.
     internal static string Format(TimeSpan time)
     {
         if (time < TimeSpan.Zero) time = TimeSpan.Zero;
-        return time.TotalHours >= 1 ? $@"{(int)time.TotalHours}:{time:mm\:ss}" : time.ToString(@"m\:ss\.f");
+        return $@"{(int)time.TotalHours:00}:{time:mm\:ss}";
     }
 }
 

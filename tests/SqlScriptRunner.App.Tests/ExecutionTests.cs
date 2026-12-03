@@ -103,7 +103,7 @@ public sealed class ExecutionTests : IDisposable
         Assert.Equal(("17%", "In progress"), (job.Shown.ProgressPercentText, job.Shown.ResultText));
         Assert.Equal(["Succeeded", "Running", "Running", "Queued", "Queued", "Queued"], job.Scripts.Select(s => s.StatusKey));
         Assert.Equal(["1", "1", "1", "0", "0", "0"], job.Scripts.Select(s => s.AttemptsText));
-        Assert.All(job.Scripts.Skip(1).Take(2), s => Assert.Matches(@"^0:\d\d\.\d$", s.TimeText));
+        Assert.All(job.Scripts.Skip(1).Take(2), s => Assert.Matches(@"^00:00:\d\d$", s.TimeText));
         Assert.Equal("", job.Scripts[3].TimeText);
         Assert.False(job.StartCommand.CanExecute(null));
 
@@ -348,7 +348,23 @@ public sealed class ExecutionTests : IDisposable
         running.Tick(started.AddSeconds(75.25));
         finished.Tick(started.AddHours(5));
 
-        Assert.Equal(("1:15.2", "1:01:30"), (running.TimeText, finished.TimeText));
+        Assert.Equal(("00:01:15", "01:01:30"), (running.TimeText, finished.TimeText));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0.3, "00:00:00")]
+    [InlineData(1.9, "00:00:01")]
+    [InlineData(247, "00:04:07")]
+    [InlineData(4530, "01:15:30")]
+    [InlineData(93600, "26:00:00")]
+    [InlineData(-5, "00:00:00")]
+    public void Every_duration_shows_as_hours_minutes_and_seconds(double seconds, string expected)
+    {
+        var script = new ScriptItem(1, new Script("a.sql", ScriptStatus.Succeeded, Duration: TimeSpan.FromSeconds(seconds)), 1, TimeProvider.System);
+
+        script.Tick(DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(expected, script.TimeText);
     }
 
     [AvaloniaFact]
