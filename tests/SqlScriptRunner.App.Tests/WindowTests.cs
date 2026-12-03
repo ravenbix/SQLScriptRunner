@@ -37,10 +37,14 @@ public sealed class WindowTests : IDisposable
         return new MainViewModel(screens.Runner);
     }
 
-    [AvaloniaFact]
-    public async Task At_1280_by_600_the_execution_tab_shows_at_least_8_scripts()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task At_1280_by_600_the_execution_tab_shows_at_least_8_scripts(bool errorBanner)
     {
+        if (errorBanner) screens.Target.BatchError = sql => sql == "select 30" ? "Invalid object name 'missing'." : null;
         var viewModel = await ExecutedJob(scripts: 30);
+        Assert.Equal(errorBanner, viewModel.SelectedJob!.HasError);
         viewModel.JobTab = MainViewModel.ExecutionTab;
         var window = screens.MainWindow(viewModel);
         window.Height = 600;
