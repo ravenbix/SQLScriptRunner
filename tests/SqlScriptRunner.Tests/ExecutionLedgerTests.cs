@@ -270,7 +270,7 @@ public sealed class ExecutionLedgerTests : IDisposable
             "invalid" => new InvalidOperationException("Login failed."),
             "io" => new DirectoryNotFoundException("Login failed."),
             _ => new TimeoutException("Login failed."),
-        });
+        }, recorded: false);
 
         Assert.Equal(error, store.LastError(job.Id));
         ledger.DismissError(job.Id);

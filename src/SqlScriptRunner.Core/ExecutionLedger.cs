@@ -55,9 +55,13 @@ internal sealed class ExecutionLedger(Store store, TimeProvider time)
             .. interrupted > 0 ? ["The interrupted Scripts may be partly applied."] : Array.Empty<string>()]);
     }
 
-    /// <summary>Keeps the error of a Pass that failed to start or stopped on an unexpected error on its Job, until it is dismissed.</summary>
-    public void KeepError(long jobId, Exception ex) => store.SetLastError(jobId, ex switch
+    /// <summary>
+    /// Keeps the error of a Pass that failed to start or stopped on an unexpected error on its Job, until it is dismissed. Once the Pass is
+    /// recorded, Scripts may have run, so every error is unexpected.
+    /// </summary>
+    public void KeepError(long jobId, Exception ex, bool recorded) => store.SetLastError(jobId, ex switch
     {
+        _ when recorded => $"The Pass stopped on an unexpected error. {ex.Message}",
         TargetConnectionException => $"Nothing ran: the connection failed. {ex.Message}",
         InvalidOperationException or IOException => $"Nothing ran. {ex.Message}",
         _ => $"The Pass stopped on an unexpected error. {ex.Message}",

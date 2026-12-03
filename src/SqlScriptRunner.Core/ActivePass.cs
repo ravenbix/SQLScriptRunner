@@ -123,7 +123,7 @@ public sealed class ActivePass
         catch (Exception ex)
         {
             failed = ex;
-            ledger.KeepError(jobId, ex);
+            ledger.KeepError(jobId, ex, record is not null);
             throw;
         }
         finally
