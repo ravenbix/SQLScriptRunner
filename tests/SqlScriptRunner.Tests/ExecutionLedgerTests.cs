@@ -216,6 +216,58 @@ public sealed class ExecutionLedgerTests : IDisposable
     }
 
     [Fact]
+    public void A_later_execution_that_succeeds_clears_the_jobs_error()
+    {
+        var failed = Begin(null, null, "a.sql");
+        failed.Start(0);
+        failed.Finish(0, "", (FailReason.Error, "Deploy check failed"));
+        failed.End();
+
+        var next = Begin(null, null, "a.sql");
+        next.Start(0);
+        next.Finish(0, "", null);
+        var ended = next.End();
+
+        Assert.Equal((2, ExecutionResult.Succeeded), (ended.Number, ended.Result));
+        Assert.Null(store.LastError(job.Id));
+    }
+
+    [Fact]
+    public void A_resume_that_leaves_the_execution_succeeded_clears_the_jobs_error()
+    {
+        var first = Begin(null, null, "a.sql");
+        first.Start(0);
+        first.Finish(0, "", (FailReason.Error, "Deploy check failed"));
+        var execution = first.End();
+
+        var resume = Ledger().Begin(execution, [0], Pass(PassKind.Resume), null);
+        resume.Start(0);
+        resume.Finish(0, "", null);
+        var ended = resume.End();
+
+        Assert.Equal((1, ExecutionResult.Succeeded), (ended.Number, ended.Result));
+        Assert.Null(store.LastError(job.Id));
+    }
+
+    [Fact]
+    public void A_cancelled_pass_after_a_failed_one_keeps_the_jobs_error()
+    {
+        var first = Begin(null, null, "a.sql", "b.sql");
+        first.Start(0);
+        first.Finish(0, "", (FailReason.Error, "Deploy check failed"));
+        first.Start(1);
+        first.Finish(1, "", null);
+        var execution = first.End();
+
+        var resume = Ledger().Begin(execution, [0], Pass(PassKind.Resume), null);
+        resume.CancelQueued();
+        var ended = resume.End();
+
+        Assert.Equal(ExecutionResult.Cancelled, ended.LatestPass.Result);
+        Assert.Equal("Pass 1 of Execution 1 failed: 1 Script failed. First: a.sql", store.LastError(job.Id));
+    }
+
+    [Fact]
     public void End_interrupted_fails_running_scripts_cancels_queued_ones_ends_the_pass_and_warns()
     {
         var record = Begin(null, null, "a.sql", "b.sql", "c.sql");

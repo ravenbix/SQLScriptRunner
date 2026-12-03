@@ -147,12 +147,13 @@ internal sealed class ExecutionLedger(Store store, TimeProvider time)
         /// Ends the Pass and saves its result and the Execution's. Returns the ended Execution. After an <paramref name="unexpected"/>
         /// error, the Running Scripts fail with it and the Queued ones are Cancelled, without a report: the report can be what failed. The
         /// caller then keeps the error with <see cref="KeepError"/>. Else, when a Script of the Pass failed for a reason other than a force
-        /// stop, the Job keeps the Pass's error.
+        /// stop, the Job keeps the Pass's error. When the Execution ends Succeeded, the Job's error is cleared.
         /// </summary>
         public Execution End(Exception? unexpected = null)
         {
             var ended = Close(unexpected is null ? null : (FailReason.Error, unexpected.Message));
             if (unexpected is null) KeepPassError(ended);
+            if (ended.Result == ExecutionResult.Succeeded) ledger.store.SetLastError(ended.JobId, null);
             return ended;
         }
 
