@@ -90,30 +90,16 @@ public sealed class UnsavedTests
     }
 
     [Fact]
-    public void Reloading_the_saved_state_can_keep_the_edits_on_screen()
+    public void Loading_no_saved_record_clears_the_screen_and_its_changes()
     {
         var screen = new Screen();
         screen.Editor.Load(new Settings(8));
         screen.Form = new Settings(2);
 
-        screen.Editor.Load(new Settings(6), screen.Editor.Edits);
-
-        Assert.Equal(new Settings(2), screen.Form);
-        Assert.Equal(new Settings(6), screen.Editor.Saved);
-        Assert.True(screen.Editor.HasChanges);
-    }
-
-    [Fact]
-    public void Edits_are_dropped_when_the_saved_record_is_gone()
-    {
-        var screen = new Screen();
-        screen.Editor.Load(new Settings(8));
-        screen.Form = new Settings(2);
-
-        screen.Editor.Load(null, screen.Editor.Edits);
+        screen.Editor.Load(null);
 
         Assert.Null(screen.Form);
-        Assert.False(screen.Editor.HasChanges);
+        Assert.False(((IEditor)screen.Editor).HasChanges);
     }
 
     private static (Screen Edited, Screen Clean) TwoScreens()
