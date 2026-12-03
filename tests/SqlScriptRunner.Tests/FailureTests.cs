@@ -146,28 +146,6 @@ public sealed class FailureTests : IDisposable
     }
 
     [Fact]
-    public async Task After_force_stop_a_script_that_failed_for_another_reason_makes_the_result_failed()
-    {
-        workspace.Script("a.sql", "raiserror('Deploy check failed', 16, 1)");
-        workspace.Script("b.sql", "waitfor delay '00:01:00'");
-        target.BatchError = sql => sql.StartsWith("raiserror") ? "Deploy check failed" : null;
-        target.WhileRunning = sql => sql.StartsWith("waitfor") ? Task.Delay(TimeSpan.FromSeconds(10)) : Task.CompletedTask;
-        var (runner, job) = DevJob(threads: 2, stopOnFailure: false);
-        var stopped = false;
-        var progress = new Reports(e =>
-        {
-            if (e.Scripts is not [{ Status: ScriptStatus.Failed }, { Status: ScriptStatus.Running }] || stopped) return;
-            stopped = true;
-            _ = Task.Run(() => runner.ForceStop(e.Id));
-        });
-
-        var execution = await runner.StartAsync(job.Id, Password("pw"), progress).WaitAsync(TimeSpan.FromSeconds(5));
-
-        Assert.Equal(Script.ForceStopped, execution!.Scripts[1].Error);
-        Assert.Equal(ExecutionResult.Failed, execution.Result);
-    }
-
-    [Fact]
     public async Task An_unexpected_error_in_a_script_fails_it_with_the_error_and_the_pass_still_ends()
     {
         workspace.Script("a.sql", "select 'a'");

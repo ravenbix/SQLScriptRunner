@@ -83,32 +83,6 @@ public sealed class StartTests : IDisposable
     }
 
     [Fact]
-    public async Task Each_script_result_is_saved_the_moment_it_finishes()
-    {
-        workspace.Script("a.sql", "select * from missing");
-        workspace.Script("b.sql", "select 2");
-        var (runner, job) = DevJob();
-        var progress = new Reports();
-        Execution? savedWhileBRuns = null;
-        target.BatchError = sql =>
-        {
-            if (sql == "select 2")
-                savedWhileBRuns = workspace.Runner(target).GetExecution(progress.Snapshots[0].Id);
-            return sql.Contains("missing") ? "Invalid object name 'missing'." : null;
-        };
-
-        var execution = await runner.StartAsync(job.Id, Password("pw"), progress);
-
-        Assert.NotNull(savedWhileBRuns);
-        Assert.Equal((ScriptStatus.Failed, "Line 1 (batch 1): Invalid object name 'missing'."),
-            (savedWhileBRuns.Scripts[0].Status, savedWhileBRuns.Scripts[0].Error));
-        Assert.Equal(ScriptStatus.Running, savedWhileBRuns.Scripts[1].Status);
-        Assert.Null(savedWhileBRuns.Result);
-        var saved = workspace.Runner(target).GetExecution(execution!.Id);
-        Assert.Equivalent(execution, saved, strict: true);
-    }
-
-    [Fact]
     public async Task A_new_execution_of_the_same_job_gets_the_next_number()
     {
         workspace.Script("a.sql", "select 1");

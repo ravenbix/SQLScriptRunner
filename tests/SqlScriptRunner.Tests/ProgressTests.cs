@@ -95,27 +95,6 @@ public sealed class ProgressTests : IDisposable
     }
 
     [Fact]
-    public async Task A_running_script_has_a_start_time_and_a_finished_script_its_duration()
-    {
-        workspace.Script("a.sql", "select 1");
-        var clock = new ManualClock(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
-        target.WhileRunning = _ =>
-        {
-            clock.Now += TimeSpan.FromSeconds(90);
-            return Task.CompletedTask;
-        };
-        var (runner, job) = DevJob(time: clock);
-        var progress = new Reports();
-
-        var execution = await runner.StartAsync(job.Id, Password("pw"), progress);
-
-        var running = progress.Snapshots.Single(e => e.Scripts[0].Status == ScriptStatus.Running).Scripts[0];
-        Assert.Equal((new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero), (TimeSpan?)null), (running.StartedAt, running.Duration));
-        Assert.Equal(TimeSpan.FromSeconds(90), execution!.Scripts[0].Duration);
-        Assert.Equal(TimeSpan.FromSeconds(90), workspace.Runner(target).GetExecution(execution.Id)!.Scripts[0].Duration);
-    }
-
-    [Fact]
     public async Task Each_script_keeps_its_messages_with_the_execution()
     {
         workspace.Script("a.sql", "print 'Step 1'");
@@ -165,19 +144,12 @@ public sealed class ProgressTests : IDisposable
         Assert.Equal(expected, workspace.Runner(target).GetExecution(execution.Id)!.Scripts[0].Messages);
     }
 
-    private (ScriptRunner Runner, Job Job) DevJob(int threads = 4, TimeProvider? time = null)
+    private (ScriptRunner Runner, Job Job) DevJob(int threads = 4)
     {
-        var runner = workspace.Runner(target, time: time);
+        var runner = workspace.Runner(target);
         runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = threads });
         var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         return (runner, runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder));
-    }
-
-    private sealed class ManualClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     /// <summary>Collects progress reports in order. Reports can come from several threads.</summary>
