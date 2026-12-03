@@ -65,6 +65,20 @@ public sealed class ExportTests : IDisposable
     }
 
     [Fact]
+    public void A_relative_job_folder_is_read_against_the_export_files_folder_and_a_windows_path_is_kept()
+    {
+        var runner = mine.Runner(target);
+        var connection = runner.AddConnection("Docker", "localhost,1433", "sa", "AppDb");
+        runner.AddJob("Relative", connection.Id, "AppDb", "jobs/setup");
+        runner.AddJob("Windows", connection.Id, "AppDb", @"C:\Releases\43");
+
+        var file = ExportAll(runner);
+
+        Assert.Equal(Path.GetFullPath(Path.Combine(mine.ScriptFolder, "..", "jobs", "setup")), file.Jobs.Single(j => j.Name == "Relative").Folder);
+        Assert.Equal(@"C:\Releases\43", file.Jobs.Single(j => j.Name == "Windows").Folder);
+    }
+
+    [Fact]
     public async Task Login_names_are_exported_but_passwords_and_history_never_are_so_the_first_pass_asks_for_the_password()
     {
         mine.Script("a.sql", "select 1");

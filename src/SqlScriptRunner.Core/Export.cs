@@ -50,7 +50,10 @@ public sealed partial class ScriptRunner
         File.WriteAllText(path, JsonSerializer.Serialize(new ExportFile(connections, jobs) { Format = ExportFile.Marker }, Json));
     }
 
-    /// <summary>Reads an export file and checks every value before anything is imported.</summary>
+    /// <summary>
+    /// Reads an export file and checks every value before anything is imported. A relative Job folder, as a file written by hand may
+    /// hold, is made full against the export file's folder.
+    /// </summary>
     /// <exception cref="InvalidDataException">
     /// The file is larger than <see cref="MaxExportSize"/> (<see cref="ExportTooLarge"/>), or it is not a valid export (<see cref="NotAnExport"/>).
     /// </exception>
@@ -74,9 +77,14 @@ public sealed partial class ScriptRunner
             file.Jobs.Any(j => j is null || j.Name is null || j.Database is null || j.Folder is null || j.FilePattern is null ||
                 j.Exclusions.Any(e => e is null) || !ValidOverrides(j.Overrides) || file.Connections.All(c => c.Id != j.ConnectionId)))
             throw new InvalidDataException(NotAnExport);
-        return file;
+        var exportFolder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        return file with { Jobs = file.Jobs.Select(j => IsRelative(j.Folder) ? j with { Folder = Path.GetFullPath(j.Folder, exportFolder) } : j).ToList() };
 
         static bool ValidOverrides(Overrides? overrides) => overrides is not null && Setting.Valid(overrides);
+
+        // A Windows path such as C:\Releases or \\server\share is not rooted on macOS or Linux, but it is not relative either.
+        static bool IsRelative(string folder) => folder.Length > 0 && !Path.IsPathRooted(folder) &&
+            !(folder.Length >= 2 && folder[1] == ':') && !folder.StartsWith('\\');
     }
 
     /// <summary>The Connection here with the same server, sign-in method and login name as the imported one; else null.</summary>
@@ -87,7 +95,7 @@ public sealed partial class ScriptRunner
     /// <summary>
     /// Adds the chosen Jobs and Connections in one transaction: if it fails, nothing is imported. Nothing is overwritten: a name that
     /// exists gets the import date and time added, for example "Release 43 (2026-11-30 12:14:58)", then a number if that name exists too.
-    /// A Job keeps its folder as exported; its file pattern and Exclusions are stored with '/', as UpdateJob stores them.
+    /// A Job keeps its folder as read; its file pattern and Exclusions are stored with '/', as UpdateJob stores them.
     /// An imported Connection has no remembered password, so its first Pass asks for it. Returns the added Jobs.
     /// </summary>
     /// <exception cref="InvalidDataException">A chosen Job's Connection is not in the file; nothing is imported.</exception>
