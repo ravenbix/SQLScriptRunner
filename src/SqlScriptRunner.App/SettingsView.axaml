@@ -16,7 +16,7 @@
             <TextBlock Classes="muted" Text="Every Job uses only saved values." IsVisible="{Binding IsDirty}" />
           </StackPanel>
           <Button Grid.Column="2" Content="Discard" Command="{Binding DiscardCommand}" ToolTip.Tip="{Binding DiscardTip}" />
-          <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip}" />
+          <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip, Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+S}" />
         </Grid>
       </Border>
 
