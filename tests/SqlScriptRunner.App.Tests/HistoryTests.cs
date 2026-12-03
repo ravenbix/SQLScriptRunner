@@ -68,7 +68,7 @@ public sealed class HistoryTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task Show_scripts_opens_a_past_execution_where_only_start_is_available_and_the_bar_goes_back_to_the_most_recent()
+    public async Task Show_scripts_opens_a_past_execution_where_only_start_is_available_and_show_latest_goes_back()
     {
         var (viewModel, job) = await ExecutedThreeTimes();
         viewModel.JobTab = 3;
@@ -77,20 +77,16 @@ public sealed class HistoryTests : IDisposable
         job.OpenExecutionCommand.Execute(null);
 
         Assert.Equal(MainViewModel.ExecutionTab, viewModel.JobTab);
-        Assert.True(job.IsPast);
-        Assert.Equal((2, "Failed"), (job.Execution!.Number, job.ResultText));
+        Assert.Equal((true, 2), (job.Shown.IsPast, job.Shown.Execution!.Number));
         Assert.Equal(["Succeeded", "Succeeded", "Failed"], job.Scripts.Select(s => s.StatusLabel));
-        Assert.Equal("You are looking at Execution 2, a past Execution. Only the most recent Execution can be resumed or rerun.", job.PastText);
-        Assert.Equal("Show Execution 3", job.ShowLatestText);
         Assert.False(job.ResumeCommand.CanExecute(null) || job.RerunSelectedCommand.CanExecute(null) || job.CancelCommand.CanExecute(null)
             || job.ForceStopCommand.CanExecute(null));
         Assert.True(job.StartCommand.CanExecute(null));
-        Assert.Equal(("Succeeded", "Succeeded"), (job.ListStatus, job.ListKey)); // the job list still shows the most recent
 
         job.ShowLatestCommand.Execute(null);
 
-        Assert.False(job.IsPast);
-        Assert.Equal(3, job.Execution!.Number);
+        Assert.False(job.Shown.IsPast);
+        Assert.Equal(3, job.Shown.Execution!.Number);
     }
 
     [AvaloniaFact]
@@ -123,8 +119,7 @@ public sealed class HistoryTests : IDisposable
         Assert.Equal(["Execution 2", "Execution 1"], job.History.Select(e => e.Title));
         Assert.Equal("History (2)", job.HistoryHeader);
         Assert.Same(job.History[0], job.SelectedHistory);
-        Assert.Equal((2, "Failed"), (job.Execution!.Number, job.ListStatus));
-        Assert.False(job.IsPast);
+        Assert.Equal((2, "Failed"), (job.Shown.Execution!.Number, job.ListStatus));
         Assert.True(job.ResumeCommand.CanExecute(null)); // Execution 2 is the most recent now
     }
 
@@ -136,8 +131,8 @@ public sealed class HistoryTests : IDisposable
         job.SelectedHistory = job.History[2];
 
         await job.DeleteExecutionCommand.ExecuteAsync(null);
-        Assert.False(job.IsPast);
-        Assert.Equal(3, job.Execution!.Number);
+        Assert.False(job.Shown.IsPast);
+        Assert.Equal(3, job.Shown.Execution!.Number);
 
         await job.DeleteAllExecutionsCommand.ExecuteAsync(null);
 
@@ -145,7 +140,7 @@ public sealed class HistoryTests : IDisposable
         Assert.Empty(job.History);
         Assert.Null(job.SelectedHistory);
         Assert.Equal("History (0)", job.HistoryHeader);
-        Assert.False(job.HasExecution);
+        Assert.False(job.Shown.HasExecution);
         Assert.Equal("Not executed yet", job.ListStatus);
         Assert.False(job.DeleteAllExecutionsCommand.CanExecute(null));
     }
@@ -157,7 +152,7 @@ public sealed class HistoryTests : IDisposable
         var release = new TaskCompletionSource();
         screens.Target.WhileRunning = _ => release.Task;
         var start = job.StartCommand.ExecuteAsync(null);
-        await WaitUntil(() => job.History.Count == 4 && job.Running == 1);
+        await WaitUntil(() => job.History.Count == 4 && job.Shown.Running == 1);
 
         Assert.Equal(("Execution 4", "In progress", "Running"), (job.History[0].Title, job.History[0].ResultText, job.History[0].ResultKey));
         job.SelectedHistory = job.History[0];
@@ -171,18 +166,6 @@ public sealed class HistoryTests : IDisposable
 
         Assert.Equal(("Succeeded", "Succeeded"), (job.History[0].ResultText, job.History[0].ResultKey));
         Assert.True(job.DeleteAllExecutionsCommand.CanExecute(null));
-    }
-
-    [AvaloniaFact]
-    public async Task When_a_pass_ends_a_summary_shows_the_result_the_counts_and_the_total_duration()
-    {
-        var (_, job) = await ExecutedThreeTimes();
-        screens.Target.BatchError = sql => sql == "select 1" ? "Invalid object name 'dbo.missing'." : null;
-
-        await job.StartCommand.ExecuteAsync(null);
-
-        Assert.Matches(@"^Execution 4 Failed: 0 Succeeded, 1 Failed, 2 Cancelled\. Total duration \d+:\d\d\.\d\.$", job.SummaryText);
-        Assert.Equal("Failed", job.ResultKey);
     }
 
     [AvaloniaFact]

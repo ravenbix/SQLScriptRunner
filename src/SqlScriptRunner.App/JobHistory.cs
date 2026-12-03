@@ -5,36 +5,11 @@ using SqlScriptRunner.Core;
 
 namespace SqlScriptRunner.App;
 
-// The History tab, a past Execution on the Execution tab, and the summary when a Pass ends (US-8, US-9).
+// The History tab and a past Execution on the Execution tab (US-8, US-9).
 public sealed partial class JobItem
 {
-    // The Job's most recent Execution. It is the one on show unless IsPast.
-    private Execution? current;
-
-    /// <summary>True while the Execution tab shows a past Execution, opened from History.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PastText), nameof(ShowLatestText))]
-    public partial bool IsPast { get; private set; }
-
-    partial void OnIsPastChanged(bool value) => NotifyActions();
-
-    public string PastText =>
-        $"You are looking at Execution {Execution?.Number}, a past Execution. Only the most recent Execution can be resumed or rerun.";
-
-    public string ShowLatestText => $"Show Execution {current?.Number}";
-
     [RelayCommand]
-    private void ShowLatest()
-    {
-        if (current is not null) Show(current);
-    }
-
-    /// <summary>The result, the counts per status and the total duration, once the Pass has ended; else empty.</summary>
-    public string SummaryText => Execution?.Result is { } result
-        ? $"{ExecutionTitle} {result}: {Succeeded} Succeeded, {Failed} Failed, {Cancelled} Cancelled. Total duration {ExecutionTimeText}."
-        : "";
-
-    public bool HasSummary => Execution?.Result is not null;
+    private void ShowLatest() => Apply(Shown.ShowLatest());
 
     /// <summary>Every Execution of the Job, newest first.</summary>
     [ObservableProperty]
@@ -58,19 +33,9 @@ public sealed partial class JobItem
     private void LoadHistory()
     {
         var selected = SelectedHistory?.Execution.Id;
-        History = owner.Runner.Executions(Job.Id).Select(e => new HistoryItem(e)).ToList();
+        History = owner.Runner.Executions(Job.Id).Select(e => new HistoryItem(e, owner.Clock)).ToList();
         SelectedHistory = History.FirstOrDefault(e => e.Execution.Id == selected) ?? History.FirstOrDefault();
     }
-
-    // A new Execution, or a Pass that starts or ends, changes the History.
-    partial void OnExecutionChanged(Execution? value)
-    {
-        if (value is not null && (History.FirstOrDefault(e => e.Execution.Id == value.Id) is not { } item || item.Execution.Result != value.Result))
-            LoadHistory();
-        NotifyActions();
-    }
-
-    private bool IsCurrent(HistoryItem item) => item.Execution.Id == current?.Id;
 
     private bool CanOpenExecution() => Actions.OpenExecution is null;
 
@@ -84,14 +49,9 @@ public sealed partial class JobItem
     public void OpenHistory(HistoryItem item)
     {
         owner.JobTab = MainViewModel.ExecutionTab;
-        if (IsCurrent(item))
-        {
-            if (IsPast) Show(current!);
-            return;
-        }
-        if (owner.Runner.GetExecution(item.Execution.Id) is not { } past) return;
-        Display(past);
-        IsPast = true;
+        // The most recent is on hand; an older one is read with its messages.
+        var execution = item.Execution.Id == Shown.Latest?.Id ? item.Execution : owner.Runner.GetExecution(item.Execution.Id);
+        if (execution is not null) Apply(Shown.OpenPast(execution));
     }
 
     [RelayCommand(CanExecute = nameof(CanExportCsv))]
@@ -148,33 +108,19 @@ public sealed partial class JobItem
             HistoryError = ex.Message;
             return;
         }
-        var shown = Execution?.Id;
-        current = owner.Runner.LastExecution(Job.Id);
         LoadHistory();
-        if (current is null)
-        {
-            IsPast = false;
-            SelectedScript = null;
-            SelectedScripts = [];
-            Scripts = [];
-            Execution = null;
-        }
-        else if (!IsPast || shown == current.Id || History.All(e => e.Execution.Id != shown)) Show(current);
-        ShowNewMarks(); // the most recent Execution may be an older one now
-        foreach (var name in new[] { nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(InProgress), nameof(ShowLatestText) })
-            OnPropertyChanged(name);
-        NotifyActions();
+        Apply(Shown.Deleted(owner.Runner.LastExecution(Job.Id), History.Select(e => e.Execution.Id)));
     }
 }
 
 /// <summary>An Execution on the History tab, with its Passes.</summary>
-public sealed class HistoryItem(Execution execution)
+public sealed class HistoryItem(Execution execution, TimeProvider clock)
 {
     public Execution Execution { get; } = execution;
 
     public string Title => $"Execution {Execution.Number}";
-    public string ResultText => Execution.Result is { } result ? $"{result}" : "In progress";
-    public string ResultKey => JobItem.KeyOf(Execution);
+    public string ResultText => ShownExecution.ResultTextOf(Execution);
+    public string ResultKey => ShownExecution.KeyOf(Execution);
 
     private DateTimeOffset Started => Execution.Passes[0].StartedAt;
 
@@ -182,13 +128,13 @@ public sealed class HistoryItem(Execution execution)
     private IEnumerable<Script> Attempts => Execution.Scripts.SelectMany(s => s.EarlierAttempts.Append(s));
 
     /// <summary>The start, and the time to the end of the last Script.</summary>
-    public string WhenText => $"{Started.ToLocalTime():d MMM yyyy, HH:mm}, " +
+    public string WhenText => $"{clock.Local(Started):d MMM yyyy, HH:mm}, " +
         (Execution.Result is null ? "in progress" : $"took {ScriptItem.Format(End(Attempts, Started) - Started)}");
 
     public string PassesTitle => $"Passes of {Title}";
 
     public string SummaryText => Execution.LatestPass is var last
-        ? $"Target {last.ServerName}, {last.DatabaseName}. Started {Started.ToLocalTime():d MMM yyyy, HH:mm:ss}. " +
+        ? $"Target {last.ServerName}, {last.DatabaseName}. Started {clock.Local(Started):d MMM yyyy, HH:mm:ss}. " +
           $"{Count(Execution.Passes.Count, "Pass", "Passes")}, {Count(Execution.Scripts.Count, "Script")}."
         : "";
 
@@ -202,7 +148,7 @@ public sealed class HistoryItem(Execution execution)
     ];
 
     public IReadOnlyList<PassItem> Passes =>
-        [.. Execution.Passes.Select(p => new PassItem(p, Attempts.Where(a => a.Pass == p.Number).ToList()))];
+        [.. Execution.Passes.Select(p => new PassItem(p, Attempts.Where(a => a.Pass == p.Number).ToList(), clock))];
 
     /// <summary>When the last of the Attempts finished, or <paramref name="start"/> when none has.</summary>
     internal static DateTimeOffset End(IEnumerable<Script> attempts, DateTimeOffset start) =>
@@ -216,7 +162,7 @@ public sealed class HistoryItem(Execution execution)
 
 /// <summary>A Pass of an Execution on the History tab.</summary>
 /// <param name="attempts">The Attempts that the Pass made.</param>
-public sealed class PassItem(Pass pass, IReadOnlyList<Script> attempts)
+public sealed class PassItem(Pass pass, IReadOnlyList<Script> attempts, TimeProvider clock)
 {
     public string Title => $"Pass {pass.Number}: {KindText(pass.Kind)}";
 
@@ -226,7 +172,7 @@ public sealed class PassItem(Pass pass, IReadOnlyList<Script> attempts)
     public string DurationText => pass.Result is null ? "" : ScriptItem.Format(HistoryItem.End(attempts, pass.StartedAt) - pass.StartedAt);
 
     public string Detail =>
-        $"Started {pass.StartedAt.ToLocalTime():HH:mm:ss} by {pass.OsUser} as {pass.ServerLogin}, {HistoryItem.Count(attempts.Count, "Script")}";
+        $"Started {clock.Local(pass.StartedAt):HH:mm:ss} by {pass.OsUser} as {pass.ServerLogin}, {HistoryItem.Count(attempts.Count, "Script")}";
 }
 
 /// <summary>The number of Scripts in a status, with the status as the style tag.</summary>

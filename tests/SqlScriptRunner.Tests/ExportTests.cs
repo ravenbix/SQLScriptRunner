@@ -120,7 +120,7 @@ public sealed class ExportTests : IDisposable
         var dev = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         runner.AddJob("Release 43", dev.Id, "AppDb", mine.ScriptFolder);
         var file = ExportAll(runner);
-        var other = theirs.Runner(target, new FixedClock(new DateTimeOffset(2026, 11, 30, 12, 14, 58, TimeSpan.Zero)));
+        var other = theirs.Runner(target, new ManualClock(new DateTimeOffset(2026, 11, 30, 12, 14, 58, TimeSpan.Zero)));
         var minePrevious = other.AddConnection("My SQL01", "SQL01", "Deployer", "Other");
         other.AddConnection("Windows SQL01", "sql01", "", "Other", signIn: SignIn.Windows);
 
@@ -130,7 +130,7 @@ public sealed class ExportTests : IDisposable
         Assert.Equal(2, other.Connections().Count);
 
         var asNew = Assert.Single(other.Import(file, All(file)));
-        Assert.Equal("Release 43 (2026-11-30 12:14:58)", asNew.Name);
+        Assert.Equal("Release 43 (2026-11-30 14:14:58)", asNew.Name);
         Assert.Equal("Dev", Assert.Single(other.Connections(), c => c.Id == asNew.ConnectionId).Name);
     }
 
@@ -141,14 +141,14 @@ public sealed class ExportTests : IDisposable
         var dev = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         runner.AddJob("Release 43", dev.Id, "AppDb", mine.ScriptFolder);
         var file = ExportAll(runner);
-        var other = theirs.Runner(target, new FixedClock(new DateTimeOffset(2026, 11, 30, 12, 14, 58, TimeSpan.Zero)));
+        var other = theirs.Runner(target, new ManualClock(new DateTimeOffset(2026, 11, 30, 12, 14, 58, TimeSpan.Zero)));
         var existing = other.AddConnection("Dev", "sql09", "someone", "Other");
         var existingJob = other.AddJob("Release 43", existing.Id, "Other", theirs.ScriptFolder);
 
         other.Import(file, All(file));
 
-        Assert.Equal(["Dev", "Dev (2026-11-30 12:14:58)"], other.Connections().Select(c => c.Name));
-        Assert.Equal(["Release 43 (2026-11-30 12:14:58)", "Release 43"], other.Jobs().Select(j => j.Name));
+        Assert.Equal(["Dev", "Dev (2026-11-30 14:14:58)"], other.Connections().Select(c => c.Name));
+        Assert.Equal(["Release 43 (2026-11-30 14:14:58)", "Release 43"], other.Jobs().Select(j => j.Name));
         Assert.Equal(existing, other.Connections()[0]);
         Assert.Equal(existingJob, other.Jobs()[1]);
     }
@@ -156,7 +156,7 @@ public sealed class ExportTests : IDisposable
     [Fact]
     public void Two_imported_items_whose_names_clash_get_unique_names_and_nothing_is_overwritten()
     {
-        var other = theirs.Runner(target, new FixedClock(new DateTimeOffset(2026, 11, 30, 12, 14, 58, TimeSpan.Zero)));
+        var other = theirs.Runner(target, new ManualClock(new DateTimeOffset(2026, 11, 30, 12, 14, 58, TimeSpan.Zero)));
         var existing = other.AddConnection("Dev", "sql09", "someone", "Other");
         other.AddJob("Release 43", existing.Id, "Other", theirs.ScriptFolder);
         var file = new ExportFile([new Connection(1, "Dev", "sql01", "deployer", "AppDb"), new Connection(2, "Dev", "sql02", "deployer", "AppDb")],
@@ -164,8 +164,8 @@ public sealed class ExportTests : IDisposable
 
         other.Import(file, new ImportChoice([1, 2], [1, 2], []));
 
-        Assert.Equal(["Dev", "Dev (2026-11-30 12:14:58)", "Dev (2026-11-30 12:14:58 2)"], other.Connections().Select(c => c.Name).ToHashSet());
-        Assert.Equal(["Release 43", "Release 43 (2026-11-30 12:14:58)", "Release 43 (2026-11-30 12:14:58 2)"],
+        Assert.Equal(["Dev", "Dev (2026-11-30 14:14:58)", "Dev (2026-11-30 14:14:58 2)"], other.Connections().Select(c => c.Name).ToHashSet());
+        Assert.Equal(["Release 43", "Release 43 (2026-11-30 14:14:58)", "Release 43 (2026-11-30 14:14:58 2)"],
             other.Jobs().Select(j => j.Name).ToHashSet());
         Assert.Equal(["sql01", "sql02", "sql09"], other.Connections().Select(c => c.Server).Order());
     }
@@ -206,12 +206,5 @@ public sealed class ExportTests : IDisposable
         var ex = Assert.Throws<InvalidDataException>(() => ScriptRunner.ReadExport(ExportPath));
 
         Assert.Equal(ScriptRunner.NotAnExport, ex.Message);
-    }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-
-        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 }

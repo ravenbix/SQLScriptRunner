@@ -49,19 +49,19 @@ public sealed class ResumeTests : IDisposable
         var release = new TaskCompletionSource();
         screens.Target.WhileRunning = _ => release.Task;
         var resume = job.ResumeCommand.ExecuteAsync(null);
-        await WaitUntil(() => job.Running == 1);
+        await WaitUntil(() => job.Shown.Running == 1);
 
         Assert.False(job.ResumeCommand.CanExecute(null));
         Assert.Equal(["Succeeded earlier", "Running", "Queued"], job.Scripts.Select(s => s.StatusLabel));
         Assert.Equal(["Earlier", "Running", "Queued"], job.Scripts.Select(s => s.StatusKey));
         Assert.Equal(["1", "2", "1"], job.Scripts.Select(s => s.AttemptsText));
-        Assert.Matches(@"^Pass 2: Resume, started \d\d:\d\d:\d\d by .+ as deploy_svc$", job.PassText);
-        Assert.Equal((1, 1, 1), (job.Succeeded, job.Running, job.Queued));
+        Assert.Matches(@"^Pass 2: Resume, started \d\d:\d\d:\d\d by .+ as deploy_svc$", job.Shown.PassText);
+        Assert.Equal((1, 1, 1), (job.Shown.Succeeded, job.Shown.Running, job.Shown.Queued));
         release.SetResult();
         await resume;
 
         Assert.Equal(["Succeeded earlier", "Succeeded", "Succeeded"], job.Scripts.Select(s => s.StatusLabel));
-        Assert.Equal(("Succeeded", 1), (job.ResultText, job.Execution!.Number));
+        Assert.Equal(("Succeeded", 1), (job.Shown.ResultText, job.Shown.Execution!.Number));
         Assert.Equal(2, passwordsAsked); // no password is remembered, so each Pass asks
         Assert.False(job.ResumeCommand.CanExecute(null));
     }
@@ -83,8 +83,8 @@ public sealed class ResumeTests : IDisposable
 
         Assert.Equal(["select 1", "select 3"], screens.Target.Executed.Select(e => e.Sql));
         Assert.Equal(["Succeeded", "Failed", "Succeeded"], job.Scripts.Select(s => s.StatusLabel));
-        Assert.Matches("^Pass 2: Rerun selected,", job.PassText);
-        Assert.Equal("Failed", job.ResultText);
+        Assert.Matches("^Pass 2: Rerun selected,", job.Shown.PassText);
+        Assert.Equal("Failed", job.Shown.ResultText);
     }
 
     [AvaloniaFact]
@@ -109,7 +109,7 @@ public sealed class ResumeTests : IDisposable
 
         Assert.Equal(2, asked);
         Assert.Empty(screens.Target.Executed);
-        Assert.Single(job.Execution!.Passes);
+        Assert.Single(job.Shown.Execution!.Passes);
         Assert.True(job.IsDirty);
     }
 
@@ -146,7 +146,7 @@ public sealed class ResumeTests : IDisposable
         await job.ResumeCommand.ExecuteAsync(null);
 
         Assert.Equal(["Succeeded", "Succeeded"], job.Scripts.Select(s => s.StatusLabel));
-        Assert.Equal((1, 2), (job.Execution!.Number, job.Execution.Passes.Count));
+        Assert.Equal((1, 2), (job.Shown.Execution!.Number, job.Shown.Execution.Passes.Count));
     }
 
     [AvaloniaFact]

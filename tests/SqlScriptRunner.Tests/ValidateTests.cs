@@ -18,7 +18,7 @@ public sealed class ValidateTests : IDisposable
         workspace.Script("a.sql", "select 'a'");
         target.ParseError = sql => sql.Contains("selec ") ? "Incorrect syntax near 'b2'." : null;
         target.ErrorLine = _ => 2;
-        var clock = new FixedClock(new DateTimeOffset(2026, 12, 2, 21, 6, 49, TimeSpan.Zero));
+        var clock = new ManualClock(new DateTimeOffset(2026, 12, 2, 21, 6, 49, TimeSpan.Zero));
         var (runner, job) = DevJob(clock);
 
         var validation = await runner.ValidateAsync(job.Id, new FakePassPrompts());
@@ -211,10 +211,5 @@ public sealed class ValidateTests : IDisposable
         var runner = workspace.Runner(target, time);
         var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         return (runner, runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder));
-    }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 }

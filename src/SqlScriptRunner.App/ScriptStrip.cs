@@ -14,8 +14,8 @@ public sealed class ScriptStrip : Control
     public static readonly StyledProperty<IReadOnlyList<ScriptItem>?> ItemsProperty =
         AvaloniaProperty.Register<ScriptStrip, IReadOnlyList<ScriptItem>?>(nameof(Items));
 
-    /// <summary>Changes when a Script's status changes, so the strip draws again.</summary>
-    public static readonly StyledProperty<int> VersionProperty = AvaloniaProperty.Register<ScriptStrip, int>(nameof(Version));
+    /// <summary>Changes when a Script's status changes, so the strip draws again: for example the Execution on show.</summary>
+    public static readonly StyledProperty<object?> VersionProperty = AvaloniaProperty.Register<ScriptStrip, object?>(nameof(Version));
 
     public static readonly StyledProperty<Size> CellSizeProperty = AvaloniaProperty.Register<ScriptStrip, Size>(nameof(CellSize), new Size(10, 16));
 
@@ -31,7 +31,7 @@ public sealed class ScriptStrip : Control
     public ScriptStrip() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
 
     public IReadOnlyList<ScriptItem>? Items { get => GetValue(ItemsProperty); set => SetValue(ItemsProperty, value); }
-    public int Version { get => GetValue(VersionProperty); set => SetValue(VersionProperty, value); }
+    public object? Version { get => GetValue(VersionProperty); set => SetValue(VersionProperty, value); }
     public Size CellSize { get => GetValue(CellSizeProperty); set => SetValue(CellSizeProperty, value); }
     public Size Gap { get => GetValue(GapProperty); set => SetValue(GapProperty, value); }
 

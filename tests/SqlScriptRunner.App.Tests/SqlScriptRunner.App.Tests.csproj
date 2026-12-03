@@ -12,6 +12,7 @@
     <Compile Include="..\SqlScriptRunner.Tests\Fakes\FakeTargetDatabase.cs" Link="Fakes\FakeTargetDatabase.cs" />
     <Compile Include="..\SqlScriptRunner.Tests\Fakes\FakeSecretStore.cs" Link="Fakes\FakeSecretStore.cs" />
     <Compile Include="..\SqlScriptRunner.Tests\Fakes\FakePassPrompts.cs" Link="Fakes\FakePassPrompts.cs" />
+    <Compile Include="..\SqlScriptRunner.Tests\Fakes\ManualClock.cs" Link="Fakes\ManualClock.cs" />
     <!-- The view model tests are plain C#: no Avalonia, so no Screens. -->
     <Compile Include="..\SqlScriptRunner.Tests\TempWorkspace.cs" Link="TempWorkspace.cs" />
   </ItemGroup>

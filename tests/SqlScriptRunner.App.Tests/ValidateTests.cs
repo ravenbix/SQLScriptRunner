@@ -64,7 +64,7 @@ public sealed class ValidateTests : IDisposable
         job.ValidationBar.Value = ValidationFilter.Invalid;
         Assert.Equal([2], job.ValidationBar.Visible.Select(s => s.Number));
         Assert.Empty(screens.Target.Executed);
-        Assert.Null(job.Execution);
+        Assert.Null(job.Shown.Execution);
     }
 
     [AvaloniaFact]
@@ -76,7 +76,7 @@ public sealed class ValidateTests : IDisposable
         var release = new TaskCompletionSource();
         screens.Target.WhileRunning = _ => release.Task;
         var start = job.StartCommand.ExecuteAsync(null);
-        await WaitUntil(() => job.Running > 0);
+        await WaitUntil(() => job.Shown.Running > 0);
 
         Assert.True(job.ValidateCommand.CanExecute(null));
         await job.ValidateCommand.ExecuteAsync(null);
@@ -110,7 +110,7 @@ public sealed class ValidateTests : IDisposable
         Assert.Equal(MainViewModel.ValidateTab, viewModel.JobTab);
         Assert.Equal(1, job.Validation!.Invalid);
         Assert.Equal("Nothing ran. 1 Script is invalid. First: 2.sql", job.LastError);
-        Assert.Null(job.Execution);
+        Assert.Null(job.Shown.Execution);
         Assert.Empty(screens.Target.Executed);
     }
 
@@ -137,7 +137,7 @@ public sealed class ValidateTests : IDisposable
 
         await job.StartCommand.ExecuteAsync(null);
 
-        Assert.Equal(2, job.Execution!.Number);
+        Assert.Equal(2, job.Shown.Execution!.Number);
         Assert.Equal("New 0", job.ValidationBar.Chips[3].Text);
         Assert.Empty(job.ValidationBar.Visible);
         Assert.Empty(job.ValidatePatternNotices);
@@ -156,7 +156,7 @@ public sealed class ValidateTests : IDisposable
 
         await job.StartCommand.ExecuteAsync(null);
 
-        Assert.Equal(1, job.Execution!.Number);
+        Assert.Equal(1, job.Shown.Execution!.Number);
         Assert.Equal("New 1", job.ValidationBar.Chips[3].Text);
         Assert.True(job.ValidationBar.Items.Single(s => s.IsNew) is { Number: 4, Status: ValidationItem.Invalid });
         Assert.Equal("New 1", job.SetupBar.Chips[1].Text);

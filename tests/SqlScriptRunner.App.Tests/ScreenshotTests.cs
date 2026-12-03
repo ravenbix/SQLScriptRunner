@@ -215,9 +215,9 @@ public sealed class ScreenshotTests : IDisposable
         var job = viewModel.SelectedJob!;
 
         var start = job.StartCommand.ExecuteAsync(null);
-        for (var waited = 0; job.Running < 4 || job.Succeeded + job.Failed < 20; waited += 20)
+        for (var waited = 0; job.Shown.Running < 4 || job.Shown.Succeeded + job.Shown.Failed < 20; waited += 20)
         {
-            Assert.True(waited < 10_000, $"The Execution did not reach 4 Running Scripts: {job.Running} running, {job.Succeeded + job.Failed} finished, {job.LastError}, {start.Exception}.");
+            Assert.True(waited < 10_000, $"The Execution did not reach 4 Running Scripts: {job.Shown.Running} running, {job.Shown.Succeeded + job.Shown.Failed} finished, {job.LastError}, {start.Exception}.");
             await Task.Delay(20);
         }
         var path = Screens.Png(window, "execution-in-progress");
@@ -258,16 +258,16 @@ public sealed class ScreenshotTests : IDisposable
         var job = viewModel.SelectedJob!;
 
         var start = job.StartCommand.ExecuteAsync(null);
-        for (var waited = 0; !job.IsStopping; waited += 20)
+        for (var waited = 0; !job.Shown.IsStopping; waited += 20)
         {
-            Assert.True(waited < 10_000, $"The Execution did not stop: {job.Running} running, {job.Failed} failed, {job.LastError}, {start.Exception}.");
+            Assert.True(waited < 10_000, $"The Execution did not stop: {job.Shown.Running} running, {job.Shown.Failed} failed, {job.LastError}, {start.Exception}.");
             await Task.Delay(20);
         }
         var path = Screens.Png(window, "execution-stopping");
         hold.SetResult();
         await start;
 
-        Assert.Equal((7, 1, 52), (job.Succeeded, job.Failed, job.Cancelled));
+        Assert.Equal((7, 1, 52), (job.Shown.Succeeded, job.Shown.Failed, job.Shown.Cancelled));
         Assert.True(File.Exists(path));
     }
 
@@ -301,9 +301,9 @@ public sealed class ScreenshotTests : IDisposable
         var hold = new TaskCompletionSource();
         screens.Target.WhileRunning = sql => int.Parse(sql.Split(' ')[^1]) > 12 ? hold.Task : Task.CompletedTask;
         var resume = job.ResumeCommand.ExecuteAsync(null);
-        for (var waited = 0; job.Running < 4; waited += 20)
+        for (var waited = 0; job.Shown.Running < 4; waited += 20)
         {
-            Assert.True(waited < 10_000, $"The Resume did not reach 4 Running Scripts: {job.Running} running, {job.LastError}, {resume.Exception}.");
+            Assert.True(waited < 10_000, $"The Resume did not reach 4 Running Scripts: {job.Shown.Running} running, {job.LastError}, {resume.Exception}.");
             await Task.Delay(20);
         }
         job.SelectedScript = job.Scripts[6];
@@ -333,22 +333,22 @@ public sealed class ScreenshotTests : IDisposable
         var job = viewModel.SelectedJob!;
 
         var start = job.StartCommand.ExecuteAsync(null);
-        for (var waited = 0; (job.Succeeded, job.Running) != (4, 4); waited += 20)
+        for (var waited = 0; (job.Shown.Succeeded, job.Shown.Running) != (4, 4); waited += 20)
         {
-            Assert.True(waited < 10_000, $"The Scripts did not start: {job.Running} running, {job.Succeeded} succeeded, {start.Exception}.");
+            Assert.True(waited < 10_000, $"The Scripts did not start: {job.Shown.Running} running, {job.Shown.Succeeded} succeeded, {start.Exception}.");
             await Task.Delay(20);
         }
         await job.CancelCommand.ExecuteAsync(null);
-        for (var waited = 0; job.Cancelled != 52; waited += 20)
+        for (var waited = 0; job.Shown.Cancelled != 52; waited += 20)
         {
-            Assert.True(waited < 10_000, $"The queued Scripts were not cancelled: {job.Cancelled} cancelled.");
+            Assert.True(waited < 10_000, $"The queued Scripts were not cancelled: {job.Shown.Cancelled} cancelled.");
             await Task.Delay(20);
         }
         var path = Screens.Png(window, "execution-cancelling");
         hold.SetResult();
         await start;
 
-        Assert.Equal(("Cancelled", 8, 52), (job.ResultText, job.Succeeded, job.Cancelled));
+        Assert.Equal(("Cancelled", 8, 52), (job.Shown.ResultText, job.Shown.Succeeded, job.Shown.Cancelled));
         Assert.True(File.Exists(path));
     }
 
@@ -385,10 +385,10 @@ public sealed class ScreenshotTests : IDisposable
         var (release, hotfix) = (viewModel.Jobs.Single(j => j.Name == "Release 45"), viewModel.Jobs.Single(j => j.Name == "Hotfix 45.1"));
 
         var first = release.StartCommand.ExecuteAsync(null);
-        await Until(() => (release.Succeeded, release.Running) == (16, 2));
+        await Until(() => (release.Shown.Succeeded, release.Shown.Running) == (16, 2));
         viewModel.SelectedJob = hotfix;
         var second = hotfix.StartCommand.ExecuteAsync(null);
-        await Until(() => (hotfix.Succeeded, hotfix.Running) == (3, 2));
+        await Until(() => (hotfix.Shown.Succeeded, hotfix.Shown.Running) == (3, 2));
         var list = Screens.Png(window, "jobs-two-in-progress");
         var dialog = Screens.Png(screens.Show(new ConfirmDialog(question!)), "dialog-same-target");
         hold.SetResult();

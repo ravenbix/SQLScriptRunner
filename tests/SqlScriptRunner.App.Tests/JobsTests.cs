@@ -40,7 +40,7 @@ public sealed class JobsTests : IDisposable
 
         Assert.Equal([("01_tables.sql", "Succeeded"), ("02_views.sql", "Failed")], job.Scripts.Select(s => (s.Path, s.StatusKey)));
         Assert.Equal("Line 1 (batch 1): Invalid object name 'missing'.", job.Scripts[1].Error);
-        Assert.Equal(("Failed", "Failed", "Execution 1", "SQL01, Sales"), (job.ListStatus, job.ListKey, job.ExecutionTitle, job.TargetText));
+        Assert.Equal(("Failed", "Failed", "Execution 1", "SQL01, Sales"), (job.ListStatus, job.ListKey, job.Shown.ExecutionTitle, job.Shown.TargetText));
         Assert.True(job.StartCommand.CanExecute(null));
     }
 
@@ -94,7 +94,7 @@ public sealed class JobsTests : IDisposable
 
         Assert.Equal("Nothing ran: the connection failed. Login failed for user 'deploy_svc'.", job.LastError);
         Assert.Empty(screens.Target.Executed);
-        Assert.False(job.HasExecution);
+        Assert.False(job.Shown.HasExecution);
     }
 
     [AvaloniaFact]
@@ -118,7 +118,7 @@ public sealed class JobsTests : IDisposable
 
         var reopened = new MainViewModel(screens.Runner).SelectedJob!;
 
-        Assert.Equal(("Execution 2", "Succeeded"), (reopened.ExecutionTitle, reopened.ListStatus));
+        Assert.Equal(("Execution 2", "Succeeded"), (reopened.Shown.ExecutionTitle, reopened.ListStatus));
         Assert.Equal(2, reopened.Scripts.Count);
     }
 }

@@ -14,16 +14,13 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     // Shows the newest progress report and the running times. Under 1 s, so the screen updates at least once a second.
     // Made on first Start, so a JobItem built off the UI thread does not tie the dispatcher to that thread.
-    private DispatcherTimer? clock;
-
-    // The state of the Active pass's Execution that the clock showed last, so it shows each state once.
-    private Execution? shownReport;
-
-    private int running, queued, succeeded, failed, cancelled;
+    private DispatcherTimer? timer;
 
     public JobItem(Job job, Connection connection, Execution? execution, MainViewModel owner)
     {
-        (Job, Connection, this.owner) = (job, connection, owner);
+        this.owner = owner;
+        Shown = new(owner.Clock); // first, as every action reads it
+        (Job, Connection) = (job, connection);
         SetupBar.Items = SetupFiles;
         SetupSettings = new(() => owner.GlobalDefaults, () => SetupConnection?.Overrides ?? Overrides.None, OverrideLevel.Job);
         SetupSettings.PropertyChanged += (_, e) =>
@@ -32,9 +29,8 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         };
         editor = new(Draft, SaveDraft, Show);
         FolderMissing = !Directory.Exists(job.Folder);
-        current = execution; // before the folder is read, for the New marks
+        if (execution is not null) Shown = Shown.Report(execution).Shown; // before the folder is read, for the New marks
         editor.Load(job); // reads the folder's files
-        if (execution is not null) Show(execution);
         LastError = owner.Runner.LastError(job.Id);
     }
 
@@ -220,7 +216,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         : SetupFiles.Count(f => f.IsIncluded) is var n && n == 1 ? "1 Script in run order" : $"{n} Scripts in run order";
 
     /// <summary>How the pattern and Include subfolders on the form differ from what the most recent Execution used.</summary>
-    public IReadOnlyList<string> SetupPatternNotices => ScriptRunner.PatternNotices(Draft(), current);
+    public IReadOnlyList<string> SetupPatternNotices => ScriptRunner.PatternNotices(Draft(), Shown.Latest);
 
     /// <summary>Why the list has no Script to run; else null. The folder not found notice covers a missing folder.</summary>
     [ObservableProperty] public partial string? SetupMessage { get; private set; }
@@ -242,7 +238,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
             if (!FolderMissing)
             {
                 var files = ScriptRunner.MatchingFiles(draft);
-                var notInLast = ScriptRunner.NewScripts(files, current);
+                var notInLast = ScriptRunner.NewScripts(files, Shown.Latest);
                 foreach (var path in files)
                     SetupFiles.Add(new SetupFileItem(path, !draft.Exclusions.Contains(path, StringComparer.OrdinalIgnoreCase), OnIncludedChanged,
                         notInLast.Contains(path)));
@@ -272,14 +268,34 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         NotifyActions();
     }
 
-    /// <summary>
-    /// The Execution that the Execution tab shows: the Job's most recent, live while its Pass runs, or a past one opened from History
-    /// (see <see cref="IsPast"/>); null before the first.
-    /// </summary>
+    /// <summary>The Execution that the Execution tab shows, the Job's most recent, the progress band and the stop request.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasExecution), nameof(ExecutionTitle), nameof(TargetText), nameof(InProgress),
-        nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(PassText), nameof(SettingsText), nameof(ThreadsTip), nameof(PastText))]
-    public partial Execution? Execution { get; private set; }
+    [NotifyPropertyChangedFor(nameof(ListStatus), nameof(ListKey))]
+    public partial ShownExecution Shown { get; private set; }
+
+    /// <summary>Shows the new value. When the most recent Execution's script list is new, marks the New Scripts again.</summary>
+    private void Apply((ShownExecution Shown, bool NewList) next)
+    {
+        Shown = next.Shown;
+        if (next.NewList) ShowNewMarks();
+    }
+
+    partial void OnShownChanged(ShownExecution oldValue, ShownExecution newValue)
+    {
+        if (oldValue is null) return; // the first value, set first in the constructor: nothing to show yet
+        if (ReferenceEquals(oldValue.Execution, newValue.Execution))
+        {
+            // A clock tick changes only the band.
+            if (!ReferenceEquals(oldValue.Latest, newValue.Latest) || oldValue.StopRequest != newValue.StopRequest) NotifyActions();
+            return;
+        }
+        Display(newValue.Execution);
+        // A new Execution, or a Pass that starts or ends, changes the History.
+        if (newValue.Execution is { } value
+            && (History.FirstOrDefault(e => e.Execution.Id == value.Id) is not { } item || item.Execution.Result != value.Result))
+            LoadHistory();
+        NotifyActions();
+    }
 
     /// <summary>
     /// Every Script of the Execution, in run order. Replaced as a whole for a new Execution, so the rows and cells are built in
@@ -300,29 +316,12 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     /// <summary>True from Start, Resume or Rerun selected until the Pass ends, including while the password is asked.</summary>
     public bool Starting => Pass is not null;
 
-    public bool HasExecution => Execution is not null;
-    public string ExecutionTitle => $"Execution {Execution?.Number}";
-    public bool InProgress => current is { Result: null };
-
-    /// <summary>The Target as the server reported it when the latest Pass connected.</summary>
-    public string TargetText => Execution?.Passes is [.., var pass] ? $"{pass.ServerName}, {pass.DatabaseName}" : "";
-
     // Job list line.
     public string ListTarget => $"{Database} on {Connection.Name}";
 
-    public string ListStatus => FolderMissing ? "Folder not found" : current switch
-    {
-        null => "Not executed yet",
-        { Result: { } result } => $"{result}",
-        { } running => $"Pass {running.Passes.Count}, {ProgressPercentText}",
-    };
+    public string ListStatus => FolderMissing ? "Folder not found" : Shown.ListStatus;
 
-    public string ListKey => FolderMissing ? "Warning" : KeyOf(current);
-
-    public string ListWhen => current?.Passes is not [var first, ..] ? ""
-        : InProgress ? "Now"
-        : first.StartedAt.ToLocalTime().Date == DateTime.Today ? first.StartedAt.ToLocalTime().ToString("HH:mm")
-        : first.StartedAt.ToLocalTime().ToString("d MMM");
+    public string ListKey => FolderMissing ? "Warning" : Shown.ListKey;
 
     /// <summary>Which actions are available now, why not, and their tooltips.</summary>
     [ObservableProperty] public partial ActionAvailability Actions { get; private set; } = new();
@@ -332,7 +331,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     {
         Actions = new()
         {
-            Latest = current, IsPast = IsPast, Starting = Starting, StopRequest = StopRequest, ConnectionWarning = Connection.Warning,
+            Latest = Shown.Latest, IsPast = Shown.IsPast, Starting = Starting, StopRequest = Shown.StopRequest, ConnectionWarning = Connection.Warning,
             FolderMissing = FolderMissing, HasScripts = HasScripts, Validating = Validating,
             Selected = SelectedScripts.Select(s => s.Script), // lazy: the selected rows' Scripts change as a Pass runs
             SelectedHistory = SelectedHistory?.Execution, HistoryCount = History.Count,
@@ -342,46 +341,6 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
             command.NotifyCanExecuteChanged();
     }
 
-    // Progress band.
-    public string ResultText => Execution?.Result is { } result ? $"{result}" : "In progress";
-    public string ResultKey => KeyOf(Execution);
-
-    /// <summary>The status style tag of an Execution's result: Never, Running, or the result.</summary>
-    internal static string KeyOf(Execution? execution) =>
-        execution switch { null => "Never", { Result: { } result } => $"{result}", _ => "Running" };
-
-    /// <summary>Goes up on each progress report, so the Script strip draws again.</summary>
-    public int StripVersion { get; private set; }
-
-    public int Running => running;
-    public int Queued => queued;
-    public int Succeeded => succeeded;
-    public int Failed => failed;
-    public int Cancelled => cancelled;
-    private int Finished => succeeded + failed + cancelled;
-
-    /// <summary>
-    /// The stopping notice while a Pass ends after Cancel, Force stop, or a failure with Stop on first failure; else empty.
-    /// </summary>
-    public string StoppingText =>
-        Execution is not { Result: null } execution ? ""
-        : StopRequest ?? (execution.Settings.StopOnFailure
-            && execution.LatestPassScripts.FirstOrDefault(s => s.Status == ScriptStatus.Failed) is { } failure
-                ? $"Stopping because {failure.Path} failed…"
-                : "");
-
-    public bool IsStopping => StoppingText.Length > 0;
-
-    /// <summary>The status colour of the stopping notice: Cancelled after Cancel, else Failed.</summary>
-    public string StoppingKey => StopRequest == Cancelling ? nameof(ScriptStatus.Cancelled) : nameof(ScriptStatus.Failed);
-
-    public string StoppingTip => StopRequest switch
-    {
-        Cancelling => "You cancelled the Pass: no new Script starts, running Scripts finish and queued Scripts are Cancelled",
-        ForceStopping => "You force stopped the Pass: running Scripts are cancelled on the server and fail, and queued Scripts are Cancelled",
-        _ => "Stop on first failure is on: no new Script starts, running Scripts finish and queued Scripts are Cancelled",
-    };
-
     // The stopping notices of a Pass that the user stops.
     public const string Cancelling = "Cancelling…", ForceStopping = "Force stopping…";
 
@@ -389,13 +348,6 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     public const string ForceStopQuestion = "Force stop the Pass? Running Scripts are stopped part-way and may be partly applied. " +
         "Their open transactions are rolled back and they are marked Failed. Queued Scripts are Cancelled.";
-
-    /// <summary><see cref="Cancelling"/> or <see cref="ForceStopping"/> after the user stops the Pass in progress; else null.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StoppingText), nameof(IsStopping), nameof(StoppingKey), nameof(StoppingTip))]
-    public partial string? StopRequest { get; private set; }
-
-    partial void OnStopRequestChanged(string? value) => NotifyActions();
 
     private bool CanCancel() => Actions.Cancel is null;
 
@@ -405,7 +357,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     private async Task Cancel()
     {
         if (!await owner.AskConfirm(CancelQuestion) || !CanCancel()) return;
-        StopRequest = Cancelling;
+        Shown = Shown with { StopRequest = Cancelling };
         var pass = Pass;
         await Task.Run(() => pass?.Cancel());
     }
@@ -420,7 +372,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     /// <summary>Force stops the Pass: see <see cref="ActivePass.ForceStop"/>.</summary>
     private async Task ForceStopNowAsync()
     {
-        StopRequest = ForceStopping;
+        Shown = Shown with { StopRequest = ForceStopping };
         var pass = Pass;
         await Task.Run(() => pass?.ForceStop());
     }
@@ -435,26 +387,6 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     /// <summary>Stops the Validation in progress, if any. For closing the app: a Validation changes nothing, so it stops without a question.</summary>
     internal void StopValidate() => validateStop?.Cancel();
-
-    public double Progress => Scripts.Count == 0 ? 0 : 100.0 * Finished / Scripts.Count;
-    public string ProgressPercentText => $"{Progress:0}%";
-    public string ProgressText => $"{Finished} of {Scripts.Count} Scripts finished";
-
-    public string PassText => Execution?.Passes is [.., var pass]
-        ? $"Pass {pass.Number}: {PassItem.KindText(pass.Kind)}, " +
-          $"started {pass.StartedAt.ToLocalTime():HH:mm:ss} by {pass.OsUser} as {pass.ServerLogin}"
-        : "";
-
-    public string SettingsText => Execution?.Settings is { } s
-        ? $"Recorded at start: {SettingsTab.Summary(s)}" : "";
-
-    public string ThreadsTip => $"Scripts start in run order. With {Execution?.Settings.Threads} threads, a later Script can start before an earlier one finishes.";
-
-    /// <summary>How long the latest Pass has run, or how long it took.</summary>
-    public string PassTimeText => Execution?.Passes is [.., var pass] ? ScriptItem.Format(End(Execution) - pass.StartedAt) : "";
-
-    /// <summary>Time from the start of the first Pass to now, or to the end of the latest Pass.</summary>
-    public string ExecutionTimeText => Execution?.Passes is [var first, ..] ? ScriptItem.Format(End(Execution) - first.StartedAt) : "";
 
     /// <summary>The Scripts pane filters over <see cref="Scripts"/>.</summary>
     public FilterBar<ScriptItem, ScriptFilter> ScriptBar { get; } = new((script, filter) => script.Script.Status == (ScriptStatus)filter,
@@ -512,7 +444,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     private async Task Resume()
     {
         if (!await owner.ConfirmUnsavedAsync() || !CanRerun()) return;
-        var id = Execution!.Id;
+        var id = Shown.Execution!.Id;
         await RunPassAsync(() => owner.Runner.Resume(id, this));
     }
 
@@ -521,7 +453,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     private async Task RerunSelected()
     {
         if (!await owner.ConfirmUnsavedAsync() || !CanRerunSelected()) return;
-        var (id, paths) = (Execution!.Id, Actions.RerunPaths);
+        var (id, paths) = (Shown.Execution!.Id, Actions.RerunPaths);
         await RunPassAsync(() => owner.Runner.RerunSelected(id, paths, this));
     }
 
@@ -538,14 +470,13 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     private async Task RunPassAsync(Func<ActivePass> start)
     {
         owner.JobTab = MainViewModel.ExecutionTab;
-        StopRequest = null;
-        shownReport = null;
+        Shown = Shown with { StopRequest = null };
         var pass = Pass = start();
-        clock ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => Refresh());
-        clock.Start();
+        timer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => Refresh());
+        timer.Start();
         try
         {
-            if (await pass.Completion is { } execution) Show(execution);
+            if (await pass.Completion is { } execution) Apply(Shown.Report(execution));
         }
         catch (Exception ex)
         {
@@ -559,7 +490,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         }
         finally
         {
-            clock?.Stop();
+            timer?.Stop();
             Pass = null;
             LastError = pass.Error;
             owner.SortJobs(); // a recorded Pass is activity
@@ -568,66 +499,33 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     private void Refresh()
     {
-        // The newest state once a tick, however fast Scripts finish.
-        if (Pass?.Execution is { } report && !ReferenceEquals(report, shownReport))
-        {
-            shownReport = report;
-            Show(report);
-        }
-        var now = DateTimeOffset.UtcNow;
+        // The newest report once a tick, however fast Scripts finish, and one change for the report and the running times.
+        var (shown, newList) = Pass?.Execution is { } report ? Shown.Report(report) : (Shown, false);
+        Apply((shown.Tick(), newList));
         foreach (var script in Scripts)
-            if (script.Script.Status == ScriptStatus.Running) script.Tick(now);
+            if (script.Script.Status == ScriptStatus.Running) script.Tick(Shown.Now);
         ShowRunningMessages();
-        OnPropertyChanged(nameof(PassTimeText));
-        OnPropertyChanged(nameof(ExecutionTimeText));
     }
 
-    /// <summary>Shows the most recent Execution: a progress report, the end of a Pass, or the Execution loaded at start.</summary>
-    private void Show(Execution execution)
+    /// <summary>Shows the Scripts of the Execution on show. An unchanged Script is the same instance, so only changed rows update.</summary>
+    private void Display(Execution? execution)
     {
-        // A snapshot can arrive after the final result of its Pass; keep the one with the most progress.
-        if (current is { } shown && shown.Id == execution.Id && shown.Result is not null && execution.Result is null
-            && shown.Passes.Count == execution.Passes.Count) return;
-        var newList = current?.Id != execution.Id;
-        current = execution;
-        IsPast = false;
-        Display(execution);
-        if (newList) ShowNewMarks();
-    }
-
-    /// <summary>Shows the Execution on the Execution tab: the most recent, or a past one from History.</summary>
-    private void Display(Execution execution)
-    {
-        Execution = execution;
-        var latestPass = execution.LatestPass.Number;
-        if (Scripts.Count != execution.Scripts.Count || Scripts.Where((s, i) => s.Script.Path != execution.Scripts[i].Path).Any())
+        var scripts = execution?.Scripts ?? [];
+        var latestPass = execution?.LatestPass.Number ?? 0;
+        if (Scripts.Count != scripts.Count || Scripts.Where((s, i) => s.Script.Path != scripts[i].Path).Any())
         {
             SelectedScript = null; // a Script of the previous list
             SelectedScripts = [];
-            Scripts = execution.Scripts.Select((s, i) => new ScriptItem(i + 1, s, latestPass)).ToList();
+            Scripts = scripts.Select((s, i) => new ScriptItem(i + 1, s, latestPass, owner.Clock)).ToList();
         }
         else
-            // An unchanged Script is the same instance, so only changed rows update.
-            for (var i = 0; i < execution.Scripts.Count; i++)
+            for (var i = 0; i < scripts.Count; i++)
             {
                 Scripts[i].LatestPass = latestPass;
-                Scripts[i].Script = execution.Scripts[i];
+                Scripts[i].Script = scripts[i];
             }
-        (running, queued, succeeded, failed, cancelled) = (execution.Count(ScriptStatus.Running), execution.Count(ScriptStatus.Queued),
-            execution.Count(ScriptStatus.Succeeded), execution.Count(ScriptStatus.Failed), execution.Count(ScriptStatus.Cancelled));
-        StripVersion++;
-        foreach (var name in (string[])[nameof(StripVersion), nameof(Running), nameof(Queued), nameof(Succeeded), nameof(Failed), nameof(Cancelled),
-            nameof(Progress), nameof(ProgressPercentText), nameof(ProgressText), nameof(ResultText), nameof(ResultKey), nameof(ListStatus),
-            nameof(PassTimeText), nameof(ExecutionTimeText), nameof(StoppingText), nameof(IsStopping), nameof(StoppingKey),
-            nameof(SummaryText), nameof(HasSummary)])
-            OnPropertyChanged(name);
         ScriptBar.Refresh();
     }
-
-    /// <summary>Now while the Pass runs; else when the last Script of the latest Pass finished.</summary>
-    private static DateTimeOffset End(Execution execution) => execution.Result is null
-        ? DateTimeOffset.UtcNow
-        : HistoryItem.End(execution.LatestPassScripts, execution.LatestPass.StartedAt);
 }
 
 /// <summary>A file in the Setup list: it matches the pattern on the form. Clearing <see cref="IsIncluded"/> makes an Exclusion.</summary>
@@ -662,9 +560,13 @@ public sealed partial class SetupFileItem(string relativePath, bool included, Ac
 /// <summary>A Script of the shown Execution, with its latest Attempt.</summary>
 public sealed partial class ScriptItem : ObservableObject
 {
+    private readonly TimeProvider clock;
+
     /// <param name="latestPass">The number of the Execution's latest Pass.</param>
-    public ScriptItem(int number, Script script, int latestPass = 1)
+    /// <param name="clock">For the time of a running Script.</param>
+    public ScriptItem(int number, Script script, int latestPass, TimeProvider clock)
     {
+        this.clock = clock;
         Number = number;
         LatestPass = latestPass;
         // Stored with /, shown with the platform separator.
@@ -689,7 +591,7 @@ public sealed partial class ScriptItem : ObservableObject
 
     partial void OnScriptChanged(Script value)
     {
-        Tick(DateTimeOffset.UtcNow);
+        Tick(clock.GetUtcNow());
         // Empty when an Attempt starts; all of them when it finishes. The Job shows the ones in between.
         Messages = value.Messages;
     }
@@ -712,7 +614,7 @@ public sealed partial class ScriptItem : ObservableObject
     public string AttemptsText => $"{Script.EarlierAttempts.Count + (Script.Status == ScriptStatus.Queued ? 0 : 1)}";
 
     /// <summary>Every Attempt, oldest first, as a pill such as "Pass 1: Cancelled".</summary>
-    public IReadOnlyList<AttemptItem> Attempts => [.. Script.EarlierAttempts.Append(Script).Select(a => new AttemptItem(a))];
+    public IReadOnlyList<AttemptItem> Attempts => [.. Script.EarlierAttempts.Append(Script).Select(a => new AttemptItem(a, clock))];
     public string? Error => Script.Error;
     public bool HasError => Script.Error is not null;
 
@@ -735,15 +637,21 @@ public sealed partial class ScriptItem : ObservableObject
 }
 
 /// <summary>One Attempt at a Script as a pill: its Pass and status, with the start, the time and the error as its tooltip.</summary>
-public sealed class AttemptItem(Script attempt)
+public sealed class AttemptItem(Script attempt, TimeProvider clock)
 {
     public string Text => $"Pass {attempt.Pass}: {attempt.Status}";
     public string Key => $"{attempt.Status}";
 
     public string Tip => string.Join("\n", new[]
     {
-        attempt.StartedAt is { } started ? $"Started {started.ToLocalTime():HH:mm:ss}" : "Not started",
+        attempt.StartedAt is { } started ? $"Started {clock.Local(started):HH:mm:ss}" : "Not started",
         attempt.Duration is { } duration ? $"Took {ScriptItem.Format(duration)}" : null,
         attempt.Error,
     }.OfType<string>());
+}
+
+internal static class Clocks
+{
+    /// <summary>The time in the clock's local time zone.</summary>
+    public static DateTimeOffset Local(this TimeProvider clock, DateTimeOffset time) => TimeZoneInfo.ConvertTime(time, clock.LocalTimeZone);
 }

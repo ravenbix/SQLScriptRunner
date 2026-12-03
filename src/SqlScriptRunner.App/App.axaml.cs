@@ -44,11 +44,12 @@ public sealed class App : Application
                 : OperatingSystem.IsMacOS() ? new KeychainSecretStore()
                 : OperatingSystem.IsLinux() ? SecretServiceSecretStore.IfAvailable()
                 : null;
-            var runner = new ScriptRunner(ScriptRunner.DatabasePath(Options.DataFolder), new SqlServerTargetDatabase(), secretStore: secrets);
+            var clock = TimeProvider.System;
+            var runner = new ScriptRunner(ScriptRunner.DatabasePath(Options.DataFolder), new SqlServerTargetDatabase(), clock, secrets);
             // Program holds the data folder for this instance, so no other window's Pass is in progress here.
             var crashWarning = runner.RecoverInterrupted();
             Apply(runner.Appearance());
-            desktop.MainWindow = new MainWindow(new MainViewModel(runner) { CrashWarning = crashWarning }) { Title = Options.WindowTitle };
+            desktop.MainWindow = new MainWindow(new MainViewModel(runner, clock) { CrashWarning = crashWarning }) { Title = Options.WindowTitle };
         }
         base.OnFrameworkInitializationCompleted();
     }
