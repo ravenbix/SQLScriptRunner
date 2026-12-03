@@ -220,7 +220,7 @@ public sealed class ScreenshotTests : IDisposable
     [AvaloniaFact]
     public void Delete_job_dialog()
     {
-        var dialog = screens.Show(new ConfirmDialog(new("Delete the Job 'Release 44' and all of its Execution history? This cannot be undone.", "Delete", "Keep")));
+        var dialog = screens.Show(new ConfirmDialog(Confirmation.Delete("Delete the Job 'Release 44' and all of its Execution history? This cannot be undone.")));
 
         Assert.True(File.Exists(Screens.Png(dialog, "dialog-delete-job")));
     }
@@ -620,7 +620,7 @@ public sealed class ScreenshotTests : IDisposable
     [AvaloniaFact]
     public void Confirm_dialog()
     {
-        var dialog = screens.Show(new ConfirmDialog(new("Delete the Connection 'Archive'?", "Delete", "Keep")));
+        var dialog = screens.Show(new ConfirmDialog(Confirmation.Delete("Delete the Connection 'Archive'?")));
 
         Assert.True(File.Exists(Screens.Png(dialog, "dialog-confirm")));
     }

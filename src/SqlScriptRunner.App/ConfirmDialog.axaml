@@ -5,7 +5,7 @@
   <StackPanel Margin="16" Spacing="12">
     <TextBlock x:Name="Question" TextWrapping="Wrap" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="ActButton" Classes="danger" Click="Act" />
+      <Button x:Name="ActButton" Click="Act" />
       <Button x:Name="KeepButton" IsCancel="True" IsDefault="True" Click="Keep" />
     </StackPanel>
   </StackPanel>

@@ -97,6 +97,19 @@ public sealed class WindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void Only_a_delete_or_force_stop_confirmation_has_a_danger_act_button()
+    {
+        bool Danger(Confirmation question) => new ConfirmDialog(question).GetLogicalDescendants().OfType<Button>().First().Classes.Contains("danger");
+
+        Assert.True(Danger(Confirmation.Delete("Delete the Job 'Release 44'?")));
+        Assert.True(Danger(JobItem.ForceStopQuestion));
+        Assert.True(Danger(MainViewModel.ClosePassQuestion));
+        Assert.False(Danger(JobItem.CancelQuestion));
+        Assert.False(Danger(new("The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Continue this Pass?",
+            "Continue this Pass", "Keep waiting")));
+    }
+
+    [AvaloniaFact]
     public async Task Every_connection_detail_and_the_settings_section_have_the_same_width()
     {
         screens.Runner.AddConnection("Dev", "sql01", "deployer", "AppDb");

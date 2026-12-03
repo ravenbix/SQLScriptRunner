@@ -15,10 +15,8 @@ public sealed class ButtonClassTests
 
     private static bool IsPrimary(string tag) => Regex.IsMatch(tag, "Classes=\"[^\"]*\\bprimary\\b");
 
-    private static bool IsDestructive(string tag) =>
-        Regex.IsMatch(tag, "Content=\"(Delete|Force stop)")
-        // The confirm dialog's act button gets its label in code; it confirms a delete or a Force stop.
-        || tag.Contains("x:Name=\"ActButton\"");
+    // The confirm dialog's act button gets its label and danger class in code; WindowTests checks it.
+    private static bool IsDestructive(string tag) => Regex.IsMatch(tag, "Content=\"(Delete|Force stop)");
 
     [Fact]
     public void Each_delete_and_force_stop_button_has_the_danger_class()

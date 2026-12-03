@@ -348,7 +348,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         "Scripts are Cancelled.", "Cancel the Pass", "Keep running");
 
     public static readonly Confirmation ForceStopQuestion = new("Force stop the Pass? Running Scripts are stopped part-way and may be partly " +
-        "applied. Their open transactions are rolled back and they are marked Failed. Queued Scripts are Cancelled.", "Force stop", "Keep running");
+        "applied. Their open transactions are rolled back and they are marked Failed. Queued Scripts are Cancelled.", "Force stop", "Keep running", Danger: true);
 
     private bool CanCancel() => Actions.Cancel is null;
 

@@ -216,7 +216,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public static readonly Confirmation ClosePassQuestion = new("A Pass is in progress. Close the app anyway? The Pass is force stopped " +
         "first: running Scripts are stopped part-way and may be partly applied. The app closes when every Script has stopped.",
-        "Close and force stop", "Keep open");
+        "Close and force stop", "Keep open", Danger: true);
 
     /// <summary>
     /// True when the app can close: nothing is unsaved, or the user saved or discarded it; and no Pass is in progress, or the user chose
