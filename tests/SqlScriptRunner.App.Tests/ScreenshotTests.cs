@@ -127,11 +127,12 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task History_with_no_Execution_selected_shows_a_prompt()
+    public async Task History_with_no_Execution_selected_shows_a_prompt_at_1280_by_600()
     {
         var viewModel = await FakeJobs();
         viewModel.JobTab = 3; // History
         var window = screens.MainWindow(viewModel);
+        window.Height = 600;
         viewModel.SelectedJob!.SelectedHistory = null;
         Dispatcher.UIThread.RunJobs();
 
