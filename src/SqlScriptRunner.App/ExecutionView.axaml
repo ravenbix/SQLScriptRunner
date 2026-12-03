@@ -21,12 +21,12 @@
   <DockPanel>
     <Border DockPanel.Dock="Top" Classes="actions" Margin="0,0,0,12">
       <StackPanel Orientation="Horizontal" Spacing="6">
-        <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding StartTip}" />
-        <Button Content="Resume" Command="{Binding ResumeCommand}" ToolTip.Tip="{Binding ResumeTip}" />
-        <Button Content="Rerun selected" Command="{Binding RerunSelectedCommand}" ToolTip.Tip="{Binding RerunSelectedTip}" />
+        <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding Actions.StartTip}" />
+        <Button Content="Resume" Command="{Binding ResumeCommand}" ToolTip.Tip="{Binding Actions.ResumeTip}" />
+        <Button Content="Rerun selected" Command="{Binding RerunSelectedCommand}" ToolTip.Tip="{Binding Actions.RerunSelectedTip}" />
         <Border Classes="rule" BorderThickness="1,0,0,0" Margin="6,3" />
-        <Button Content="Cancel…" Command="{Binding CancelCommand}" ToolTip.Tip="{Binding CancelTip}" />
-        <Button Content="Force stop…" Classes="danger" Command="{Binding ForceStopCommand}" ToolTip.Tip="{Binding ForceStopTip}" />
+        <Button Content="Cancel…" Command="{Binding CancelCommand}" ToolTip.Tip="{Binding Actions.CancelTip}" />
+        <Button Content="Force stop…" Classes="danger" Command="{Binding ForceStopCommand}" ToolTip.Tip="{Binding Actions.ForceStopTip}" />
       </StackPanel>
     </Border>
     <!-- A past Execution, opened from History -->

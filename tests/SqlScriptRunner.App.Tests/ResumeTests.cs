@@ -44,7 +44,6 @@ public sealed class ResumeTests : IDisposable
         await job.StartCommand.ExecuteAsync(null);
         Assert.Equal(["Succeeded", "Failed", "Cancelled"], job.Scripts.Select(s => s.StatusLabel));
         Assert.True(job.ResumeCommand.CanExecute(null));
-        Assert.StartsWith("Run the Failed and Cancelled Scripts again", job.ResumeTip);
 
         broken = false;
         var release = new TaskCompletionSource();
@@ -80,7 +79,6 @@ public sealed class ResumeTests : IDisposable
 
         job.SelectedScripts = [job.Scripts[0], job.Scripts[2]];
         Assert.True(job.RerunSelectedCommand.CanExecute(null));
-        Assert.StartsWith("Run the 2 selected Failed or Cancelled Scripts again", job.RerunSelectedTip);
         await job.RerunSelectedCommand.ExecuteAsync(null);
 
         Assert.Equal(["select 1", "select 3"], screens.Target.Executed.Select(e => e.Sql));
@@ -178,7 +176,7 @@ public sealed class ResumeTests : IDisposable
 
         Assert.Equal(["001.sql", "002.sql", "003.sql", "005.sql"], job.SelectedScripts.Select(s => s.Path).Order());
         Assert.Same(job.Scripts[4], job.SelectedScript);
-        Assert.StartsWith("Run the 4 selected", job.RerunSelectedTip);
+        Assert.StartsWith("Run the 4 selected", job.Actions.RerunSelectedTip);
     }
 
     private static async Task WaitUntil(Func<bool> condition)

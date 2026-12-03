@@ -26,9 +26,10 @@ public sealed partial class JobItem
 
     /// <summary>True from Validate until it ends, including while the password is asked.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ValidateTip), nameof(ValidationSummary))]
-    [NotifyCanExecuteChangedFor(nameof(ValidateCommand))]
+    [NotifyPropertyChangedFor(nameof(ValidationSummary))]
     public partial bool Validating { get; private set; }
+
+    partial void OnValidatingChanged(bool value) => NotifyActions();
 
     /// <summary>Why the last Validate checked no Script, for example a failed connection; else null.</summary>
     [ObservableProperty] public partial string? ValidationError { get; private set; }
@@ -42,10 +43,7 @@ public sealed partial class JobItem
     /// <summary>How the saved pattern and Include subfolders differ from what the most recent Execution used. Validate uses the saved Job.</summary>
     public IReadOnlyList<string> ValidatePatternNotices => ScriptRunner.PatternNotices(Job, current);
 
-    private bool CanValidate() => !Validating && SetupUnavailable is null;
-
-    public string ValidateTip => Validating ? "Unavailable: a Validation is in progress."
-        : SetupUnavailable ?? "Check the Connection, the files and the syntax of each batch with the saved values. It changes nothing in the database.";
+    private bool CanValidate() => Actions.Validate is null;
 
     /// <summary>Asks about unsaved changes first, then validates with the saved values.</summary>
     [RelayCommand(CanExecute = nameof(CanValidate))]

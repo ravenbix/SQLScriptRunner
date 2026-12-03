@@ -48,8 +48,6 @@ public sealed partial class JobItem
 
     /// <summary>The Execution whose Passes the History tab shows.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ExportCsvTip))]
-    [NotifyCanExecuteChangedFor(nameof(ExportCsvCommand))]
     public partial HistoryItem? SelectedHistory { get; set; }
 
     partial void OnSelectedHistoryChanged(HistoryItem? value) => NotifyActions();
@@ -76,9 +74,6 @@ public sealed partial class JobItem
 
     private bool CanOpenExecution() => Actions.OpenExecution is null;
 
-    public string OpenExecutionTip =>
-        Actions.OpenExecution ?? "Open this Execution on the Execution tab, with every Script, Attempt and message. A double-click also opens it.";
-
     [RelayCommand(CanExecute = nameof(CanOpenExecution))]
     private void OpenExecution()
     {
@@ -99,9 +94,6 @@ public sealed partial class JobItem
         IsPast = true;
     }
 
-    public string ExportCsvTip => SelectedHistory is null ? "Unavailable: select an Execution."
-        : "Export every Pass and Attempt of this Execution to a CSV file, to share it.";
-
     [RelayCommand(CanExecute = nameof(CanExportCsv))]
     private async Task ExportCsv()
     {
@@ -121,11 +113,9 @@ public sealed partial class JobItem
         }
     }
 
-    private bool CanExportCsv() => SelectedHistory is not null;
+    private bool CanExportCsv() => Actions.ExportCsv is null;
 
     private bool CanDeleteExecution() => Actions.DeleteExecution is null;
-
-    public string DeleteExecutionTip => Actions.DeleteExecution ?? "Delete the history of this Execution, after you confirm. The target database does not change.";
 
     [RelayCommand(CanExecute = nameof(CanDeleteExecution))]
     private async Task DeleteExecution()
@@ -136,8 +126,6 @@ public sealed partial class JobItem
     }
 
     private bool CanDeleteAllExecutions() => Actions.DeleteAllExecutions is null;
-
-    public string DeleteAllTip => Actions.DeleteAllExecutions ?? "Delete the history of every Execution of this Job, after you confirm. The Job stays.";
 
     [RelayCommand(CanExecute = nameof(CanDeleteAllExecutions))]
     private async Task DeleteAllExecutions()

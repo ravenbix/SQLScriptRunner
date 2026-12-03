@@ -72,8 +72,6 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     public string CopyTip => "Add a Job with the saved values of this Job under a new name. The history is not copied.";
 
-    public string DeleteTip => Actions.Delete ?? "Delete this Job and all of its Execution history, after you confirm.";
-
     [RelayCommand]
     private Task Copy() => owner.CopyAsync(this);
 
@@ -326,30 +324,21 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         : first.StartedAt.ToLocalTime().Date == DateTime.Today ? first.StartedAt.ToLocalTime().ToString("HH:mm")
         : first.StartedAt.ToLocalTime().ToString("d MMM");
 
-    public string StartTip => Actions.Start ?? "Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now.";
+    /// <summary>Which actions are available now, why not, and their tooltips.</summary>
+    [ObservableProperty] public partial ActionAvailability Actions { get; private set; } = new();
 
-    /// <summary>Why Validate and Start cannot use the saved Job; else null.</summary>
-    private string? SetupUnavailable =>
-        Connection.Warning is { } warning ? $"Unavailable: {warning}. Change the Connection to a SQL login."
-        : FolderMissing ? "Unavailable: the folder is not found. Change the folder on Setup and save."
-        : !HasScripts ? "Unavailable: no Script matches the file pattern. Change the pattern or the Exclusions on Setup."
-        : null;
-
-    /// <summary>Which actions are available now, and why not.</summary>
-    private ActionAvailability Actions => new()
-    {
-        Latest = current, IsPast = IsPast, Starting = Starting, StopRequest = StopRequest, SetupReason = SetupUnavailable,
-        Selected = SelectedScripts.Select(s => s.Script), SelectedHistory = SelectedHistory?.Execution, HistoryCount = History.Count,
-    };
-
-    /// <summary>An input of <see cref="Actions"/> changed, so every action's tooltip and button state is read again.</summary>
+    /// <summary>An input of <see cref="Actions"/> changed: replaces it, and every button reads its state again.</summary>
     private void NotifyActions()
     {
-        foreach (var name in (string[])[nameof(StartTip), nameof(DeleteTip), nameof(CancelTip), nameof(ForceStopTip), nameof(ResumeTip),
-                     nameof(RerunSelectedTip), nameof(OpenExecutionTip), nameof(DeleteExecutionTip), nameof(DeleteAllTip), nameof(ValidateTip)])
-            OnPropertyChanged(name);
-        foreach (var command in (IRelayCommand[])[StartCommand, DeleteCommand, CancelCommand, ForceStopCommand, ResumeCommand,
-                     RerunSelectedCommand, OpenExecutionCommand, DeleteExecutionCommand, DeleteAllExecutionsCommand, ValidateCommand])
+        Actions = new()
+        {
+            Latest = current, IsPast = IsPast, Starting = Starting, StopRequest = StopRequest, ConnectionWarning = Connection.Warning,
+            FolderMissing = FolderMissing, HasScripts = HasScripts, Validating = Validating,
+            Selected = SelectedScripts.Select(s => s.Script), // lazy: the selected rows' Scripts change as a Pass runs
+            SelectedHistory = SelectedHistory?.Execution, HistoryCount = History.Count,
+        };
+        foreach (var command in (IRelayCommand[])[StartCommand, DeleteCommand, ValidateCommand, CancelCommand, ForceStopCommand, ResumeCommand,
+                     RerunSelectedCommand, OpenExecutionCommand, ExportCsvCommand, DeleteExecutionCommand, DeleteAllExecutionsCommand])
             command.NotifyCanExecuteChanged();
     }
 
@@ -411,11 +400,6 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     private bool CanCancel() => Actions.Cancel is null;
 
     private bool CanForceStop() => Actions.ForceStop is null;
-
-    public string CancelTip => Actions.Cancel ??
-        "Stop the Pass after you confirm: no new Script starts, running Scripts finish and queued Scripts are Cancelled.";
-
-    public string ForceStopTip => Actions.ForceStop ?? "Stop the Pass now, after you confirm: running Scripts are cancelled part-way and fail, and queued Scripts are Cancelled.";
 
     [RelayCommand(CanExecute = nameof(CanCancel))]
     private async Task Cancel()
@@ -521,22 +505,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     private bool CanRerun() => Actions.Resume is null;
 
-    public string ResumeTip => Actions.Resume ??
-        "Run the Failed and Cancelled Scripts again in a new Pass, with the script list, Connection, database and settings that this " +
-        "Execution recorded. Succeeded Scripts do not run again.";
-
     private bool CanRerunSelected() => Actions.RerunSelected is null;
-
-    public string RerunSelectedTip
-    {
-        get
-        {
-            var actions = Actions;
-            var n = actions.RerunPaths.Count;
-            return actions.RerunSelected ??
-                $"Run the {n} selected Failed or Cancelled {HistoryItem.Plural(n, "Script")} again in a new Pass, with the values that this Execution recorded.";
-        }
-    }
 
     /// <summary>Asks about unsaved changes first (US-14), then resumes.</summary>
     [RelayCommand(CanExecute = nameof(CanRerun))]

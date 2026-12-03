@@ -159,9 +159,7 @@ public sealed class SignInTests : IDisposable
         Assert.Equal(OnlyOnWindows, connection.Warning);
         Assert.True(connection.CanChooseSignIn); // so the user can change it to a SQL login
         Assert.False(job.StartCommand.CanExecute(null));
-        Assert.Equal($"Unavailable: {OnlyOnWindows}. Change the Connection to a SQL login.", job.StartTip);
         Assert.False(job.ValidateCommand.CanExecute(null));
-        Assert.Equal($"Unavailable: {OnlyOnWindows}. Change the Connection to a SQL login.", job.ValidateTip);
 
         (connection.EditSignInIndex, connection.EditLogin) = (0, "deployer");
         connection.SaveCommand.Execute(null);

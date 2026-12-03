@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using SqlScriptRunner.Core;
 
 namespace SqlScriptRunner.App.Tests;
@@ -21,11 +24,36 @@ public sealed class ValidateTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task The_validate_button_and_its_tooltip_follow_the_validation()
+    {
+        var viewModel = ViewModel();
+        viewModel.JobTab = MainViewModel.ValidateTab;
+        var window = screens.MainWindow(viewModel);
+        var password = new TaskCompletionSource<string?>();
+        viewModel.AskPassword = _ => password.Task; // the window sets the Sign in dialog
+        var validate = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Validate");
+        (bool, string?) State()
+        {
+            Dispatcher.UIThread.RunJobs();
+            return (validate.IsEffectivelyEnabled, ToolTip.GetTip(validate) as string);
+        }
+        const string tip = "Check the Connection, the files and the syntax of each batch with the saved values. It changes nothing in the database.";
+
+        Assert.Equal((true, tip), State());
+
+        var run = viewModel.SelectedJob!.ValidateCommand.ExecuteAsync(null);
+        Assert.Equal((false, "Unavailable: a Validation is in progress."), State());
+
+        password.SetResult("pw");
+        await run;
+        Assert.Equal((true, tip), State());
+    }
+
+    [AvaloniaFact]
     public async Task Validate_lists_each_script_in_run_order_with_the_summary_and_the_filters_and_runs_nothing()
     {
         var job = ViewModel().SelectedJob!;
         Assert.False(job.HasValidation);
-        Assert.StartsWith("Check the Connection, the files and the syntax", job.ValidateTip);
 
         await job.ValidateCommand.ExecuteAsync(null);
 
