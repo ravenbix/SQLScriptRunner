@@ -401,6 +401,17 @@ public sealed class ExecutionTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task The_status_tooltip_of_a_failed_script_shows_its_error()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        screens.Target.BatchError = sql => sql == "select 2" ? "Fails on purpose: THROW." : null;
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(["The status of the latest Attempt", "Line 1 (batch 1): Fails on purpose: THROW."], job.Scripts.Select(s => s.StatusTip));
+    }
+
+    [AvaloniaFact]
     public async Task The_messages_of_a_selected_running_script_show_while_it_runs()
     {
         var viewModel = ViewModel(scripts: 1, threads: 1);

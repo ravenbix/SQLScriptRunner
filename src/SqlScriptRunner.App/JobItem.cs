@@ -609,7 +609,7 @@ public sealed partial class ScriptItem : ObservableObject
     /// <summary>The status as text, or Earlier for Succeeded earlier. Status styles use it as their tag.</summary>
     public string StatusKey => SucceededEarlier ? "Earlier" : $"{Script.Status}";
     public string StatusLabel => SucceededEarlier ? "Succeeded earlier" : StatusKey;
-    public string StatusTip => SucceededEarlier ? $"Succeeded in Pass {Script.Pass}. It did not run in this Pass." : "The status of the latest Attempt";
+    public string StatusTip => SucceededEarlier ? $"Succeeded in Pass {Script.Pass}. It did not run in this Pass." : Script.Error ?? "The status of the latest Attempt";
     public string CellTip => $"{Number}. {Path}\n{StatusLabel}";
 
     /// <summary>The Attempts that started, over all Passes. A Queued Attempt has not started yet.</summary>
