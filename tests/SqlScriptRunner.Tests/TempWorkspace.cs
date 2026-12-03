@@ -22,8 +22,6 @@ public sealed class TempWorkspace : IDisposable
 
     public ScriptRunner Runner(ITargetDatabase target, TimeProvider? time = null, ISecretStore? secrets = null) => new(DatabasePath, target, time, secrets);
 
-    public static Func<Connection, Task<string?>> Password(string? password) => _ => Task.FromResult(password);
-
     // Fails on Windows if a SQLite command is left undisposed, because the file is still open.
     public void Dispose() => Directory.Delete(root, recursive: true);
 }

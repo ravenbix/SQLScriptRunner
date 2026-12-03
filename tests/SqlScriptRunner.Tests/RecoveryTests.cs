@@ -1,6 +1,5 @@
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -41,7 +40,7 @@ public sealed class RecoveryTests : IDisposable
         var runner = workspace.Runner(target);
         runner.RecoverInterrupted();
 
-        var execution = await runner.ResumeAsync(executionId, Password("pw"));
+        var execution = await runner.Resume(executionId, new FakePassPrompts()).Completion;
 
         Assert.Equal(["select 'a'", "select 'b'", "select 'c'"], target.Executed.Select(e => e.Sql));
         Assert.Equal(ExecutionResult.Succeeded, execution!.Result);

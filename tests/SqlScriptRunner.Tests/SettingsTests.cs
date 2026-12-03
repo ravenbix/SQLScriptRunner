@@ -1,6 +1,5 @@
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -35,7 +34,7 @@ public sealed class SettingsTests : IDisposable
     {
         runner.SaveGlobalDefaults(new Settings(6, false, false));
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(new Settings(6, false, false), execution!.Settings);
     }
@@ -47,7 +46,7 @@ public sealed class SettingsTests : IDisposable
         runner.UpdateConnection(dev with { Overrides = new Overrides(Threads: 8, StopOnFailure: true) });
         runner.UpdateJob(job with { Overrides = new Overrides(Threads: 2) });
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(new Settings(2, true, false), execution!.Settings);
     }

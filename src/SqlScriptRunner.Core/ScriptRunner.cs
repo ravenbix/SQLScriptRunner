@@ -161,74 +161,66 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     }
 
     /// <summary>
-    /// Starts a new Execution of the Job: uses the remembered password or asks for it (Windows sign-in needs none), connects once,
-    /// then runs the Job's <see cref="ScriptList"/>, fixed at start. Scripts start in run order, as many at a time as the threads
-    /// setting (the Job's Override, else the Connection's, else the Global default), each in its own session. Each file is read when
-    /// it starts and run batch by batch. Each Script's result is saved the moment it finishes, and every change is reported to <paramref name="progress"/>, from any thread.
-    /// Returns null when the user cancels the password prompt; then nothing runs.
-    /// When another Job's Active pass has the same Target, <paramref name="confirmSameTarget"/> gets a warning and returns false to cancel;
-    /// then nothing runs and nothing is recorded. Without it the Pass runs.
-    /// <paramref name="cancellationToken"/> stops the Pass: before the Pass is recorded, also while the password prompt, Validate before
-    /// running or the warning is open, nothing is recorded, nothing runs and it returns null; after that, it cancels the Pass like
-    /// <see cref="Cancel"/>.
+    /// Starts a new Execution of the Job and returns its <see cref="ActivePass"/> at once; the Pass runs off the caller's thread. It uses
+    /// the remembered password or asks <paramref name="prompts"/> for it (Windows sign-in needs none), connects once, then runs the Job's
+    /// <see cref="ScriptList"/>, fixed at start. Scripts start in run order, as many at a time as the threads setting (the Job's Override,
+    /// else the Connection's, else the Global default), each in its own session. Each file is read when it starts and run batch by batch.
+    /// Each Script's result is saved the moment it finishes, and every change shows in <see cref="ActivePass.Execution"/>.
+    /// The Pass ends with null when the user cancels the password prompt; then nothing runs.
+    /// When another Job's Active pass has the same Target, <paramref name="prompts"/> gets a warning and can cancel the Pass; then nothing
+    /// runs and nothing is recorded.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// No Script matches, or the Job already has an Active pass or one that is signing in; nothing was asked or run.
-    /// </exception>
-    /// <exception cref="ValidationFailedException">
-    /// Validate before running is on and a Script is Invalid; nothing ran and no Execution is recorded. Resume and Rerun selected validate
-    /// only the Scripts that their Pass runs, when the Execution recorded the setting on.
-    /// </exception>
-    /// <exception cref="DirectoryNotFoundException">The Job's folder is not found; nothing was asked or run.</exception>
-    /// <exception cref="TargetConnectionException">
-    /// The connection failed, or the Connection has a <see cref="Connection.Warning"/>; no Script ran and no Execution is recorded.
-    /// </exception>
-    /// <remarks>A Pass that fails to start or ends with a failed Script leaves its error on the Job: see <see cref="LastError"/>.</remarks>
-    public Task<Execution?> StartAsync(long jobId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null,
-        Func<string, Task<bool>>? confirmSameTarget = null, CancellationToken cancellationToken = default) =>
-        WithLastErrorAsync(jobId, () =>
-        {
-            var job = store.Jobs(jobId).Single();
-            var paths = ScriptList(job);
-            if (paths.Count == 0) throw new InvalidOperationException($"No script matches the file pattern {job.FilePattern}.");
-            var connection = store.Connections(job.ConnectionId).Single();
-            var settings = job.Overrides.Over(connection.Overrides.Over(store.GlobalDefaults()));
-            return RunPassAsync(jobId, connection, job.Database, job.Folder, PassKind.Start, askPassword, confirmSameTarget, progress,
-                settings.ValidateBeforeRunning ? paths : null, pass => Ledger.Begin(job, connection, paths, settings, pass, progress), cancellationToken);
-        });
+    /// <remarks>
+    /// <see cref="ActivePass.Completion"/> fails with these errors:
+    /// <list type="bullet">
+    /// <item><see cref="InvalidOperationException"/>: no Script matches, or the Job already has an Active pass; nothing was asked or run.</item>
+    /// <item><see cref="ValidationFailedException"/>: Validate before running is on and a Script is Invalid; nothing ran and no Execution
+    /// is recorded. Resume and Rerun selected validate only the Scripts that their Pass runs, when the Execution recorded the setting on.</item>
+    /// <item><see cref="DirectoryNotFoundException"/>: the Job's folder is not found; nothing was asked or run.</item>
+    /// <item><see cref="TargetConnectionException"/>: the connection failed, or the Connection has a <see cref="Connection.Warning"/>; no
+    /// Script ran and no Execution is recorded.</item>
+    /// </list>
+    /// A Pass that fails to start or ends with a failed Script leaves its error on the Job: see <see cref="LastError"/>.
+    /// </remarks>
+    public ActivePass Start(long jobId, IPassPrompts prompts) => new(prompts, active => active.ClaimAsync(jobId, busyJobs, Ledger, () =>
+    {
+        var job = store.Jobs(jobId).Single();
+        var paths = ScriptList(job);
+        if (paths.Count == 0) throw new InvalidOperationException($"No script matches the file pattern {job.FilePattern}.");
+        var connection = store.Connections(job.ConnectionId).Single();
+        var settings = job.Overrides.Over(connection.Overrides.Over(store.GlobalDefaults()));
+        return RunPassAsync(active, connection, job.Database, job.Folder, PassKind.Start, settings.ValidateBeforeRunning ? paths : null,
+            pass => Ledger.Begin(job, connection, paths, settings, pass, active.Reports));
+    }));
 
     /// <summary>
-    /// Starts a Resume Pass of the Execution: like <see cref="StartAsync"/>, but it runs only the Failed and Cancelled Scripts, each in a
+    /// Starts a Resume Pass of the Execution: like <see cref="Start"/>, but it runs only the Failed and Cancelled Scripts, each in a
     /// new Attempt, with the script list, Connection, database and settings that the Execution recorded. Succeeded Scripts keep their
-    /// status. Returns null when the user cancels the password prompt or the same-Target warning, or <paramref name="cancellationToken"/>
-    /// stops it before the Pass is recorded; then nothing runs.
+    /// status. The Pass ends with null when the user cancels the password prompt or the same-Target warning, or it stops before it is
+    /// recorded; then nothing runs.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// The Execution is not the Job's most recent, has a Pass in progress, or has no Failed or Cancelled Script; nothing ran.
-    /// </exception>
-    /// <exception cref="TargetConnectionException">The connection failed; no Script ran and no Pass is recorded.</exception>
-    public Task<Execution?> ResumeAsync(long executionId, Func<Connection, Task<string?>> askPassword, IProgress<Execution>? progress = null,
-        Func<string, Task<bool>>? confirmSameTarget = null, CancellationToken cancellationToken = default) =>
-        RerunAsync(executionId, PassKind.Resume, _ => true, askPassword, confirmSameTarget, progress, cancellationToken);
+    /// <remarks>
+    /// <see cref="ActivePass.Completion"/> fails with <see cref="InvalidOperationException"/> when the Execution is not found, is not the
+    /// Job's most recent, has a Pass in progress, or has no Failed or Cancelled Script; nothing ran. It fails with
+    /// <see cref="TargetConnectionException"/> when the connection failed; no Script ran and no Pass is recorded.
+    /// </remarks>
+    public ActivePass Resume(long executionId, IPassPrompts prompts) => Rerun(executionId, PassKind.Resume, _ => true, prompts);
 
     /// <summary>
-    /// Starts a Rerun selected Pass of the Execution: like <see cref="ResumeAsync"/>, but it runs only the chosen Scripts that are Failed or
-    /// Cancelled. <paramref name="paths"/> are Script paths as the Execution lists them.
+    /// Starts a Rerun selected Pass of the Execution: like <see cref="Resume"/>, but it runs only the chosen Scripts that are Failed or
+    /// Cancelled. <paramref name="paths"/> are Script paths as the Execution lists them. <see cref="ActivePass.Completion"/> fails as for
+    /// <see cref="Resume"/>, or when no chosen Script is Failed or Cancelled.
     /// </summary>
-    /// <exception cref="InvalidOperationException">As for <see cref="ResumeAsync"/>, or no chosen Script is Failed or Cancelled.</exception>
-    public Task<Execution?> RerunSelectedAsync(long executionId, IEnumerable<string> paths, Func<Connection, Task<string?>> askPassword,
-        IProgress<Execution>? progress = null, Func<string, Task<bool>>? confirmSameTarget = null, CancellationToken cancellationToken = default)
+    public ActivePass RerunSelected(long executionId, IEnumerable<string> paths, IPassPrompts prompts)
     {
         var chosen = paths.ToHashSet();
-        return RerunAsync(executionId, PassKind.RerunSelected, s => chosen.Contains(s.Path), askPassword, confirmSameTarget, progress,
-            cancellationToken);
+        return Rerun(executionId, PassKind.RerunSelected, s => chosen.Contains(s.Path), prompts);
     }
 
-    private Task<Execution?> RerunAsync(long executionId, PassKind kind, Func<Script, bool> chosen, Func<Connection, Task<string?>> askPassword,
-        Func<string, Task<bool>>? confirmSameTarget, IProgress<Execution>? progress, CancellationToken cancellationToken)
+    private ActivePass Rerun(long executionId, PassKind kind, Func<Script, bool> chosen, IPassPrompts prompts) => new(prompts, active =>
     {
         var execution = store.GetExecution(executionId) ?? throw new InvalidOperationException("The Execution is not found.");
-        return WithLastErrorAsync(execution.JobId, () =>
+        return active.ClaimAsync(execution.JobId, busyJobs, Ledger, () =>
         {
             if (store.LastExecutionId(execution.JobId) != execution.Id)
                 throw new InvalidOperationException("Only the most recent Execution can be resumed.");
@@ -237,33 +229,10 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
                 .Where(x => x.s.Status is ScriptStatus.Failed or ScriptStatus.Cancelled && chosen(x.s)).Select(x => x.i).ToList();
             if (ordinals.Count == 0) throw new InvalidOperationException("No Failed or Cancelled Script is chosen.");
             var validate = execution.Settings.ValidateBeforeRunning ? ordinals.Select(i => execution.Scripts[i].Path).ToList() : null;
-            return RunPassAsync(execution.JobId, execution.Connection, execution.Database, execution.Folder, kind, askPassword, confirmSameTarget,
-                progress, validate, pass => Ledger.Begin(execution, ordinals, pass, progress), cancellationToken);
+            return RunPassAsync(active, execution.Connection, execution.Database, execution.Folder, kind, validate,
+                pass => Ledger.Begin(execution, ordinals, pass, active.Reports));
         });
-    }
-
-    /// <summary>
-    /// Claims the Job for one Pass until it ends, and keeps the error of a Pass that fails to start, ends with a failed Script or stops
-    /// on an unexpected error on the Job: see <see cref="LastError"/>.
-    /// </summary>
-    private async Task<Execution?> WithLastErrorAsync(long jobId, Func<Task<Execution?>> run)
-    {
-        // In this process only: one instance runs for each data folder. Not kept as the Job's error, which belongs to the running Pass.
-        if (!busyJobs.TryAdd(jobId, null)) throw new InvalidOperationException("The Job has a Pass in progress.");
-        try
-        {
-            return await run();
-        }
-        catch (Exception ex)
-        {
-            Ledger.KeepError(jobId, ex);
-            throw;
-        }
-        finally
-        {
-            busyJobs.TryRemove(jobId, out _);
-        }
-    }
+    });
 
     /// <summary>
     /// Crash recovery: ends every Pass that the app left in progress when it closed unexpectedly. Its Running Scripts become Failed with
@@ -279,12 +248,11 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// </summary>
     /// <exception cref="TargetConnectionException">The Connection has a <see cref="Connection.Warning"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> stopped it, also while the prompt is open.</exception>
-    private async Task<Target?> SignInAsync(Connection connection, string database, Func<Connection, Task<string?>> askPassword,
-        CancellationToken cancellationToken)
+    private async Task<Target?> SignInAsync(Connection connection, string database, IPassPrompts prompts, CancellationToken cancellationToken)
     {
         if (connection.Warning is { } warning) throw new TargetConnectionException(warning);
         var password = connection.SignIn == SignIn.Windows ? ""
-            : RememberedPassword(connection.Id) ?? await askPassword(connection).WaitAsync(cancellationToken);
+            : RememberedPassword(connection.Id) ?? await prompts.AskPassword(connection).WaitAsync(cancellationToken);
         return password is null ? null
             : new Target(connection.Server, database, connection.Login, password, connection.TrustServerCertificate, connection.SignIn);
     }
@@ -292,24 +260,24 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <summary>
     /// Signs in, connects once and validates the <paramref name="validate"/> Scripts, if any, then records the Pass with
     /// <paramref name="record"/>, which returns its record with the Pass's Scripts Queued, and runs them. Returns null when the user
-    /// cancels the password prompt or the same-Target warning, or <paramref name="cancellationToken"/> stops it before the Pass is recorded.
-    /// After that, the token cancels the Pass like <see cref="Cancel"/>. The Pass always ends, also on an unexpected error.
+    /// cancels the password prompt or the same-Target warning, or <paramref name="active"/> stops before the Pass is recorded.
+    /// The Pass always ends, also on an unexpected error.
     /// </summary>
     /// <exception cref="ValidationFailedException">A Script to validate is Invalid; nothing is recorded.</exception>
-    private async Task<Execution?> RunPassAsync(long jobId, Connection connection, string database, string folder, PassKind kind,
-        Func<Connection, Task<string?>> askPassword, Func<string, Task<bool>>? confirmSameTarget, IProgress<Execution>? progress,
-        IReadOnlyList<string>? validate, Func<Pass, ExecutionLedger.PassRecord> record, CancellationToken cancellationToken)
+    private async Task<Execution?> RunPassAsync(ActivePass active, Connection connection, string database, string folder, PassKind kind,
+        IReadOnlyList<string>? validate, Func<Pass, ExecutionLedger.PassRecord> record)
     {
+        var (jobId, stopping) = (active.JobId, active.Stopping);
         Target target;
         SessionIdentity identity;
         try
         {
-            if (await SignInAsync(connection, database, askPassword, cancellationToken) is not { } signedIn) return null;
+            if (await SignInAsync(connection, database, active.Prompts, stopping) is not { } signedIn) return null;
             target = signedIn;
-            await using (var session = await targetDatabase.ConnectAsync(target, cancellationToken))
+            await using (var session = await targetDatabase.ConnectAsync(target, stopping))
             {
-                identity = await session.IdentityAsync(cancellationToken);
-                if (validate is not null && await ValidateAsync(session, folder, validate, cancellationToken) is { Invalid: > 0 } validation)
+                identity = await session.IdentityAsync(stopping);
+                if (validate is not null && await ValidateAsync(session, folder, validate, stopping) is { Invalid: > 0 } validation)
                     throw new ValidationFailedException(validation);
             }
             // Set before the warning, so two Passes that connect at once both warn.
@@ -317,26 +285,22 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             var sameTarget = busyJobs.Where(j => j.Key != jobId && j.Value is var (server, db) &&
                     server.Equals(identity.ServerName, StringComparison.OrdinalIgnoreCase) && db.Equals(identity.Database, StringComparison.OrdinalIgnoreCase))
                 .Select(j => store.Jobs(j.Key).SingleOrDefault()?.Name).OfType<string>().ToList();
-            if (sameTarget.Count > 0 && confirmSameTarget is not null && !await confirmSameTarget(
+            if (sameTarget.Count > 0 && !await active.Prompts.ConfirmSameTarget(
                     $"The Job{(sameTarget.Count == 1 ? "" : "s")} {string.Join(", ", sameTarget)} {(sameTarget.Count == 1 ? "has a Pass" : "have Passes")} " +
-                    $"in progress on the same Target, {identity.ServerName}, {identity.Database}.").WaitAsync(cancellationToken))
+                    $"in progress on the same Target, {identity.ServerName}, {identity.Database}.").WaitAsync(stopping))
                 return null;
-            cancellationToken.ThrowIfCancellationRequested();
+            stopping.ThrowIfCancellationRequested();
         }
-        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (stopping.IsCancellationRequested)
         {
             return null; // stopped before the Pass was recorded, whatever the stop interrupted: nothing ran
         }
-        var ledger = record(new Pass(1, kind, time.GetUtcNow(), Environment.UserName, identity.Login, identity.ServerName, identity.Database));
+        var ledger = active.Recorded(record(new Pass(1, kind, time.GetUtcNow(), Environment.UserName, identity.Login, identity.ServerName, identity.Database)));
         var execution = ledger.Execution;
-        var active = new ActivePass(ledger.CancelQueued);
-        activePasses[execution.Id] = active;
-        // Before the first report: a stop that came after the check above cancels every Script before one starts.
-        using var stopping = cancellationToken.Register(active.CancelQueued);
         Exception? unexpected = null;
         try
         {
-            progress?.Report(execution);
+            active.Reports.Report(execution);
             await RunScriptsAsync();
         }
         catch (Exception ex)
@@ -346,8 +310,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         }
         finally
         {
-            activePasses.TryRemove(execution.Id, out _);
-            execution = ledger.End(unexpected);
+            execution = active.End(unexpected);
         }
         return execution;
 
@@ -366,18 +329,16 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
                     if (!ledger.Start(index)) break;
                     running.Add(Task.Run(async () =>
                     {
-                        var messages = new MessageLog();
-                        var key = (execution.Id, execution.Scripts[index].Path);
-                        runningMessages[key] = messages;
+                        var path = execution.Scripts[index].Path;
+                        var messages = active.Running(path);
                         try
                         {
-                            var failure = await RunScriptAsync(target, Path.Combine(folder, key.Path), messages.Add, active.ForceStop.Token);
+                            var failure = await RunScriptAsync(target, Path.Combine(folder, path), messages.Add, active.ForceStopping);
                             ledger.Finish(index, messages.ToString(), failure);
                         }
                         finally
                         {
-                            // After the Attempt saved its messages, so a reader always finds them in one place or the other.
-                            runningMessages.TryRemove(key, out _);
+                            active.Finished(path);
                             threads.Release();
                         }
                     }));
@@ -395,37 +356,6 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
 
     // Each Job with a Pass from its start until it ends, including while it signs in, by Job id; with its Target once connected.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, (string Server, string Database)?> busyJobs = new();
-
-    // The Active pass of each Execution, by Execution id.
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ActivePass> activePasses = new();
-
-    /// <summary>Lets Cancel and Force stop reach an Active pass. CancelQueued marks its queued Scripts Cancelled.</summary>
-    private sealed record ActivePass(Action CancelQueued)
-    {
-        // Not disposed: it has no timer, and Force stop can come at any moment.
-        public CancellationTokenSource ForceStop { get; } = new();
-    }
-
-    /// <summary>
-    /// Cancels the Execution's Active pass, like Stop on first failure: no new Script starts, running Scripts finish and queued Scripts
-    /// become Cancelled. The caller asks the user to confirm first. Does nothing when no Pass is in progress.
-    /// </summary>
-    public void Cancel(long executionId)
-    {
-        if (activePasses.TryGetValue(executionId, out var pass)) pass.CancelQueued();
-    }
-
-    /// <summary>
-    /// Force stops the Execution's Active pass: queued Scripts become Cancelled, and every running command is cancelled on the server.
-    /// Each stopped Script rolls back its open transaction, closes its session and becomes Failed with <see cref="FailReason.ForceStopped"/>.
-    /// The caller warns the user that running Scripts may be partly applied, and asks to confirm. Does nothing when no Pass is in progress.
-    /// </summary>
-    public void ForceStop(long executionId)
-    {
-        if (!activePasses.TryGetValue(executionId, out var pass)) return;
-        pass.CancelQueued();
-        pass.ForceStop.Cancel();
-    }
 
     /// <summary>
     /// Reads one Script from disk and runs its batches in its own session, with no transaction around them, so finished batches stay
@@ -472,39 +402,4 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <summary>The error of a Script that could not be read, validated or run, as the user reads it.</summary>
     private static string ScriptError(Exception ex, string path) =>
         ex is FileNotFoundException or DirectoryNotFoundException ? $"File not found: {path}" : ex.Message;
-
-    // The messages of each running Attempt, by Execution id and Script path.
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<(long, string), MessageLog> runningMessages = new();
-
-    /// <summary>
-    /// The messages so far of the Script's running Attempt, or null when it is not running. A finished Attempt keeps its messages in
-    /// <see cref="Script.Messages"/>.
-    /// </summary>
-    public string? RunningMessages(long executionId, string path) =>
-        runningMessages.TryGetValue((executionId, path), out var messages) ? messages.ToString() : null;
-
-    /// <summary>The messages of one Attempt, one per line: at most 1 MB (UTF-8), then one truncation line. Lines can come from any thread.</summary>
-    private sealed class MessageLog
-    {
-        private const int Limit = 1024 * 1024;
-        private readonly System.Text.StringBuilder text = new();
-        private int bytes;
-        private bool truncated;
-
-        public void Add(string line)
-        {
-            lock (text)
-            {
-                if (truncated) return;
-                bytes += System.Text.Encoding.UTF8.GetByteCount(line) + 1;
-                truncated = bytes > Limit;
-                text.Append(truncated ? "…output truncated" : line).Append('\n');
-            }
-        }
-
-        public override string ToString()
-        {
-            lock (text) return text.ToString();
-        }
-    }
 }

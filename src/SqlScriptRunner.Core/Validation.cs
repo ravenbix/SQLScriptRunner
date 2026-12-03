@@ -24,22 +24,22 @@ public sealed class ValidationFailedException(Validation validation) : InvalidOp
 public sealed partial class ScriptRunner
 {
     /// <summary>
-    /// Validates the Job with its saved values: signs in like <see cref="StartAsync"/>, then reads each Script of its
+    /// Validates the Job with its saved values: signs in like <see cref="Start"/>, then reads each Script of its
     /// <see cref="ScriptList"/> and checks the syntax of each batch on the server, which executes nothing. Available at any time, also
-    /// during an Active pass. Returns null when the user cancels the password prompt, or <paramref name="cancellationToken"/> stops it,
-    /// also while the prompt is open.
+    /// during an Active pass. It asks <paramref name="prompts"/> only for the password, and reports nothing. Returns null when the user
+    /// cancels the password prompt, or <paramref name="cancellationToken"/> stops it, also while the prompt is open.
     /// </summary>
     /// <exception cref="InvalidOperationException">No Script matches.</exception>
     /// <exception cref="DirectoryNotFoundException">The Job's folder is not found.</exception>
     /// <exception cref="TargetConnectionException">The connection failed, or the Connection has a <see cref="Connection.Warning"/>.</exception>
-    public async Task<Validation?> ValidateAsync(long jobId, Func<Connection, Task<string?>> askPassword, CancellationToken cancellationToken = default)
+    public async Task<Validation?> ValidateAsync(long jobId, IPassPrompts prompts, CancellationToken cancellationToken = default)
     {
         var job = store.Jobs(jobId).Single();
         var paths = ScriptList(job);
         if (paths.Count == 0) throw new InvalidOperationException($"No script matches the file pattern {job.FilePattern}.");
         try
         {
-            if (await SignInAsync(store.Connections(job.ConnectionId).Single(), job.Database, askPassword, cancellationToken) is not { } target)
+            if (await SignInAsync(store.Connections(job.ConnectionId).Single(), job.Database, prompts, cancellationToken) is not { } target)
                 return null;
             await using var session = await targetDatabase.ConnectAsync(target, cancellationToken);
             return await ValidateAsync(session, job.Folder, paths, cancellationToken);

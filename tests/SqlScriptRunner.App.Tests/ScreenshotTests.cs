@@ -4,6 +4,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SqlScriptRunner.Tests.Fakes;
 
 namespace SqlScriptRunner.App.Tests;
 
@@ -30,13 +31,13 @@ public sealed class ScreenshotTests : IDisposable
         var test = runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");
         var docker = runner.AddConnection("Local Docker", "localhost,1433", "sa", "Sales_Dev", trustServerCertificate: true);
         var hotfix = runner.AddJob("Hotfix 43.2", docker.Id, "Sales_Dev", screens.Folder("hotfix", ("fix.sql", "update dbo.orders set x = 1")));
-        await runner.StartAsync(hotfix.Id, _ => Task.FromResult<string?>("pw"));
+        await runner.Start(hotfix.Id, new FakePassPrompts()).Completion;
         var release = runner.AddJob("Release 44", test.Id, "Sales", screens.Folder("release-44",
             ("01_Tables/customers.sql", "create table dbo.customers (id int)"),
             ("01_Tables/orders.sql", "create table dbo.orders (id int)"),
             ("02_Views/v_orders.sql", "create view dbo.v_orders as select * from dbo.missing"),
             ("03_Procs/p_report.sql", "create procedure dbo.p_report as select 1")));
-        await runner.StartAsync(release.Id, _ => Task.FromResult<string?>("pw"));
+        await runner.Start(release.Id, new FakePassPrompts()).Completion;
         runner.AddJob("Nightly maintenance", test.Id, "Sales", screens.Folder("nightly"));
         runner.AddJob("Reporting views", test.Id, "Reporting", Path.Combine(screens.Folder("moved"), "reporting"));
         var viewModel = new MainViewModel(runner) { JobTab = MainViewModel.ExecutionTab };
@@ -67,7 +68,7 @@ public sealed class ScreenshotTests : IDisposable
         var job = runner.AddJob("Index rebuild", runner.Connections()[0].Id, "Sales", screens.Folder("rebuild",
             ("01_drop.sql", "drop index ix on dbo.orders"), ("02_rebuild.sql", "alter index all on dbo.orders rebuild"),
             ("03_stats.sql", "update statistics dbo.orders")));
-        _ = runner.StartAsync(job.Id, _ => Task.FromResult<string?>("pw"));
+        _ = runner.Start(job.Id, new FakePassPrompts()).Completion;
         await crashed.Task.WaitAsync(TimeSpan.FromSeconds(10));
         var warning = runner.RecoverInterrupted(); // at startup, before the window opens
         var viewModel = new MainViewModel(runner) { JobTab = MainViewModel.ExecutionTab, CrashWarning = warning };

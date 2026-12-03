@@ -126,7 +126,7 @@ public sealed class SetupScriptListTests : IDisposable
         var before = Job();
         Assert.DoesNotContain(before.SetupFiles, f => f.IsNew);
         Assert.Equal(("New 0", 0), (before.NewFilterText, before.SetupPatternNotices.Count));
-        await runner.StartAsync(runner.Jobs().Single().Id, TempWorkspace.Password("pw"));
+        await runner.Start(runner.Jobs().Single().Id, new FakePassPrompts()).Completion;
         workspace.Script("4_more/m.sql", "");
 
         var job = Job();

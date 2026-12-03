@@ -71,7 +71,7 @@ public sealed partial class JobItem
         NotifyHistory();
     }
 
-    partial void OnStartingChanged(bool value) => NotifyHistory();
+    partial void OnPassChanged(ActivePass? value) => NotifyHistory();
 
     private void NotifyHistory()
     {

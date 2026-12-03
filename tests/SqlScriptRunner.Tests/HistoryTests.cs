@@ -1,7 +1,6 @@
 using System.Globalization;
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -20,10 +19,10 @@ public sealed class HistoryTests : IDisposable
         target.Messages = _ => ["(1 row affected)"];
         var (runner, job) = DevJob();
         target.BatchError = _ => "Deploy check failed";
-        var first = await runner.StartAsync(job.Id, Password("pw"));
+        var first = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         target.BatchError = _ => null;
-        await runner.ResumeAsync(first!.Id, Password("pw"));
-        var second = await runner.StartAsync(job.Id, Password("pw"));
+        await runner.Resume(first!.Id, new FakePassPrompts()).Completion;
+        var second = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         var history = runner.Executions(job.Id);
 
@@ -42,15 +41,15 @@ public sealed class HistoryTests : IDisposable
         workspace.Script("a.sql", "select 'a'");
         var (runner, job) = DevJob();
         target.BatchError = _ => "Deploy check failed";
-        var first = await runner.StartAsync(job.Id, Password("pw"));
-        var second = await runner.StartAsync(job.Id, Password("pw"));
+        var first = await runner.Start(job.Id, new FakePassPrompts()).Completion;
+        var second = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         runner.DeleteExecution(second!.Id);
 
         Assert.Equal([first!.Id], runner.Executions(job.Id).Select(e => e.Id));
         Assert.Null(runner.GetExecution(second.Id));
         Assert.Equal(first.Id, runner.LastExecution(job.Id)!.Id);
-        Assert.NotNull(await runner.ResumeAsync(first.Id, Password("pw")));
+        Assert.NotNull(await runner.Resume(first.Id, new FakePassPrompts()).Completion);
     }
 
     [Fact]
@@ -58,12 +57,13 @@ public sealed class HistoryTests : IDisposable
     {
         workspace.Script("a.sql", "select 'a'");
         var (runner, job) = DevJob();
-        var done = await runner.StartAsync(job.Id, Password("pw"));
+        var done = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         var release = new TaskCompletionSource();
         target.WhileRunning = _ => release.Task;
-        var reports = new Progress();
-        var running = runner.StartAsync(job.Id, Password("pw"), reports);
-        var inProgress = await reports.First;
+        var first = new TaskCompletionSource<Execution>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var prompts = new FakePassPrompts { OnReport = e => first.TrySetResult(e) };
+        var running = prompts.Started(runner.Start(job.Id, prompts)).Completion;
+        var inProgress = await first.Task;
 
         Assert.Throws<InvalidOperationException>(() => runner.DeleteExecution(inProgress.Id));
         Assert.Throws<InvalidOperationException>(() => runner.DeleteExecutions(job.Id));
@@ -90,9 +90,9 @@ public sealed class HistoryTests : IDisposable
         target.ServerName = _ => "SQL01\\PROD";
         target.ServerLogin = _ => "deploy_svc";
         target.BatchError = sql => sql is "select 'a'" or "select 'c'" ? "Deploy check failed, see \"log\"" : null;
-        var first = await runner.StartAsync(job.Id, Password("pw"));
+        var first = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         target.BatchError = sql => sql == "select 'c'" ? "Still broken" : null;
-        await runner.ResumeAsync(first!.Id, Password("pw"));
+        await runner.Resume(first!.Id, new FakePassPrompts()).Completion;
 
         var rows = Rows(runner.ExportCsv(first.Id));
 
@@ -118,7 +118,7 @@ public sealed class HistoryTests : IDisposable
         runner.UpdateJob(job with { Name = "=HYPERLINK(\"http://x\")" });
         target.ServerLogin = _ => "@admin";
         target.ServerName = _ => "+srv";
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         var csv = runner.ExportCsv(execution!.Id);
         var rows = Rows(csv);
@@ -185,15 +185,5 @@ public sealed class HistoryTests : IDisposable
     private sealed class ManualClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
-    }
-
-    /// <summary>Completes <see cref="First"/> with the first progress report.</summary>
-    private sealed class Progress : IProgress<Execution>
-    {
-        private readonly TaskCompletionSource<Execution> first = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task<Execution> First => first.Task;
-
-        public void Report(Execution value) => first.TrySetResult(value);
     }
 }

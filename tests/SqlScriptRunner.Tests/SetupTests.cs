@@ -52,11 +52,11 @@ public sealed class SetupTests : IDisposable
 
         runner.UpdateJob(job with { Name = "Release 43b" });
         await Assert.ThrowsAsync<DirectoryNotFoundException>(
-            () => runner.StartAsync(job.Id, _ => { asked = true; return Task.FromResult<string?>("pw"); }));
+            () => runner.Start(job.Id, new FakePassPrompts { OnAskPassword = _ => { asked = true; return Task.FromResult<string?>("pw"); } }).Completion);
         Assert.False(asked);
 
         runner.UpdateJob(job with { Folder = workspace.ScriptFolder });
-        var execution = await runner.StartAsync(job.Id, TempWorkspace.Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         Assert.Equal(ExecutionResult.Succeeded, execution!.Result);
     }
 

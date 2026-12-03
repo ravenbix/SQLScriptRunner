@@ -1,7 +1,6 @@
 using System.Text;
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -22,7 +21,7 @@ public sealed class RememberPasswordTests : IDisposable
         var (runner, connection, job) = DevJob();
 
         runner.RememberPassword(connection.Id, "s3cret");
-        var execution = await workspace.Runner(target, secrets: secrets).StartAsync(job.Id, NotAsked);
+        var execution = await workspace.Runner(target, secrets: secrets).Start(job.Id, NotAsked).Completion;
 
         Assert.Equal(ExecutionResult.Succeeded, execution!.Result);
         Assert.Equal("s3cret", Assert.Single(target.Executed).Target.Password);
@@ -45,7 +44,7 @@ public sealed class RememberPasswordTests : IDisposable
         runner.RememberPassword(connection.Id, "s3cret");
         var otherMachine = workspace.Runner(target, secrets: new FakeSecretStore("other-machine:"));
 
-        await otherMachine.StartAsync(job.Id, Password("typed"));
+        await otherMachine.Start(job.Id, new FakePassPrompts("typed")).Completion;
 
         Assert.Equal("typed", Assert.Single(target.Executed).Target.Password);
     }
@@ -56,7 +55,7 @@ public sealed class RememberPasswordTests : IDisposable
         var (runner, connection, job) = DevJob();
         runner.RememberPassword(connection.Id, "s3cret");
 
-        await workspace.Runner(target).StartAsync(job.Id, Password("typed"));
+        await workspace.Runner(target).Start(job.Id, new FakePassPrompts("typed")).Completion;
 
         Assert.Equal("typed", Assert.Single(target.Executed).Target.Password);
         Assert.False(workspace.Runner(target).CanRememberPasswords);
@@ -70,7 +69,7 @@ public sealed class RememberPasswordTests : IDisposable
         runner.RememberPassword(connection.Id, "s3cret");
 
         runner.ForgetPassword(connection.Id);
-        await runner.StartAsync(job.Id, Password("typed"));
+        await runner.Start(job.Id, new FakePassPrompts("typed")).Completion;
 
         Assert.Equal("typed", Assert.Single(target.Executed).Target.Password);
     }
@@ -95,7 +94,7 @@ public sealed class RememberPasswordTests : IDisposable
         var (runner, connection, job) = DevJob();
 
         var saved = runner.UpdateConnection(connection with { PasswordRemembered = true }, "s3cret");
-        await runner.StartAsync(job.Id, NotAsked);
+        await runner.Start(job.Id, NotAsked).Completion;
 
         Assert.True(saved.PasswordRemembered);
         Assert.Equal("s3cret", Assert.Single(target.Executed).Target.Password);
@@ -124,7 +123,7 @@ public sealed class RememberPasswordTests : IDisposable
         Assert.False(workspace.Runner(target, secrets: secrets).Connections().Single().PasswordRemembered);
     }
 
-    private static readonly Func<Connection, Task<string?>> NotAsked = _ => throw new InvalidOperationException("The password was asked for.");
+    private static FakePassPrompts NotAsked => new() { OnAskPassword = _ => throw new InvalidOperationException("The password was asked for.") };
 
     private (ScriptRunner Runner, Connection Connection, Job Job) DevJob()
     {

@@ -53,7 +53,7 @@ public sealed class WindowsSignInTests : IDisposable
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows sign-in is available only on Windows.");
         var (runner, job) = WindowsSignInJob();
 
-        var execution = await runner.StartAsync(job.Id, _ => throw new InvalidOperationException("The password was asked for."));
+        var execution = await runner.Start(job.Id, new FakePassPrompts { OnAskPassword = _ => throw new InvalidOperationException("The password was asked for.") }).Completion;
 
         Assert.Equal(ExecutionResult.Succeeded, execution!.Result);
         Assert.Equal(new Target("sql01", "AppDb", "", "", SignIn: SignIn.Windows), Assert.Single(target.Executed).Target);
@@ -66,7 +66,7 @@ public sealed class WindowsSignInTests : IDisposable
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows sign-in works on Windows.");
         var (runner, job) = WindowsSignInJob();
 
-        var error = await Assert.ThrowsAsync<TargetConnectionException>(() => runner.StartAsync(job.Id, TempWorkspace.Password("pw")));
+        var error = await Assert.ThrowsAsync<TargetConnectionException>(() => runner.Start(job.Id, new FakePassPrompts()).Completion);
 
         Assert.Equal(OnlyOnWindows, error.Message);
         Assert.Equal(OnlyOnWindows, runner.Connections().Single().Warning);

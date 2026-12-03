@@ -1,5 +1,6 @@
 using Microsoft.Data.SqlClient;
 using SqlScriptRunner.Core;
+using SqlScriptRunner.Tests.Fakes;
 using SqlScriptRunner.SqlServer;
 
 namespace SqlScriptRunner.Tests.Contracts;
@@ -130,7 +131,7 @@ public sealed class SqlServerErrorLineTests : IClassFixture<SqlServerFixture>, I
         var runner = workspace.Runner(new SqlServerTargetDatabase(fixture.Template));
         var connection = runner.AddConnection("Contract", fixture.Template.DataSource, fixture.Template.UserID, fixture.DatabaseName);
         var job = runner.AddJob("Error lines", connection.Id, fixture.DatabaseName, workspace.ScriptFolder);
-        var execution = await runner.StartAsync(job.Id, TempWorkspace.Password(fixture.Template.Password));
+        var execution = await runner.Start(job.Id, new FakePassPrompts(fixture.Template.Password)).Completion;
         return execution!.Scripts[0].Error;
     }
 }
@@ -189,11 +190,11 @@ public sealed class SqlServerScriptFailureTests : IClassFixture<SqlServerFixture
         var table = Table();
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
         var script = await RunAsync($"create table dbo.{table} (x int)\nGO\nbegin transaction\ninsert dbo.{table} values (1)\nwaitfor delay '00:01:00'\n",
-            (runner, execution) =>
+            (pass, execution) =>
             {
                 if (execution.Scripts[0].Status != ScriptStatus.Running) return;
                 // Long enough for the waitfor batch to start on the server.
-                _ = Task.Delay(TimeSpan.FromSeconds(2)).ContinueWith(_ => runner.ForceStop(execution.Id), TaskScheduler.Default);
+                _ = Task.Delay(TimeSpan.FromSeconds(2)).ContinueWith(_ => pass.ForceStop(), TaskScheduler.Default);
             });
 
         Assert.Equal((ScriptStatus.Failed, Script.ForceStopped), (script.Status, script.Error));
@@ -203,19 +204,15 @@ public sealed class SqlServerScriptFailureTests : IClassFixture<SqlServerFixture
 
     private static string Table() => "failure_" + Guid.NewGuid().ToString("N");
 
-    private async Task<Script> RunAsync(string sql, Action<ScriptRunner, Execution>? onReport = null)
+    private async Task<Script> RunAsync(string sql, Action<ActivePass, Execution>? onReport = null)
     {
         workspace.Script("a.sql", sql);
         var runner = workspace.Runner(new SqlServerTargetDatabase(fixture.Template));
         var connection = runner.AddConnection("Contract", fixture.Template.DataSource, fixture.Template.UserID, fixture.DatabaseName);
         var job = runner.AddJob("Failure", connection.Id, fixture.DatabaseName, workspace.ScriptFolder);
-        var progress = new Reports(execution => onReport?.Invoke(runner, execution));
-        return (await runner.StartAsync(job.Id, TempWorkspace.Password(fixture.Template.Password), progress))!.Scripts[0];
-    }
-
-    private sealed class Reports(Action<Execution> report) : IProgress<Execution>
-    {
-        public void Report(Execution value) => report(value);
+        FakePassPrompts prompts = null!;
+        prompts = new FakePassPrompts(fixture.Template.Password) { OnReport = execution => onReport?.Invoke(prompts.Pass, execution) };
+        return (await prompts.Started(runner.Start(job.Id, prompts)).Completion)!.Scripts[0];
     }
 
     /// <summary>The rows in the table, read in a new session. A transaction left open would hold a lock, so the read times out.</summary>
@@ -257,7 +254,7 @@ public sealed class SqlServerValidationTests : IClassFixture<SqlServerFixture>, 
         var connection = runner.AddConnection("Contract", fixture.Template.DataSource, fixture.Template.UserID, fixture.DatabaseName);
         var job = runner.AddJob("Validate", connection.Id, fixture.DatabaseName, workspace.ScriptFolder);
 
-        var validation = await runner.ValidateAsync(job.Id, TempWorkspace.Password(fixture.Template.Password));
+        var validation = await runner.ValidateAsync(job.Id, new FakePassPrompts(fixture.Template.Password));
 
         await using var check = new SqlConnection(
             new SqlConnectionStringBuilder(fixture.Template.ConnectionString) { InitialCatalog = fixture.DatabaseName }.ConnectionString);
@@ -296,24 +293,24 @@ public sealed class SqlServerSeveralJobsTests : IClassFixture<SqlServerFixture>,
         var slow = runner.AddJob("Slow", connection.Id, fixture.DatabaseName, Path.Combine(workspace.ScriptFolder, "slow"));
         var quick = runner.AddJob("Quick", connection.Id, fixture.DatabaseName, Path.Combine(workspace.ScriptFolder, "quick"));
         var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var first = runner.StartAsync(slow.Id, TempWorkspace.Password(fixture.Template.Password),
-            new Reports(e => { if (e.Scripts[0].Status == ScriptStatus.Running) running.TrySetResult(); }));
+        var slowPrompts = new FakePassPrompts(fixture.Template.Password)
+        {
+            OnReport = e => { if (e.Scripts[0].Status == ScriptStatus.Running) running.TrySetResult(); },
+        };
+        var first = slowPrompts.Started(runner.Start(slow.Id, slowPrompts)).Completion;
         await running.Task.WaitAsync(TimeSpan.FromSeconds(30));
         string? warning = null;
 
-        var second = await runner.StartAsync(quick.Id, TempWorkspace.Password(fixture.Template.Password),
-            confirmSameTarget: w => Task.FromResult((warning = w) is not null));
+        var second = await runner.Start(quick.Id, new FakePassPrompts(fixture.Template.Password)
+        {
+            OnConfirmSameTarget = w => Task.FromResult((warning = w) is not null),
+        }).Completion;
 
         Assert.Equal(ExecutionResult.Succeeded, second!.Result);
         Assert.False(first.IsCompleted);
         var pass = second.Passes[0];
         Assert.Equal($"The Job Slow has a Pass in progress on the same Target, {pass.ServerName}, {fixture.DatabaseName}.", warning);
         Assert.Equal(ExecutionResult.Succeeded, (await first)!.Result);
-    }
-
-    private sealed class Reports(Action<Execution> report) : IProgress<Execution>
-    {
-        public void Report(Execution value) => report(value);
     }
 }
 

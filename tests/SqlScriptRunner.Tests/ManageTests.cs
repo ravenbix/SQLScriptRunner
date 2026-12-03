@@ -1,6 +1,5 @@
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -22,7 +21,7 @@ public sealed class ManageTests : IDisposable
         runner.AddJob("Newer", connection.Id, "AppDb", workspace.ScriptFolder);
         Assert.Equal(["Newer", "Older"], runner.Jobs().Select(j => j.Name));
 
-        await runner.StartAsync(older.Id, Password("pw"));
+        await runner.Start(older.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(["Older", "Newer"], workspace.Runner(target).Jobs().Select(j => j.Name));
     }
@@ -48,8 +47,8 @@ public sealed class ManageTests : IDisposable
         var (runner, job) = DevJob();
         runner.UpdateJob(job with { Exclusions = ["b.sql"] });
         var other = runner.AddJob("Other", job.ConnectionId, "AppDb", workspace.ScriptFolder);
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
-        var kept = await runner.StartAsync(other.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
+        var kept = await runner.Start(other.Id, new FakePassPrompts()).Completion;
 
         runner.DeleteJob(job.Id);
 
@@ -71,7 +70,7 @@ public sealed class ManageTests : IDisposable
             return null;
         };
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.IsType<InvalidOperationException>(error);
         Assert.Equal([job], runner.Jobs());
@@ -87,9 +86,9 @@ public sealed class ManageTests : IDisposable
         var (runner, job) = DevJob();
         target.ConnectError = _ => "Login failed for user 'deployer'.";
 
-        await Assert.ThrowsAsync<TargetConnectionException>(() => runner.StartAsync(job.Id, Password("pw")));
+        await Assert.ThrowsAsync<TargetConnectionException>(() => runner.Start(job.Id, new FakePassPrompts()).Completion);
         target.ConnectError = _ => null;
-        await runner.StartAsync(job.Id, Password("pw")); // a later Pass that succeeds does not clear it
+        await runner.Start(job.Id, new FakePassPrompts()).Completion; // a later Pass that succeeds does not clear it
 
         var reopened = workspace.Runner(target);
         Assert.Equal("Nothing ran: the connection failed. Login failed for user 'deployer'.", reopened.LastError(job.Id));
@@ -108,7 +107,7 @@ public sealed class ManageTests : IDisposable
         job = runner.UpdateJob(job with { Overrides = new(StopOnFailure: false) });
         target.BatchError = sql => sql.Contains("missing") ? "Invalid object name 'missing'." : null;
 
-        await runner.StartAsync(job.Id, Password("pw"));
+        await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal("Pass 1 of Execution 1 failed: 2 Scripts failed. First: b.sql", runner.LastError(job.Id));
     }
@@ -119,8 +118,8 @@ public sealed class ManageTests : IDisposable
         workspace.Script("a.sql", "select 1");
         var (runner, job) = DevJob();
 
-        await runner.StartAsync(job.Id, Password(null));
-        await runner.StartAsync(job.Id, Password("pw"));
+        await runner.Start(job.Id, new FakePassPrompts(null)).Completion;
+        await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Null(runner.LastError(job.Id));
     }

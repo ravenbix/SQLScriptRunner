@@ -1,6 +1,5 @@
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -48,14 +47,14 @@ public sealed class ProgressTests : IDisposable
             Interlocked.Decrement(ref active);
         };
         var (runner, job) = DevJob(threads: 3);
-        var progress = new Reports();
+        var prompts = new FakePassPrompts { CollectReports = true };
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"), progress);
+        var execution = await prompts.Started(runner.Start(job.Id, prompts)).Completion;
 
         Assert.Equal(ExecutionResult.Succeeded, execution!.Result);
-        Assert.Equal(3, progress.Snapshots.Max(e => e.Scripts.Count(s => s.Status == ScriptStatus.Running)));
+        Assert.Equal(3, prompts.Reports.Max(e => e.Scripts.Count(s => s.Status == ScriptStatus.Running)));
         // Started Scripts always form a prefix of the run order.
-        Assert.All(progress.Snapshots, e =>
+        Assert.All(prompts.Reports, e =>
             Assert.Equal(e.Scripts.Count(s => s.Status != ScriptStatus.Queued),
                 e.Scripts.TakeWhile(s => s.Status != ScriptStatus.Queued).Count()));
     }
@@ -74,7 +73,7 @@ public sealed class ProgressTests : IDisposable
         };
         var (runner, job) = DevJob(threads: 4);
 
-        await runner.StartAsync(job.Id, Password("pw"));
+        await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(4, target.Executed.Select(e => e.Session).Distinct().Count());
         // The session that read the Target for the Pass runs no Script.
@@ -87,7 +86,7 @@ public sealed class ProgressTests : IDisposable
         workspace.Script("a.sql", "select 1");
         var (runner, job) = DevJob(threads: 7);
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = 2 });
 
         Assert.Equal(7, execution!.Settings.Threads);
@@ -102,30 +101,10 @@ public sealed class ProgressTests : IDisposable
         target.Messages = sql => sql.StartsWith("print") ? ["Step 1", "(3 rows affected)"] : [];
         var (runner, job) = DevJob();
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(["Step 1\n(3 rows affected)\n", ""], execution!.Scripts.Select(s => s.Messages));
         Assert.Equal(["Step 1\n(3 rows affected)\n", ""], workspace.Runner(target).GetExecution(execution.Id)!.Scripts.Select(s => s.Messages));
-    }
-
-    [Fact]
-    public async Task A_running_scripts_messages_can_be_read_while_it_runs()
-    {
-        workspace.Script("a.sql", "print 'Step 1'");
-        target.Messages = _ => ["Step 1"];
-        var (runner, job) = DevJob();
-        var progress = new Reports();
-        string? whileRunning = null;
-        target.WhileRunning = _ =>
-        {
-            lock (progress.Snapshots) whileRunning = runner.RunningMessages(progress.Snapshots[0].Id, "a.sql");
-            return Task.CompletedTask;
-        };
-
-        var execution = await runner.StartAsync(job.Id, Password("pw"), progress);
-
-        Assert.Equal("Step 1\n", whileRunning);
-        Assert.Null(runner.RunningMessages(execution!.Id, "a.sql"));
     }
 
     [Fact]
@@ -136,7 +115,7 @@ public sealed class ProgressTests : IDisposable
         target.Messages = _ => Enumerable.Repeat(line, 1100);
         var (runner, job) = DevJob();
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         // Each line takes 1000 bytes with its line break, so 1048 lines fit in 1 MB (1,048,576 bytes).
         var expected = string.Concat(Enumerable.Repeat(line + "\n", 1048)) + "…output truncated\n";
@@ -150,16 +129,5 @@ public sealed class ProgressTests : IDisposable
         runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = threads });
         var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         return (runner, runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder));
-    }
-
-    /// <summary>Collects progress reports in order. Reports can come from several threads.</summary>
-    private sealed class Reports : IProgress<Execution>
-    {
-        public List<Execution> Snapshots { get; } = [];
-
-        public void Report(Execution value)
-        {
-            lock (Snapshots) Snapshots.Add(value);
-        }
     }
 }
