@@ -6,7 +6,7 @@ using Avalonia.Threading;
 
 namespace SqlScriptRunner.App.Tests;
 
-/// <summary>#54: keyboard shortcuts for the frequent actions, pressed on the headless window.</summary>
+/// <summary>Keyboard shortcuts for the frequent actions, pressed on the headless window.</summary>
 public sealed class ShortcutTests : IDisposable
 {
     private readonly Screens screens = new();

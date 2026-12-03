@@ -4,7 +4,7 @@ using Avalonia.Input;
 
 namespace SqlScriptRunner.App;
 
-/// <summary>The keyboard shortcuts (#54): the platform command modifier, and the tooltips that end with the shortcut.</summary>
+/// <summary>The keyboard shortcuts: the platform command modifier, and the tooltips that end with the shortcut, so users can find them.</summary>
 public static class Shortcuts
 {
     /// <summary>Cmd on macOS, Ctrl on Windows and Linux, from Avalonia's hotkey configuration.</summary>

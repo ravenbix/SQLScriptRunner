@@ -52,7 +52,7 @@ public sealed partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
     }
 
-    /// <summary>The keyboard shortcuts (#54). Each one runs an existing command, only when it can execute and no dialog is open.</summary>
+    /// <summary>The keyboard shortcuts for the frequent actions. Each one runs an existing command, only when it can execute and no dialog is open.</summary>
     private void OnShortcut(object? sender, KeyEventArgs e)
     {
         if (DataContext is not MainViewModel viewModel || OwnedWindows.Count > 0) return;
