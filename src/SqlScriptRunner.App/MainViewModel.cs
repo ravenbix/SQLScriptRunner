@@ -330,7 +330,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Asks, then deletes the Job and its history and opens the Job that took its place in the list.</summary>
     internal async Task DeleteAsync(JobItem job)
     {
-        if (!await AskConfirm(new($"Delete the Job '{job.Name}' and all of its Execution history? This cannot be undone.", "Delete", "Keep"))) return;
+        if (!await AskConfirm(Confirmation.Delete($"Delete the Job '{job.Name}' and all of its Execution history? This cannot be undone."))) return;
         try
         {
             Runner.DeleteJob(job.Job.Id);

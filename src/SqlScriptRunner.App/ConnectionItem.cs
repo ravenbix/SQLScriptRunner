@@ -150,7 +150,7 @@ public sealed partial class ConnectionItem : SaveBarScreen<Connection>
     [RelayCommand(CanExecute = nameof(CanDelete))]
     private async Task Delete()
     {
-        if (!await owner.AskConfirm(new($"Delete the Connection '{Name}'?", "Delete", "Keep"))) return;
+        if (!await owner.AskConfirm(Confirmation.Delete($"Delete the Connection '{Name}'?"))) return;
         try
         {
             owner.DeleteConnection(this);
