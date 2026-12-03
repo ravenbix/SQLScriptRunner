@@ -44,9 +44,9 @@ public sealed class WindowTests : IDisposable
     public void The_confirm_dialog_names_its_action_and_what_stays_and_the_safe_button_is_the_default()
     {
         var buttons = new ConfirmDialog(new("The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Continue this Pass?",
-            "Continue this Pass", "Do not run")).GetLogicalDescendants().OfType<Button>().ToList();
+            "Continue this Pass", "Keep waiting")).GetLogicalDescendants().OfType<Button>().ToList();
 
-        Assert.Equal(["Continue this Pass", "Do not run"], buttons.Select(b => b.Content as string));
+        Assert.Equal(["Continue this Pass", "Keep waiting"], buttons.Select(b => b.Content as string));
         Assert.Equal([false, true], buttons.Select(b => b.IsDefault));
         Assert.DoesNotContain("undone", ToolTip.GetTip(buttons[0]) as string); // the tooltip fits every question it asks
     }

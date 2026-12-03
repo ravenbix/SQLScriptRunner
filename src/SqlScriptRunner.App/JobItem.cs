@@ -460,7 +460,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     /// <summary>Asks to continue a Pass on the Target of another Job's Active pass.</summary>
     internal static Confirmation SameTargetQuestion(string warning) =>
-        new($"{warning} Scripts of both Jobs can change the database at the same time. Continue this Pass?", "Continue this Pass", "Do not run");
+        new($"{warning} Scripts of both Jobs can change the database at the same time. Continue this Pass?", "Continue this Pass", "Keep waiting");
 
     // The core calls the prompts from its threads; the Sign in and same-Target dialogs come back to the UI thread.
     Task<string?> IPassPrompts.AskPassword(Connection connection) => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection));

@@ -502,7 +502,7 @@ public sealed class ExecutionTests : IDisposable
 
         await hotfix.StartCommand.ExecuteAsync(null); // No
         Assert.Equal([new Confirmation("The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Scripts of both Jobs " +
-            "can change the database at the same time. Continue this Pass?", "Continue this Pass", "Do not run")], asked);
+            "can change the database at the same time. Continue this Pass?", "Continue this Pass", "Keep waiting")], asked);
         Assert.Equal("Not executed yet", hotfix.ListStatus);
 
         var second = hotfix.StartCommand.ExecuteAsync(null); // Yes
