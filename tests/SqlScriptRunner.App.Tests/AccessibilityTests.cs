@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -174,6 +175,57 @@ public sealed class AccessibilityTests : IDisposable
         viewModel.JobTab = MainViewModel.ExecutionTab;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(TextBlockWith(window, job.Shown.ProgressPercentText)));
+    }
+
+    [AvaloniaFact]
+    public async Task Every_dialog_field_has_its_label_above_it()
+    {
+        await OneJob();
+        foreach (var (dialog, screen) in new (Window, string)[]
+                 {
+                     (screens.Show(new AddJobDialog(screens.Runner)), "Add Job"),
+                     (screens.Show(new ConnectionDialog(screens.Runner)), "New Connection"),
+                     (screens.Show(new SignInDialog(screens.Runner.Connections().Single(), canRemember: true)), "Sign in"),
+                 })
+        {
+            var labelled = Fields(dialog).Where(f => AutomationProperties.GetLabeledBy(f) is TextBlock).ToList();
+            Assert.NotEmpty(labelled);
+            foreach (var field in labelled)
+            {
+                var label = (TextBlock)AutomationProperties.GetLabeledBy(field)!;
+                var labelAt = label.TranslatePoint(new(0, label.Bounds.Height), dialog)!.Value;
+                var fieldAt = field.TranslatePoint(new(0, 0), dialog)!.Value;
+                Assert.True(labelAt.Y <= fieldAt.Y && Math.Abs(labelAt.X - fieldAt.X) < 1,
+                    $"{screen}: the label '{label.Text}' is not above its field {field.Name}");
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Dialog_error_banners_are_assertive_and_the_test_result_is_polite_with_a_status_dot()
+    {
+        await OneJob();
+        foreach (var dialog in new Window[] { screens.Show(new AddJobDialog(screens.Runner)), screens.Show(new ConnectionDialog(screens.Runner)) })
+        {
+            dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("primary")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            var banner = dialog.Get<Border>("Problem");
+            Assert.True(banner.IsVisible, $"{dialog.Title}: no error banner");
+            Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(banner));
+        }
+
+        var connection = screens.Show(new ConnectionDialog(screens.Runner));
+        screens.Target.ConnectError = _ => "Login failed for user 'deploy_svc'.";
+        connection.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Test Connection")
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+        var result = connection.Get<TextBlock>("TestResult");
+        Assert.StartsWith("The connection failed.", result.Text);
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(result));
+        var dot = connection.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single(e => e.Classes.Contains("dot"));
+        Assert.True(dot.IsEffectivelyVisible);
+        Assert.Equal("Failed", dot.Tag);
     }
 
     private static List<Border> BannersWithMarker(Window window) => window.GetVisualDescendants().OfType<TextBlock>()
