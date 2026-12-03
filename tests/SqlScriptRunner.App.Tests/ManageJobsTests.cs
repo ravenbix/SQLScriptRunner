@@ -27,7 +27,7 @@ public sealed class ManageJobsTests : IDisposable
             AskPassword = _ => Task.FromResult<string?>("pw"),
             AskConfirm = question =>
             {
-                asked.Add(question);
+                asked.Add($"{question.Question} [{question.Act} / {question.Keep}]");
                 return Task.FromResult(confirm);
             },
         };
@@ -44,12 +44,14 @@ public sealed class ManageJobsTests : IDisposable
         string[] Found() => viewModel.Jobs.Where(j => j.InSearch).Select(j => j.Name).ToArray();
         viewModel.JobSearch = "hotfix";
         Assert.Equal(["Hotfix 43.2"], Found());
+        Assert.Equal("1 of 3", viewModel.JobCountText);
         viewModel.JobSearch = "REPORTING";
         Assert.Equal(["Nightly maintenance"], Found());
         viewModel.JobSearch = "sql01 ";
         Assert.Equal(["Release 44", "Nightly maintenance"], Found());
         viewModel.JobSearch = "";
         Assert.Equal(["Release 44", "Hotfix 43.2", "Nightly maintenance"], Found());
+        Assert.Equal("3", viewModel.JobCountText);
     }
 
     [AvaloniaFact]
@@ -140,7 +142,7 @@ public sealed class ManageJobsTests : IDisposable
 
         await job.DeleteCommand.ExecuteAsync(null);
 
-        Assert.Equal(["Delete the Job Release 44 and all of its Execution history? This cannot be undone."], asked);
+        Assert.Equal(["Delete the Job 'Release 44' and all of its Execution history? This cannot be undone. [Delete / Keep]"], asked);
         Assert.Equal(["Hotfix 43.2", "Nightly maintenance"], viewModel.Jobs.Select(j => j.Name));
         Assert.Equal(("2", "Hotfix 43.2"), (viewModel.JobCountText, viewModel.SelectedJob?.Name));
         Assert.Null(screens.Runner.GetExecution(execution));
@@ -221,5 +223,27 @@ public sealed class ManageJobsTests : IDisposable
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal("Pass 1 of Execution 1 failed: 1 Script failed. First: 01_tables.sql", job.LastError);
+    }
+
+    [AvaloniaFact]
+    public async Task A_later_pass_that_leaves_its_execution_succeeded_removes_the_error_banner_and_the_mark()
+    {
+        screens.Target.BatchError = _ => "Invalid object name 'missing'.";
+        var viewModel = ViewModel();
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // the window set the Sign in dialog
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        Border[] Shown() => window.GetVisualDescendants().OfType<Border>()
+            .Where(b => b.IsEffectivelyVisible && (b.Classes.Contains("error") || b.Child is TextBlock { Text: "Error to review" })).ToArray();
+        Assert.Equal(2, Shown().Length);
+
+        screens.Target.BatchError = _ => null;
+        await job.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Null(job.LastError);
+        Assert.Empty(Shown());
     }
 }

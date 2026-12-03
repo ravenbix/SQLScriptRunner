@@ -12,7 +12,7 @@
                    Text="Checks the Connection, the files and the syntax with saved values. It changes nothing, and is available during a Pass." />
       </StackPanel>
     </Border>
-    <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding ValidationError, Converter={x:Static ObjectConverters.IsNotNull}}">
+    <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding ValidationError, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive">
       <SelectableTextBlock Text="{Binding ValidationError}" TextWrapping="Wrap" />
     </Border>
     <Border DockPanel.Dock="Top" Classes="pane" Padding="20,18" IsVisible="{Binding !HasValidation}">

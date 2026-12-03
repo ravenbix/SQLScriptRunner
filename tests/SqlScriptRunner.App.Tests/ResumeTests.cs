@@ -61,6 +61,8 @@ public sealed class ResumeTests : IDisposable
         await resume;
 
         Assert.Equal(["Succeeded earlier", "Succeeded", "Succeeded"], job.Scripts.Select(s => s.StatusLabel));
+        Assert.Equal(["Succeeded in Pass 1. It did not run in this Pass.", "The status of the latest Attempt", "The status of the latest Attempt"],
+            job.Scripts.Select(s => s.StatusTip));
         Assert.Equal(("Succeeded", 1), (job.Shown.ResultText, job.Shown.Execution!.Number));
         Assert.Equal(2, passwordsAsked); // no password is remembered, so each Pass asks
         Assert.False(job.ResumeCommand.CanExecute(null));
@@ -127,7 +129,7 @@ public sealed class ResumeTests : IDisposable
 
         var attempts = job.SelectedScript.Attempts;
         Assert.Equal([("Pass 1: Failed", "Failed"), ("Pass 2: Succeeded", "Succeeded")], attempts.Select(a => (a.Text, a.Key)));
-        Assert.Matches(@"^Started \d\d:\d\d:\d\d\nTook 0:\d\d\.\d\nLine 1 \(batch 1\): Deploy check failed$", attempts[0].Tip);
+        Assert.Matches(@"^Started \d\d:\d\d:\d\d\nTook \d\d:\d\d:\d\d\nLine 1 \(batch 1\): Deploy check failed$", attempts[0].Tip);
         Assert.DoesNotContain("Deploy", attempts[1].Tip);
     }
 

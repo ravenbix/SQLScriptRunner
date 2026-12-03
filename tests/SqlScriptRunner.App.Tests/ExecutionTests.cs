@@ -103,7 +103,7 @@ public sealed class ExecutionTests : IDisposable
         Assert.Equal(("17%", "In progress"), (job.Shown.ProgressPercentText, job.Shown.ResultText));
         Assert.Equal(["Succeeded", "Running", "Running", "Queued", "Queued", "Queued"], job.Scripts.Select(s => s.StatusKey));
         Assert.Equal(["1", "1", "1", "0", "0", "0"], job.Scripts.Select(s => s.AttemptsText));
-        Assert.All(job.Scripts.Skip(1).Take(2), s => Assert.Matches(@"^0:\d\d\.\d$", s.TimeText));
+        Assert.All(job.Scripts.Skip(1).Take(2), s => Assert.Matches(@"^00:00:\d\d$", s.TimeText));
         Assert.Equal("", job.Scripts[3].TimeText);
         Assert.False(job.StartCommand.CanExecute(null));
 
@@ -145,7 +145,7 @@ public sealed class ExecutionTests : IDisposable
         var release = new TaskCompletionSource();
         screens.Target.WhileRunning = _ => release.Task;
         var answers = new Queue<bool>([false, true]);
-        var asked = new List<string>();
+        var asked = new List<Confirmation>();
         viewModel.AskConfirm = question =>
         {
             asked.Add(question);
@@ -164,6 +164,7 @@ public sealed class ExecutionTests : IDisposable
         await WaitUntil(() => job.Shown.Cancelled == 2);
 
         Assert.Equal([JobItem.CancelQuestion, JobItem.CancelQuestion], asked);
+        Assert.Equal(("Cancel the Pass", "Keep running"), (asked[0].Act, asked[0].Keep));
         Assert.Equal(("Cancelling…", "Cancelled"), (job.Shown.StoppingText, job.Shown.StoppingKey));
         Assert.Equal((2, 0), (job.Shown.Running, job.Shown.Queued));
         Assert.False(job.CancelCommand.CanExecute(null));
@@ -218,7 +219,7 @@ public sealed class ExecutionTests : IDisposable
     {
         var viewModel = ViewModel(scripts: 4, threads: 2);
         screens.Target.WhileRunning = _ => Task.Delay(TimeSpan.FromSeconds(30)); // hangs until cancelled on the server
-        var asked = new List<string>();
+        var asked = new List<Confirmation>();
         viewModel.AskConfirm = question =>
         {
             asked.Add(question);
@@ -235,7 +236,8 @@ public sealed class ExecutionTests : IDisposable
         await start.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Equal([JobItem.ForceStopQuestion], asked);
-        Assert.Contains("may be partly applied", asked[0]);
+        Assert.Contains("may be partly applied", asked[0].Question);
+        Assert.Equal(("Force stop", "Keep running"), (asked[0].Act, asked[0].Keep));
         Assert.Equal(("Force stopping…", "Failed"), notices[0]);
         Assert.False(job.Shown.IsStopping);
 
@@ -253,7 +255,7 @@ public sealed class ExecutionTests : IDisposable
         var window = screens.MainWindow(viewModel);
         viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
         var answers = new Queue<bool>([false, true]);
-        var asked = new List<string>();
+        var asked = new List<Confirmation>();
         viewModel.AskConfirm = question =>
         {
             asked.Add(question);
@@ -272,6 +274,7 @@ public sealed class ExecutionTests : IDisposable
         await WaitUntil(() => !window.IsVisible);
 
         Assert.Equal([MainViewModel.ClosePassQuestion, MainViewModel.ClosePassQuestion], asked);
+        Assert.Equal(("Close and force stop", "Keep open"), (asked[0].Act, asked[0].Keep));
         Assert.True(start.IsCompleted);
         var execution = screens.Runner.LastExecution(job.Job.Id)!;
         Assert.Equal([(ScriptStatus.Failed, Script.ForceStopped), (ScriptStatus.Cancelled, null)], execution.Scripts.Select(s => (s.Status, s.Error)));
@@ -345,7 +348,23 @@ public sealed class ExecutionTests : IDisposable
         running.Tick(started.AddSeconds(75.25));
         finished.Tick(started.AddHours(5));
 
-        Assert.Equal(("1:15.2", "1:01:30"), (running.TimeText, finished.TimeText));
+        Assert.Equal(("00:01:15", "01:01:30"), (running.TimeText, finished.TimeText));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0.3, "00:00:00")]
+    [InlineData(1.9, "00:00:01")]
+    [InlineData(247, "00:04:07")]
+    [InlineData(4530, "01:15:30")]
+    [InlineData(93600, "26:00:00")]
+    [InlineData(-5, "00:00:00")]
+    public void Every_duration_shows_as_hours_minutes_and_seconds(double seconds, string expected)
+    {
+        var script = new ScriptItem(1, new Script("a.sql", ScriptStatus.Succeeded, Duration: TimeSpan.FromSeconds(seconds)), 1, TimeProvider.System);
+
+        script.Tick(DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(expected, script.TimeText);
     }
 
     [AvaloniaFact]
@@ -375,6 +394,59 @@ public sealed class ExecutionTests : IDisposable
         Assert.Equal("Step 1\n(3 rows affected)\n", selected.Messages);
         Assert.Equal("Copy the messages of this Attempt to the clipboard", selected.CopyTip);
         Assert.Equal("Unavailable: this Attempt has no messages.", job.Scripts[0].CopyTip);
+    }
+
+    [AvaloniaFact]
+    public async Task A_failed_script_row_is_one_line_high_like_a_succeeded_row()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        screens.Target.BatchError = sql => sql == "select 2" ? "Invalid object name 'missing'." : null;
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
+
+        var succeeded = list.ContainerFromItem(job.Scripts[0])!;
+        var failed = list.ContainerFromItem(job.Scripts[1])!;
+
+        Assert.Equal("Failed", job.Scripts[1].StatusLabel);
+        Assert.Equal(succeeded.Bounds.Height, failed.Bounds.Height);
+    }
+
+    [AvaloniaFact]
+    public async Task Selecting_a_failed_script_shows_its_full_error_in_the_selected_script_pane()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        screens.Target.BatchError = sql => sql == "select 2" ? "Invalid object name 'missing'." : null;
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
+
+        list.SelectedItem = job.Scripts[1];
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+        var shown = window.GetVisualDescendants().OfType<SelectableTextBlock>()
+            .Where(t => t.IsEffectivelyVisible && t.Text == "Line 1 (batch 1): Invalid object name 'missing'.").ToList();
+        Assert.Single(shown); // in the pane only, not in the row
+        Assert.Empty(shown[0].GetVisualAncestors().OfType<ListBox>());
+    }
+
+    [AvaloniaFact]
+    public async Task The_status_tooltip_of_a_failed_script_shows_its_error()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        screens.Target.BatchError = sql => sql == "select 2" ? "Fails on purpose: THROW." : null;
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(["The status of the latest Attempt", "Line 1 (batch 1): Fails on purpose: THROW."], job.Scripts.Select(s => s.StatusTip));
     }
 
     [AvaloniaFact]
@@ -485,7 +557,7 @@ public sealed class ExecutionTests : IDisposable
         var release = new TaskCompletionSource();
         screens.Target.WhileRunning = _ => release.Task;
         var answers = new Queue<bool>([false, true]);
-        var asked = new List<string>();
+        var asked = new List<Confirmation>();
         viewModel.AskConfirm = question =>
         {
             asked.Add(question);
@@ -498,8 +570,8 @@ public sealed class ExecutionTests : IDisposable
         Assert.True(hotfix.StartCommand.CanExecute(null));
 
         await hotfix.StartCommand.ExecuteAsync(null); // No
-        Assert.Equal(["The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Scripts of both Jobs can change " +
-            "the database at the same time. Continue this Pass?"], asked);
+        Assert.Equal([new Confirmation("The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Scripts of both Jobs " +
+            "can change the database at the same time. Continue this Pass?", "Continue this Pass", "Keep waiting")], asked);
         Assert.Equal("Not executed yet", hotfix.ListStatus);
 
         var second = hotfix.StartCommand.ExecuteAsync(null); // Yes

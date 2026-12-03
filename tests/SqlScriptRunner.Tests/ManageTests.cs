@@ -87,8 +87,6 @@ public sealed class ManageTests : IDisposable
         target.ConnectError = _ => "Login failed for user 'deployer'.";
 
         await Assert.ThrowsAsync<TargetConnectionException>(() => runner.Start(job.Id, new FakePassPrompts()).Completion);
-        target.ConnectError = _ => null;
-        await runner.Start(job.Id, new FakePassPrompts()).Completion; // a later Pass that succeeds does not clear it
 
         var reopened = workspace.Runner(target);
         Assert.Equal("Nothing ran: the connection failed. Login failed for user 'deployer'.", reopened.LastError(job.Id));

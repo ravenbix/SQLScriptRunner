@@ -81,7 +81,7 @@ public sealed partial class JobItem
     private async Task DeleteExecution()
     {
         var item = SelectedHistory!;
-        if (!await owner.AskConfirm($"Delete the history of Execution {item.Execution.Number} of {Name}? This cannot be undone.")) return;
+        if (!await owner.AskConfirm(Confirmation.Delete($"Delete the history of Execution {item.Execution.Number} of {Name}? This cannot be undone."))) return;
         Deleted(() => owner.Runner.DeleteExecution(item.Execution.Id));
     }
 
@@ -91,7 +91,7 @@ public sealed partial class JobItem
     private async Task DeleteAllExecutions()
     {
         var n = History.Count;
-        if (!await owner.AskConfirm($"Delete the history of all {HistoryItem.Count(n, "Execution")} of {Name}? This cannot be undone.")) return;
+        if (!await owner.AskConfirm(Confirmation.Delete($"Delete the history of all {HistoryItem.Count(n, "Execution")} of {Name}? This cannot be undone."))) return;
         Deleted(() => owner.Runner.DeleteExecutions(Job.Id));
     }
 

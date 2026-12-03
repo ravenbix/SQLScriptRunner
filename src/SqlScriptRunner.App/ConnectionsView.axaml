@@ -4,11 +4,6 @@
              xmlns:local="using:SqlScriptRunner.App"
              x:Class="SqlScriptRunner.App.ConnectionsView"
              x:DataType="local:MainViewModel">
-  <UserControl.Styles>
-    <Style Selector="StackPanel.fld">
-      <Setter Property="Spacing" Value="4" />
-    </Style>
-  </UserControl.Styles>
   <Grid ColumnDefinitions="300,*">
     <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <DockPanel>
@@ -17,7 +12,7 @@
             <TextBlock Classes="h2" FontSize="17" Text="Connections" />
             <TextBlock Classes="muted" Text="{Binding ConnectionCountText}" VerticalAlignment="Center" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="primary" Content="New connection…" Command="{Binding NewConnectionCommand}"
+          <Button Grid.Column="1" Classes="primary" Content="New Connection…" Command="{Binding NewConnectionCommand}"
                   ToolTip.Tip="Add a Connection in its own dialog. The selected Connection does not change." />
         </Grid>
         <ListBox Classes="plain" ItemsSource="{Binding ConnectionItems}" SelectedItem="{Binding SelectedConnection}" Margin="6,0">
@@ -33,21 +28,21 @@
         </ListBox>
       </DockPanel>
     </Border>
-    <Border Grid.Column="1" Margin="28,20" Classes="pane" Padding="20,18" VerticalAlignment="Top" MaxWidth="860" HorizontalAlignment="Left"
+    <Border Grid.Column="1" Margin="28,20" Classes="pane" Padding="20,18" VerticalAlignment="Top" Width="{StaticResource ContentWidth}" HorizontalAlignment="Left"
             IsVisible="{Binding SelectedConnection, Converter={x:Static ObjectConverters.IsNull}}">
       <StackPanel Spacing="4">
         <TextBlock Classes="h2" Text="No Connection yet" />
-        <TextBlock Classes="muted" Text="Select New connection to add the first Connection." />
+        <TextBlock Classes="muted" Text="Select New Connection to add the first Connection." />
       </StackPanel>
     </Border>
     <ScrollViewer Grid.Column="1" DataContext="{Binding SelectedConnection}" x:DataType="local:ConnectionItem"
                   IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
-      <StackPanel Margin="28,20" MaxWidth="860" HorizontalAlignment="Left" Spacing="12">
+      <StackPanel Margin="28,20" Width="{StaticResource ContentWidth}" HorizontalAlignment="Left" Spacing="12">
         <TextBlock Classes="h1" Text="{Binding Name}" />
         <!-- Save bar -->
         <Border Classes="savebar" Classes.dirty="{Binding IsDirty}">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-            <Ellipse Classes="dot" Tag="Cancelled" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
+            <Ellipse Classes="dot" Tag="Dirty" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
             <Ellipse Classes="dot" Tag="Succeeded" IsVisible="{Binding !IsDirty}" ToolTip.Tip="All changes saved" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
               <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
@@ -57,7 +52,7 @@
             <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip}" />
           </Grid>
         </Border>
-        <Border Classes="notice error" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Border Classes="notice error" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive">
           <TextBlock Text="{Binding SaveError}" TextWrapping="Wrap" />
         </Border>
 
@@ -66,32 +61,32 @@
           <StackPanel Spacing="12">
             <TextBlock Classes="h2" Text="Server and sign-in" />
             <StackPanel Classes="fld">
-              <TextBlock Classes="label" Text="Name" />
-              <TextBox Text="{Binding EditName}" ToolTip.Tip="The name of the Connection in the lists" />
+              <TextBlock x:Name="NameLabel" Classes="label" Text="Name" />
+              <TextBox Text="{Binding EditName}" AutomationProperties.LabeledBy="{Binding #NameLabel}" ToolTip.Tip="The name of the Connection in the lists" />
             </StackPanel>
             <Grid ColumnDefinitions="*,12,*">
               <StackPanel Classes="fld">
-                <TextBlock Classes="label" Text="Server" />
-                <TextBox Text="{Binding EditServer}" FontFamily="{StaticResource Code}" PlaceholderText="host, host\instance or host,port"
+                <TextBlock x:Name="ServerLabel" Classes="label" Text="Server" />
+                <TextBox Text="{Binding EditServer}" AutomationProperties.LabeledBy="{Binding #ServerLabel}" FontFamily="{StaticResource Code}" PlaceholderText="host\instance or host,port"
                          ToolTip.Tip="The server for every Job on this Connection. Recorded Executions keep their Target." />
               </StackPanel>
               <StackPanel Grid.Column="2" Classes="fld">
-                <TextBlock Classes="label" Text="Default database" />
-                <TextBox Text="{Binding EditDefaultDatabase}" ToolTip.Tip="Fills the Database of a new Job. Changing it does not change existing Jobs." />
+                <TextBlock x:Name="DefaultDatabaseLabel" Classes="label" Text="Default database" />
+                <TextBox Text="{Binding EditDefaultDatabase}" AutomationProperties.LabeledBy="{Binding #DefaultDatabaseLabel}" ToolTip.Tip="Fills the Database of a new Job. Changing it does not change existing Jobs." />
               </StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,12,*">
               <StackPanel Classes="fld">
-                <TextBlock Classes="label" Text="Sign-in method" />
-                <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding EditSignInIndex}" IsEnabled="{Binding CanChooseSignIn}"
+                <TextBlock x:Name="SignInLabel" Classes="label" Text="Sign-in method" />
+                <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding EditSignInIndex}" AutomationProperties.LabeledBy="{Binding #SignInLabel}" IsEnabled="{Binding CanChooseSignIn}"
                           ToolTip.Tip="{Binding SignInTip}">
                   <ComboBoxItem>SQL login</ComboBoxItem>
                   <ComboBoxItem>Windows sign-in</ComboBoxItem>
                 </ComboBox>
               </StackPanel>
               <StackPanel Grid.Column="2" Classes="fld" IsVisible="{Binding IsSqlLogin}">
-                <TextBlock Classes="label" Text="Login" />
-                <TextBox Text="{Binding EditLogin}" ToolTip.Tip="The SQL login for every Job on this Connection" />
+                <TextBlock x:Name="LoginLabel" Classes="label" Text="Login" />
+                <TextBox Text="{Binding EditLogin}" AutomationProperties.LabeledBy="{Binding #LoginLabel}" ToolTip.Tip="The SQL login for every Job on this Connection" />
               </StackPanel>
             </Grid>
             <Border Classes="notice warn" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -100,8 +95,8 @@
               </TextBlock>
             </Border>
             <StackPanel Classes="fld" IsVisible="{Binding IsSqlLogin}">
-              <TextBlock Classes="label" Text="Password" />
-              <TextBox Text="{Binding Password}" PasswordChar="•"
+              <TextBlock x:Name="PasswordLabel" Classes="label" Text="Password" />
+              <TextBox Text="{Binding Password}" PasswordChar="•" AutomationProperties.LabeledBy="{Binding #PasswordLabel}"
                        ToolTip.Tip="Used to test the connection. It is saved only when Remember password is ticked." />
               <CheckBox Content="Remember password" IsChecked="{Binding EditRememberPassword}" IsEnabled="{Binding CanRememberPasswords}"
                         ToolTip.Tip="{Binding RememberTip}" />
@@ -109,11 +104,11 @@
             <CheckBox Content="Trust server certificate" IsChecked="{Binding EditTrustServerCertificate}"
                       ToolTip.Tip="Accept a certificate that is not trusted, for example a self-signed one on local Docker. Off by default." />
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <Button Content="Test connection" Command="{Binding TestCommand}"
+              <Button Content="Test Connection" Command="{Binding TestCommand}"
                       ToolTip.Tip="Connect with the values on screen, including the password you typed. Nothing is saved." />
               <Ellipse Classes="dot" Tag="{Binding TestKey}" IsVisible="{Binding TestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                        ToolTip.Tip="The result of the last test" />
-              <TextBlock Text="{Binding TestResult}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="560" />
+              <TextBlock Text="{Binding TestResult}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="560" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
           </StackPanel>
         </Border>
@@ -132,7 +127,7 @@
               <TextBlock Classes="h2" Text="Jobs that use this Connection" />
               <TextBlock Classes="muted" Text="{Binding JobsText}" TextWrapping="Wrap" />
             </StackPanel>
-            <Button Grid.Column="1" Classes="danger" Content="Delete…" Command="{Binding DeleteCommand}" VerticalAlignment="Top"
+            <Button Grid.Column="1" Classes="danger" Content="Delete Connection…" Command="{Binding DeleteCommand}" VerticalAlignment="Top"
                     ToolTip.Tip="{Binding DeleteTip}" />
           </Grid>
         </Border>

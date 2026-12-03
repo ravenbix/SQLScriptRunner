@@ -2,34 +2,34 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:core="using:SqlScriptRunner.Core"
         x:Class="SqlScriptRunner.App.AddJobDialog"
-        Title="Add job" Width="560" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+        Title="Add Job" Width="560" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
   <StackPanel Margin="16" Spacing="12">
     <Grid ColumnDefinitions="140,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
-      <TextBlock Text="Name" VerticalAlignment="Center" />
-      <TextBox Grid.Column="1" Grid.ColumnSpan="2" x:Name="JobName" PlaceholderText="For example: Release 44 on SQL01" />
-      <TextBlock Grid.Row="1" Text="Connection" VerticalAlignment="Center" />
-      <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ConnectionBox" HorizontalAlignment="Stretch" PlaceholderText="Add a Connection first">
+      <TextBlock x:Name="NameLabel" Text="Name" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" Grid.ColumnSpan="2" x:Name="JobName" AutomationProperties.LabeledBy="{Binding #NameLabel}" PlaceholderText="For example: Release 44 on SQL01" />
+      <TextBlock Grid.Row="1" x:Name="ConnectionLabel" Text="Connection" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ConnectionBox" AutomationProperties.LabeledBy="{Binding #ConnectionLabel}" HorizontalAlignment="Stretch" PlaceholderText="Add a Connection first">
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="core:Connection">
             <TextBlock Text="{Binding Name}" />
           </DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>
-      <Button Grid.Row="1" Grid.Column="2" Content="New connection…" Click="OnNewConnection"
+      <Button Grid.Row="1" Grid.Column="2" Content="New Connection…" Click="OnNewConnection"
               ToolTip.Tip="Add a Connection in its own dialog, then use it for this Job" />
-      <TextBlock Grid.Row="2" Text="Database" VerticalAlignment="Center" />
-      <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="Database"
+      <TextBlock Grid.Row="2" x:Name="DatabaseLabel" Text="Database" VerticalAlignment="Center" />
+      <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="Database" AutomationProperties.LabeledBy="{Binding #DatabaseLabel}"
                ToolTip.Tip="Filled from the Connection's default database. You can change it." />
-      <TextBlock Grid.Row="3" Text="Folder" VerticalAlignment="Center" />
-      <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" x:Name="Folder" FontFamily="{StaticResource Code}"
-               ToolTip.Tip="The folder with the Job's scripts. It is stored exactly as you enter it." />
+      <TextBlock Grid.Row="3" x:Name="FolderLabel" Text="Folder" VerticalAlignment="Center" />
+      <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" x:Name="Folder" AutomationProperties.LabeledBy="{Binding #FolderLabel}" FontFamily="{StaticResource Code}"
+               ToolTip.Tip="The folder with the Job's Scripts. It is stored exactly as you enter it." />
     </Grid>
     <TextBlock Classes="muted" TextWrapping="Wrap" Text="Settings come from the Connection or the Global defaults." />
     <Border Classes="notice error" x:Name="Problem" IsVisible="False">
       <TextBlock x:Name="ProblemText" TextWrapping="Wrap" />
     </Border>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Add job" Classes="primary" IsDefault="True" Click="OnAdd"
+      <Button Content="Add Job" Classes="primary" IsDefault="True" Click="OnAdd"
               ToolTip.Tip="Add the Job. A name, a Connection, a database and a folder are required." />
       <Button Content="Cancel" IsCancel="True" Click="OnCancel" ToolTip.Tip="Close without adding a Job" />
     </StackPanel>
