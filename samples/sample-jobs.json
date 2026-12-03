@@ -1,0 +1,52 @@
+{
+  "connections": [
+    {
+      "id": 1,
+      "name": "Local SQL Server",
+      "server": "localhost,1433",
+      "login": "sa",
+      "defaultDatabase": "master",
+      "trustServerCertificate": true,
+      "signIn": "SqlLogin",
+      "passwordRemembered": false,
+      "overrides": {}
+    }
+  ],
+  "jobs": [
+    {
+      "id": 1,
+      "name": "Setup test database",
+      "connectionId": 1,
+      "database": "master",
+      "folder": "jobs/setup-test-database",
+      "filePattern": "*.sql",
+      "includeSubfolders": true,
+      "exclusions": [],
+      "overrides": { "threads": 1 }
+    },
+    {
+      "id": 2,
+      "name": "Build sample schema",
+      "connectionId": 1,
+      "database": "ssr_sample",
+      "folder": "jobs/build-sample-schema",
+      "filePattern": "*.sql",
+      "includeSubfolders": true,
+      "exclusions": [],
+      "overrides": { "threads": 1 }
+    },
+    {
+      "id": 3,
+      "name": "Stress test: mixed results",
+      "connectionId": 1,
+      "database": "ssr_sample",
+      "folder": "jobs/stress-test-mixed-results",
+      "filePattern": "*.sql",
+      "includeSubfolders": true,
+      "exclusions": [],
+      "overrides": { "threads": 8, "stopOnFailure": false }
+    }
+  ],
+  "format": "SQL Script Runner export",
+  "version": 1
+}
