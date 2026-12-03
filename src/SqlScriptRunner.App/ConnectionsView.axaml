@@ -12,7 +12,7 @@
             <TextBlock Classes="h2" FontSize="17" Text="Connections" />
             <TextBlock Classes="muted" Text="{Binding ConnectionCountText}" VerticalAlignment="Center" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="primary" Content="New Connection…" Command="{Binding NewConnectionCommand}"
+          <Button Grid.Column="1" Content="New Connection…" Command="{Binding NewConnectionCommand}"
                   ToolTip.Tip="Add a Connection in its own dialog. The selected Connection does not change." />
         </Grid>
         <ListBox Classes="plain" ItemsSource="{Binding ConnectionItems}" SelectedItem="{Binding SelectedConnection}" Margin="6,0">
