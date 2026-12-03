@@ -1,4 +1,3 @@
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SqlScriptRunner.Core;
@@ -77,8 +76,7 @@ public sealed partial class JobItem
         {
             // The core's file and database work runs off the UI thread; the Sign in dialog comes back to it.
             var id = Job.Id;
-            if (await Task.Run(() => owner.Runner.ValidateAsync(id, connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection)),
-                    stop.Token)) is { } validation)
+            if (await Task.Run(() => owner.Runner.ValidateAsync(id, this, stop.Token)) is { } validation)
                 Show(validation);
         }
         catch (Exception ex) when (ex is TargetConnectionException or InvalidOperationException or IOException)

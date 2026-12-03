@@ -1,6 +1,5 @@
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -22,7 +21,7 @@ public sealed class ValidateTests : IDisposable
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 2, 21, 6, 49, TimeSpan.Zero));
         var (runner, job) = DevJob(clock);
 
-        var validation = await runner.ValidateAsync(job.Id, Password("pw"));
+        var validation = await runner.ValidateAsync(job.Id, new FakePassPrompts());
 
         Assert.NotNull(validation);
         Assert.Equal(clock.GetUtcNow(), validation.ValidatedAt);
@@ -41,7 +40,7 @@ public sealed class ValidateTests : IDisposable
         workspace.Script("b.sql", "-- set parseonly off\nselect 'set parseonly off' as [parseonly] /* parseonly */");
         var (runner, job) = DevJob();
 
-        var validation = await runner.ValidateAsync(job.Id, Password("pw"));
+        var validation = await runner.ValidateAsync(job.Id, new FakePassPrompts());
 
         Assert.Equal([("a.sql", "Line 4 (batch 2): PARSEONLY is not allowed in a Script. Validate never sends this batch."), ("b.sql", null)],
             validation!.Scripts.Select(s => (s.Path, s.Error)));
@@ -56,7 +55,7 @@ public sealed class ValidateTests : IDisposable
         workspace.Script("b.sql", "select '$(Env)' -- $(Env)\nselect $(Env)");
         var (runner, job) = DevJob();
 
-        var validation = await runner.ValidateAsync(job.Id, Password("pw"));
+        var validation = await runner.ValidateAsync(job.Id, new FakePassPrompts());
 
         Assert.All(validation!.Scripts, s => Assert.Equal("SQLCMD syntax isn't supported", s.Error));
         Assert.Empty(target.Parsed);
@@ -69,10 +68,13 @@ public sealed class ValidateTests : IDisposable
         var (runner, job) = DevJob();
         var asked = new List<string>();
 
-        var validation = await runner.ValidateAsync(job.Id, connection =>
+        var validation = await runner.ValidateAsync(job.Id, new FakePassPrompts
         {
-            asked.Add(connection.Name);
-            return Task.FromResult<string?>(null);
+            OnAskPassword = connection =>
+            {
+                asked.Add(connection.Name);
+                return Task.FromResult<string?>(null);
+            },
         });
 
         Assert.Null(validation);
@@ -93,7 +95,7 @@ public sealed class ValidateTests : IDisposable
             return null;
         };
 
-        var validation = await runner.ValidateAsync(job.Id, Password("pw"), stop.Token);
+        var validation = await runner.ValidateAsync(job.Id, new FakePassPrompts(), stop.Token);
 
         Assert.Null(validation);
         Assert.Single(target.Parsed);
@@ -112,8 +114,8 @@ public sealed class ValidateTests : IDisposable
         var (runner, job) = DevJob();
         runner.UpdateJob(job with { Database = "Sales" });
 
-        var error = await Assert.ThrowsAsync<TargetConnectionException>(() => runner.ValidateAsync(job.Id, Password("wrong")));
-        var validation = await runner.ValidateAsync(job.Id, Password("s3cret"));
+        var error = await Assert.ThrowsAsync<TargetConnectionException>(() => runner.ValidateAsync(job.Id, new FakePassPrompts("wrong")));
+        var validation = await runner.ValidateAsync(job.Id, new FakePassPrompts("s3cret"));
 
         Assert.Equal("Login failed for user 'deployer'.", error.Message);
         Assert.Equal(new Target("sql01", "Sales", "deployer", "s3cret"), connected[^1]);
@@ -130,7 +132,7 @@ public sealed class ValidateTests : IDisposable
         var connection = runner.AddConnection("Dev", "sql01", "", "AppDb", signIn: SignIn.Windows);
         var job = runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder);
 
-        var error = await Assert.ThrowsAsync<TargetConnectionException>(() => runner.ValidateAsync(job.Id, Password("pw")));
+        var error = await Assert.ThrowsAsync<TargetConnectionException>(() => runner.ValidateAsync(job.Id, new FakePassPrompts()));
 
         Assert.Equal(Connection.WindowsOnly, error.Message);
         Assert.Empty(target.Parsed);
@@ -145,7 +147,7 @@ public sealed class ValidateTests : IDisposable
         var (runner, job) = DevJob();
         Assert.True(runner.GlobalDefaults().ValidateBeforeRunning);
 
-        var error = await Assert.ThrowsAsync<ValidationFailedException>(() => runner.StartAsync(job.Id, Password("pw")));
+        var error = await Assert.ThrowsAsync<ValidationFailedException>(() => runner.Start(job.Id, new FakePassPrompts()).Completion);
 
         Assert.Equal([true, false], error.Validation.Scripts.Select(s => s.IsValid));
         Assert.Empty(target.Executed);
@@ -160,7 +162,7 @@ public sealed class ValidateTests : IDisposable
         var asked = 0;
         var (runner, job) = DevJob();
 
-        var execution = await runner.StartAsync(job.Id, _ => Task.FromResult<string?>($"pw{++asked}"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts { OnAskPassword = _ => Task.FromResult<string?>($"pw{++asked}") }).Completion;
 
         Assert.Equal(1, asked);
         Assert.Equal(["select 1"], target.Parsed.Select(p => p.Sql));
@@ -177,7 +179,7 @@ public sealed class ValidateTests : IDisposable
         var (runner, job) = DevJob();
         runner.SaveGlobalDefaults(runner.GlobalDefaults() with { ValidateBeforeRunning = false });
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Empty(target.Parsed);
         Assert.Equal(["selec 1"], target.Executed.Select(e => e.Sql));
@@ -192,11 +194,11 @@ public sealed class ValidateTests : IDisposable
         target.BatchError = sql => sql == "select 'b'" ? "Deploy check failed" : null;
         var (runner, job) = DevJob();
         runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = 1, StopOnFailure = false });
-        var first = await runner.StartAsync(job.Id, Password("pw"));
+        var first = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         target.Parsed.Clear();
         File.Delete(Path.Combine(workspace.ScriptFolder, "b.sql"));
 
-        var error = await Assert.ThrowsAsync<ValidationFailedException>(() => runner.ResumeAsync(first!.Id, Password("pw")));
+        var error = await Assert.ThrowsAsync<ValidationFailedException>(() => runner.Resume(first!.Id, new FakePassPrompts()).Completion);
 
         var invalid = Assert.Single(error.Validation.Scripts);
         Assert.Equal(("b.sql", $"File not found: {Path.Combine(workspace.ScriptFolder, "b.sql")}"), (invalid.Path, invalid.Error));

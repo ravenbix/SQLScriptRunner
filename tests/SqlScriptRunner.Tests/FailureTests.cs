@@ -1,6 +1,5 @@
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -35,9 +34,9 @@ public sealed class FailureTests : IDisposable
         };
         target.BatchError = sql => sql == "select 'a'" ? "Deploy check failed" : null;
         var (runner, job) = DevJob(threads: 2);
-        var progress = new Reports(e => { if (e.Scripts[0].Status == ScriptStatus.Failed) aFailed.TrySetResult(); });
+        var prompts = new FakePassPrompts { OnReport = e => { if (e.Scripts[0].Status == ScriptStatus.Failed) aFailed.TrySetResult(); } };
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"), progress);
+        var execution = await runner.Start(job.Id, prompts).Completion;
 
         Assert.Equal([ScriptStatus.Failed, ScriptStatus.Succeeded, ScriptStatus.Cancelled, ScriptStatus.Cancelled],
             execution!.Scripts.Select(s => s.Status));
@@ -55,7 +54,7 @@ public sealed class FailureTests : IDisposable
         target.BatchError = sql => sql == "select 'a'" ? "Deploy check failed" : null;
         var (runner, job) = DevJob(threads: 1, stopOnFailure: false);
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal([ScriptStatus.Failed, ScriptStatus.Succeeded], execution!.Scripts.Select(s => s.Status));
         Assert.Equal(ExecutionResult.Failed, execution.Result);
@@ -69,7 +68,7 @@ public sealed class FailureTests : IDisposable
         target.OpensTransaction = sql => sql.StartsWith("begin transaction");
         var (runner, job) = DevJob(threads: 1);
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal((ScriptStatus.Failed, "Script left a transaction open; rolled back"), (execution!.Scripts[0].Status, execution.Scripts[0].Error));
         Assert.Equal([target.Executed[^1].Session], target.RolledBack);
@@ -84,7 +83,7 @@ public sealed class FailureTests : IDisposable
         target.BatchError = sql => sql.StartsWith("raiserror") ? "Deploy check failed" : null;
         var (runner, job) = DevJob(threads: 1);
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal((ScriptStatus.Failed, "Line 3 (batch 2): Deploy check failed"), (execution!.Scripts[0].Status, execution.Scripts[0].Error));
         Assert.Equal([target.Executed[^1].Session], target.RolledBack);
@@ -99,15 +98,19 @@ public sealed class FailureTests : IDisposable
         target.WhileRunning = _ => release.Task.WaitAsync(TimeSpan.FromSeconds(10));
         var (runner, job) = DevJob(threads: 2);
         var cancelled = false;
-        var progress = new Reports(e =>
+        FakePassPrompts prompts = null!;
+        prompts = new FakePassPrompts
         {
-            if (e.Scripts.Count(s => s.Status == ScriptStatus.Running) != 2 || cancelled) return;
-            cancelled = true;
-            runner.Cancel(e.Id); // before a and b finish
-            release.SetResult();
-        });
+            OnReport = e =>
+            {
+                if (e.Scripts.Count(s => s.Status == ScriptStatus.Running) != 2 || cancelled) return;
+                cancelled = true;
+                prompts.Pass.Cancel(); // before a and b finish
+                release.SetResult();
+            },
+        };
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"), progress);
+        var execution = await prompts.Started(runner.Start(job.Id, prompts)).Completion;
 
         Assert.Equal([ScriptStatus.Succeeded, ScriptStatus.Succeeded, ScriptStatus.Cancelled, ScriptStatus.Cancelled],
             execution!.Scripts.Select(s => s.Status));
@@ -127,14 +130,18 @@ public sealed class FailureTests : IDisposable
         target.OpensTransaction = sql => sql.StartsWith("begin");
         var (runner, job) = DevJob(threads: 2);
         var stopped = false;
-        var progress = new Reports(e =>
+        FakePassPrompts prompts = null!;
+        prompts = new FakePassPrompts
         {
-            if (e.Scripts.Count(s => s.Status == ScriptStatus.Running) != 2 || stopped) return;
-            stopped = true;
-            _ = Task.Run(() => runner.ForceStop(e.Id));
-        });
+            OnReport = e =>
+            {
+                if (e.Scripts.Count(s => s.Status == ScriptStatus.Running) != 2 || stopped) return;
+                stopped = true;
+                _ = Task.Run(() => prompts.Pass.ForceStop());
+            },
+        };
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"), progress).WaitAsync(TimeSpan.FromSeconds(5));
+        var execution = await prompts.Started(runner.Start(job.Id, prompts)).Completion.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal([(ScriptStatus.Failed, Script.ForceStopped), (ScriptStatus.Failed, Script.ForceStopped), (ScriptStatus.Cancelled, null)],
             execution!.Scripts.Select(s => (s.Status, s.Error)));
@@ -153,7 +160,7 @@ public sealed class FailureTests : IDisposable
         target.RollbackError = new TimeoutException("The rollback timed out.");
         var (runner, job) = DevJob(threads: 1, stopOnFailure: false);
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal([(ScriptStatus.Failed, "The rollback timed out."), (ScriptStatus.Failed, "The rollback timed out.")],
             execution!.Scripts.Select(s => (s.Status, s.Error)));
@@ -168,18 +175,21 @@ public sealed class FailureTests : IDisposable
         workspace.Script("a.sql", "select 'a'");
         workspace.Script("b.sql", "select 'b'");
         var (runner, job) = DevJob(threads: 1);
-        var progress = new Reports(e =>
+        var prompts = new FakePassPrompts
         {
-            if (e.Scripts[0].Status == ScriptStatus.Running) throw new TimeoutException("The screen did not answer.");
-        });
+            OnReport = e =>
+            {
+                if (e.Scripts[0].Status == ScriptStatus.Running) throw new TimeoutException("The screen did not answer.");
+            },
+        };
 
-        await Assert.ThrowsAsync<TimeoutException>(() => runner.StartAsync(job.Id, Password("pw"), progress));
+        await Assert.ThrowsAsync<TimeoutException>(() => runner.Start(job.Id, prompts).Completion);
 
         var saved = workspace.Runner(target).GetExecution(runner.LastExecution(job.Id)!.Id)!;
         Assert.Equal([(ScriptStatus.Failed, "The screen did not answer."), (ScriptStatus.Cancelled, null)], saved.Scripts.Select(s => (s.Status, s.Error)));
         Assert.Equal((ExecutionResult.Failed, ExecutionResult.Failed), (saved.Result, saved.Passes.Single().Result));
         Assert.Equal("The Pass stopped on an unexpected error. The screen did not answer.", runner.LastError(job.Id));
-        await runner.StartAsync(job.Id, Password("pw")); // the Job is free again
+        await runner.Start(job.Id, new FakePassPrompts()).Completion; // the Job is free again
     }
 
     [Fact]
@@ -187,14 +197,17 @@ public sealed class FailureTests : IDisposable
     {
         workspace.Script("a.sql", "select 'a'");
         var (runner, job) = DevJob(threads: 1);
-        using var stop = new CancellationTokenSource();
-
-        // The Sign in dialog stays open: the stop does not wait for it.
-        var execution = await runner.StartAsync(job.Id, _ =>
+        FakePassPrompts prompts = null!;
+        prompts = new FakePassPrompts
         {
-            stop.Cancel();
-            return new TaskCompletionSource<string?>().Task;
-        }, cancellationToken: stop.Token).WaitAsync(TimeSpan.FromSeconds(10));
+            OnAskPassword = _ =>
+            {
+                prompts.Pass.Cancel();
+                return new TaskCompletionSource<string?>().Task; // the Sign in dialog stays open: the stop does not wait for it
+            },
+        };
+
+        var execution = await prompts.Started(runner.Start(job.Id, prompts)).Completion.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Null(execution);
         Assert.Null(runner.LastExecution(job.Id));
@@ -208,14 +221,14 @@ public sealed class FailureTests : IDisposable
         workspace.Script("a.sql", "select 'a'");
         workspace.Script("b.sql", "select 'b'");
         var (runner, job) = DevJob(threads: 1);
-        using var stop = new CancellationTokenSource();
+        var prompts = new FakePassPrompts();
         target.ParseError = _ =>
         {
-            stop.Cancel();
+            prompts.Pass.Cancel();
             return null;
         };
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"), cancellationToken: stop.Token);
+        var execution = await prompts.Started(runner.Start(job.Id, prompts)).Completion;
 
         Assert.Null(execution);
         Assert.Single(target.Parsed); // b is not checked
@@ -229,15 +242,19 @@ public sealed class FailureTests : IDisposable
         workspace.Script("a.sql", "select 'a'");
         target.BatchError = _ => "Deploy check failed";
         var (runner, job) = DevJob(threads: 1);
-        var first = await runner.StartAsync(job.Id, Password("pw"));
+        var first = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         target.Executed.Clear();
-        using var stop = new CancellationTokenSource();
-
-        var resumed = await runner.ResumeAsync(first!.Id, _ =>
+        FakePassPrompts prompts = null!;
+        prompts = new FakePassPrompts
         {
-            stop.Cancel();
-            return Task.FromResult<string?>("pw");
-        }, cancellationToken: stop.Token);
+            OnAskPassword = _ =>
+            {
+                prompts.Pass.Cancel();
+                return Task.FromResult<string?>("pw");
+            },
+        };
+
+        var resumed = await prompts.Started(runner.Resume(first!.Id, prompts)).Completion;
 
         Assert.Null(resumed);
         Assert.Single(runner.GetExecution(first.Id)!.Passes);
@@ -250,10 +267,10 @@ public sealed class FailureTests : IDisposable
         workspace.Script("a.sql", "select 'a'");
         workspace.Script("b.sql", "select 'b'");
         var (runner, job) = DevJob(threads: 2);
-        using var stop = new CancellationTokenSource();
-        var progress = new Reports(_ => stop.Cancel()); // the first report comes when the Pass is recorded
+        FakePassPrompts prompts = null!;
+        prompts = new FakePassPrompts { OnReport = _ => prompts.Pass.Cancel() }; // the first report comes when the Pass is recorded
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"), progress, cancellationToken: stop.Token);
+        var execution = await prompts.Started(runner.Start(job.Id, prompts)).Completion;
 
         Assert.Equal([ScriptStatus.Cancelled, ScriptStatus.Cancelled], execution!.Scripts.Select(s => s.Status));
         Assert.Empty(target.Executed);
@@ -266,17 +283,5 @@ public sealed class FailureTests : IDisposable
         runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = threads, StopOnFailure = stopOnFailure });
         var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         return (runner, runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder));
-    }
-
-    /// <summary>Collects progress reports in order and lets a test react to each one.</summary>
-    private sealed class Reports(Action<Execution>? onReport = null) : IProgress<Execution>
-    {
-        public List<Execution> Snapshots { get; } = [];
-
-        public void Report(Execution value)
-        {
-            lock (Snapshots) Snapshots.Add(value);
-            onReport?.Invoke(value);
-        }
     }
 }

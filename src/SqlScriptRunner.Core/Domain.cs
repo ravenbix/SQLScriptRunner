@@ -59,7 +59,7 @@ public enum PassKind { Start, Resume, RerunSelected }
 /// <param name="Pass">The number of the Pass that made this Attempt.</param>
 /// <param name="Messages">
 /// PRINT, informational messages and row counts, one per line, at most 1 MB. Set when the Attempt finishes; while it runs, see
-/// <see cref="ScriptRunner.RunningMessages"/>.
+/// <see cref="ActivePass.Messages"/>.
 /// </param>
 /// <param name="EarlierAttempts">The Script's Attempts in earlier Passes, oldest first, without their messages.</param>
 /// <param name="Reason">Why the Script failed; null unless it is Failed. <see cref="Error"/> is the text for the reason.</param>

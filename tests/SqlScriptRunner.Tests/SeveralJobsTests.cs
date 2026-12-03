@@ -1,6 +1,5 @@
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -42,7 +41,7 @@ public sealed class SeveralJobsTests : IDisposable
     /// <summary>Starts the first Job and waits until its Script runs.</summary>
     private async Task<Task<Execution?>> StartFirstAsync()
     {
-        var pass = runner.StartAsync(first.Id, Password("pw"));
+        var pass = runner.Start(first.Id, new FakePassPrompts()).Completion;
         await holding.Task.WaitAsync(TimeSpan.FromSeconds(10));
         return pass;
     }
@@ -52,7 +51,7 @@ public sealed class SeveralJobsTests : IDisposable
     {
         var running = await StartFirstAsync();
 
-        var other = await runner.StartAsync(second.Id, Password("pw"));
+        var other = await runner.Start(second.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(ExecutionResult.Succeeded, other!.Result);
         Assert.False(running.IsCompleted);
@@ -67,11 +66,14 @@ public sealed class SeveralJobsTests : IDisposable
         var running = await StartFirstAsync();
         string? warning = null;
 
-        var other = await runner.StartAsync(second.Id, Password("pw"), confirmSameTarget: w =>
+        var other = await runner.Start(second.Id, new FakePassPrompts
         {
-            warning = w;
-            return Task.FromResult(false);
-        });
+            OnConfirmSameTarget = w =>
+            {
+                warning = w;
+                return Task.FromResult(false);
+            },
+        }).Completion;
 
         Assert.Null(other);
         Assert.Equal("The Job Release 43 has a Pass in progress on the same Target, sql01, AppDb.", warning);
@@ -86,13 +88,17 @@ public sealed class SeveralJobsTests : IDisposable
     {
         second = runner.UpdateJob(second with { Database = "AppDb" });
         var running = await StartFirstAsync();
-        using var stop = new CancellationTokenSource();
-
-        var other = await runner.StartAsync(second.Id, Password("pw"), confirmSameTarget: _ =>
+        FakePassPrompts prompts = null!;
+        prompts = new FakePassPrompts
         {
-            stop.Cancel();
-            return new TaskCompletionSource<bool>().Task; // the warning stays open
-        }, cancellationToken: stop.Token).WaitAsync(TimeSpan.FromSeconds(10));
+            OnConfirmSameTarget = _ =>
+            {
+                prompts.Pass.Cancel();
+                return new TaskCompletionSource<bool>().Task; // the warning stays open
+            },
+        };
+
+        var other = await prompts.Started(runner.Start(second.Id, prompts)).Completion.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Null(other);
         Assert.Null(runner.LastExecution(second.Id));
@@ -109,7 +115,7 @@ public sealed class SeveralJobsTests : IDisposable
         var running = await StartFirstAsync();
         var warned = false;
 
-        var other = await runner.StartAsync(second.Id, Password("pw"), confirmSameTarget: _ => Task.FromResult(warned = true));
+        var other = await runner.Start(second.Id, new FakePassPrompts { OnConfirmSameTarget = _ => Task.FromResult(warned = true) }).Completion;
 
         Assert.True(warned);
         Assert.Equal(ExecutionResult.Succeeded, other!.Result);
@@ -122,7 +128,7 @@ public sealed class SeveralJobsTests : IDisposable
     {
         var running = await StartFirstAsync();
 
-        var other = await runner.StartAsync(second.Id, Password("pw"), confirmSameTarget: _ => throw new InvalidOperationException("warned"));
+        var other = await runner.Start(second.Id, new FakePassPrompts { OnConfirmSameTarget = _ => throw new InvalidOperationException("warned") }).Completion;
 
         Assert.Equal(ExecutionResult.Succeeded, other!.Result);
         release.SetResult();
@@ -134,14 +140,17 @@ public sealed class SeveralJobsTests : IDisposable
     {
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var password = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var signingIn = runner.StartAsync(first.Id, _ =>
+        var signingIn = runner.Start(first.Id, new FakePassPrompts
         {
-            asked.SetResult();
-            return password.Task;
-        });
+            OnAskPassword = _ =>
+            {
+                asked.SetResult();
+                return password.Task;
+            },
+        }).Completion;
         await asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => runner.StartAsync(first.Id, Password("pw")));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => runner.Start(first.Id, new FakePassPrompts()).Completion);
         Assert.Throws<InvalidOperationException>(() => runner.DeleteJob(first.Id));
 
         password.SetResult(null); // the user cancels the Sign in dialog

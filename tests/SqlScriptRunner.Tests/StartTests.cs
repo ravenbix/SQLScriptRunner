@@ -1,6 +1,5 @@
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -19,7 +18,7 @@ public sealed class StartTests : IDisposable
         workspace.Script("notes.txt", "not a script");
         var (runner, job) = DevJob();
 
-        var execution = await runner.StartAsync(job.Id, Password("s3cret"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts("s3cret")).Completion;
 
         Assert.NotNull(execution);
         Assert.Equal(ExecutionResult.Succeeded, execution.Result);
@@ -35,15 +34,15 @@ public sealed class StartTests : IDisposable
         workspace.Script("a.sql", "select 1");
         workspace.Script("b.sql", "select 2");
         var (runner, job) = DevJob();
-        var progress = new Reports();
+        var prompts = new FakePassPrompts();
 
-        await runner.StartAsync(job.Id, Password("pw"), progress);
+        await runner.Start(job.Id, prompts).Completion;
 
         string[] StatusesOf(int script) =>
-            progress.Snapshots.Select(e => e.Scripts[script].Status.ToString()).Distinct().ToArray();
+            prompts.Reports.Select(e => e.Scripts[script].Status.ToString()).Distinct().ToArray();
         Assert.Equal(["Queued", "Running", "Succeeded"], StatusesOf(0));
         Assert.Equal(["Queued", "Running", "Succeeded"], StatusesOf(1));
-        var running = progress.Snapshots.First(e => e.Scripts[1].Status == ScriptStatus.Running);
+        var running = prompts.Reports.First(e => e.Scripts[1].Status == ScriptStatus.Running);
         Assert.Equal(ScriptStatus.Succeeded, running.Scripts[0].Status);
     }
 
@@ -53,11 +52,11 @@ public sealed class StartTests : IDisposable
         workspace.Script("a.sql", "select 1");
         target.ServerName = _ => "SQL01\\PROD";
         var (runner, job) = DevJob();
-        var progress = new Reports();
+        var prompts = new FakePassPrompts();
 
-        await runner.StartAsync(job.Id, Password("pw"), progress);
+        await runner.Start(job.Id, prompts).Completion;
 
-        var first = progress.Snapshots[0];
+        var first = prompts.Reports[0];
         Assert.Equal(("Dev", "sql01", "AppDb", 1), (first.Connection.Name, first.Connection.Server, first.Database, first.Number));
         Assert.Equal(ScriptStatus.Queued, first.Scripts[0].Status);
         Assert.Null(first.Result);
@@ -74,7 +73,7 @@ public sealed class StartTests : IDisposable
         target.BatchError = sql => sql.Contains("missing") ? "Invalid object name 'missing'." : null;
         var (runner, job) = DevJob();
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(ExecutionResult.Failed, execution!.Result);
         Assert.Equal(("a.sql", ScriptStatus.Failed, "Line 1 (batch 1): Invalid object name 'missing'."),
@@ -88,8 +87,8 @@ public sealed class StartTests : IDisposable
         workspace.Script("a.sql", "select 1");
         var (runner, job) = DevJob();
 
-        await runner.StartAsync(job.Id, Password("pw"));
-        var second = await runner.StartAsync(job.Id, Password("pw"));
+        await runner.Start(job.Id, new FakePassPrompts()).Completion;
+        var second = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(2, second!.Number);
         Assert.Equal(second.Id, runner.LastExecution(job.Id)?.Id);
@@ -101,13 +100,13 @@ public sealed class StartTests : IDisposable
         workspace.Script("a.sql", "select 1");
         target.ConnectError = t => t.Password == "wrong" ? "Login failed for user 'deployer'." : null;
         var (runner, job) = DevJob();
-        var progress = new Reports();
+        var prompts = new FakePassPrompts("wrong");
 
-        var error = await Assert.ThrowsAsync<TargetConnectionException>(() => runner.StartAsync(job.Id, Password("wrong"), progress));
+        var error = await Assert.ThrowsAsync<TargetConnectionException>(() => runner.Start(job.Id, prompts).Completion);
 
         Assert.Equal("Login failed for user 'deployer'.", error.Message);
         Assert.Empty(target.Executed);
-        Assert.Empty(progress.Snapshots);
+        Assert.Empty(prompts.Reports);
         Assert.Null(runner.LastExecution(job.Id));
     }
 
@@ -118,7 +117,7 @@ public sealed class StartTests : IDisposable
         var (runner, job) = DevJob();
         Connection? asked = null;
 
-        var execution = await runner.StartAsync(job.Id, c => { asked = c; return Task.FromResult<string?>(null); });
+        var execution = await runner.Start(job.Id, new FakePassPrompts { OnAskPassword = c => { asked = c; return Task.FromResult<string?>(null); } }).Completion;
 
         Assert.Null(execution);
         Assert.Equal("Dev", asked?.Name);
@@ -133,7 +132,7 @@ public sealed class StartTests : IDisposable
         var asked = false;
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            runner.StartAsync(job.Id, _ => { asked = true; return Task.FromResult<string?>("pw"); }));
+            runner.Start(job.Id, new FakePassPrompts { OnAskPassword = _ => { asked = true; return Task.FromResult<string?>("pw"); } }).Completion);
 
         Assert.Equal("No script matches the file pattern *.sql.", error.Message);
         Assert.False(asked);
@@ -149,7 +148,7 @@ public sealed class StartTests : IDisposable
         var (runner, job) = DevJob();
         runner.UpdateJob(job with { FilePattern = "*.sql;*.txt", Exclusions = [@"10_tables\old.sql", "10_tables/notes.txt"] });
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(["10_tables/t.sql", "2_views/v.sql"], execution!.Scripts.Select(s => s.Path));
         Assert.Equal(["select 10", "select 2"], target.Executed.Select(e => e.Sql));
@@ -162,7 +161,7 @@ public sealed class StartTests : IDisposable
         var (runner, job) = DevJob();
         runner.UpdateJob(job with { FilePattern = "a.sql", Exclusions = ["a.sql"] });
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.StartAsync(job.Id, Password("pw")));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.Start(job.Id, new FakePassPrompts()).Completion);
 
         Assert.Equal("No script matches the file pattern a.sql.", error.Message);
     }
@@ -178,7 +177,7 @@ public sealed class StartTests : IDisposable
         };
         var (runner, job) = DevJob();
 
-        var execution = await runner.StartAsync(job.Id, Password("pw"));
+        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(["a.sql"], execution!.Scripts.Select(s => s.Path));
         Assert.Equal(["a.sql"], runner.GetExecution(execution.Id)!.Scripts.Select(s => s.Path));
@@ -193,7 +192,7 @@ public sealed class StartTests : IDisposable
         var connection = runner.AddConnection("Docker", "localhost,1433", "sa", "AppDb", trustServerCertificate: true);
         var job = runner.AddJob("Local", connection.Id, "AppDb", workspace.ScriptFolder);
 
-        await runner.StartAsync(job.Id, Password("pw"));
+        await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.True(Assert.Single(target.Executed).Target.TrustServerCertificate);
     }
@@ -207,13 +206,5 @@ public sealed class StartTests : IDisposable
         runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = 1, StopOnFailure = false });
         var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         return (runner, runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder));
-    }
-
-    /// <summary>Collects progress reports synchronously, in order.</summary>
-    private sealed class Reports : IProgress<Execution>
-    {
-        public List<Execution> Snapshots { get; } = [];
-
-        public void Report(Execution value) => Snapshots.Add(value);
     }
 }

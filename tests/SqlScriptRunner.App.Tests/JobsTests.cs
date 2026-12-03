@@ -1,6 +1,7 @@
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using SqlScriptRunner.Core;
+using SqlScriptRunner.Tests.Fakes;
 
 namespace SqlScriptRunner.App.Tests;
 
@@ -112,8 +113,8 @@ public sealed class JobsTests : IDisposable
     {
         ViewModel();
         var job = screens.Runner.Jobs().Single();
-        await screens.Runner.StartAsync(job.Id, _ => Task.FromResult<string?>("pw"));
-        await screens.Runner.StartAsync(job.Id, _ => Task.FromResult<string?>("pw"));
+        await screens.Runner.Start(job.Id, new FakePassPrompts()).Completion;
+        await screens.Runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         var reopened = new MainViewModel(screens.Runner).SelectedJob!;
 

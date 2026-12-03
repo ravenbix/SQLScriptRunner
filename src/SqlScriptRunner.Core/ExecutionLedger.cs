@@ -65,6 +65,9 @@ internal sealed class ExecutionLedger(Store store, TimeProvider time)
 
     public void DismissError(long jobId) => store.SetLastError(jobId, null);
 
+    /// <summary>The Job's kept error, or null.</summary>
+    public string? LastError(long jobId) => store.LastError(jobId);
+
     private static string Scripts(int count) => $"{count} Script{(count == 1 ? "" : "s")}";
 
     /// <summary>

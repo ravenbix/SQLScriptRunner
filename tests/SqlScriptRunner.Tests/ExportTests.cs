@@ -1,6 +1,5 @@
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -57,7 +56,7 @@ public sealed class ExportTests : IDisposable
         var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         runner.UpdateConnection(connection with { PasswordRemembered = true }, "s3cret-pw");
         var job = runner.AddJob("Release 43", connection.Id, "AppDb", mine.ScriptFolder);
-        await runner.StartAsync(job.Id, Password("s3cret-pw"));
+        await runner.Start(job.Id, new FakePassPrompts("s3cret-pw")).Completion;
 
         var file = ExportAll(runner);
 
@@ -71,11 +70,14 @@ public sealed class ExportTests : IDisposable
         Assert.False(Assert.Single(other.Connections()).PasswordRemembered);
         Assert.Null(other.LastExecution(imported.Id));
         var asked = new List<string>();
-        await other.StartAsync(imported.Id, c =>
+        await other.Start(imported.Id, new FakePassPrompts
         {
-            asked.Add(c.Login);
-            return Task.FromResult<string?>("pw");
-        });
+            OnAskPassword = c =>
+            {
+                asked.Add(c.Login);
+                return Task.FromResult<string?>("pw");
+            },
+        }).Completion;
         Assert.Equal(["deployer"], asked);
     }
 

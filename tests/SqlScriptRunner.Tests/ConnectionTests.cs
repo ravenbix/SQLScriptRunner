@@ -16,11 +16,11 @@ public sealed class ConnectionTests : IDisposable
     {
         workspace.Script("a.sql", "select 1");
         var (runner, job) = DevJob();
-        var before = await runner.StartAsync(job.Id, TempWorkspace.Password("pw"));
+        var before = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         var connection = runner.Connections().Single();
 
         runner.UpdateConnection(connection with { Name = "Dev 2", Server = "sql09", Login = "admin", DefaultDatabase = "OtherDb", TrustServerCertificate = true });
-        var after = await runner.StartAsync(job.Id, TempWorkspace.Password("pw"));
+        var after = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         var reopened = workspace.Runner(target);
         Assert.Equal([new Connection(connection.Id, "Dev 2", "sql09", "admin", "OtherDb", true)], reopened.Connections());

@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -193,6 +192,6 @@ public sealed class BatchTests : IDisposable
         runner.SaveGlobalDefaults(new Settings(Threads: 1, StopOnFailure: false, ValidateBeforeRunning: false));
         var connection = runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
         var job = runner.AddJob("Release 43", connection.Id, "AppDb", workspace.ScriptFolder);
-        return (await runner.StartAsync(job.Id, Password("pw")))!;
+        return (await runner.Start(job.Id, new FakePassPrompts()).Completion)!;
     }
 }

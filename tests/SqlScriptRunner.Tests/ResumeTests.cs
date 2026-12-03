@@ -1,6 +1,5 @@
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
-using static SqlScriptRunner.Tests.TempWorkspace;
 
 namespace SqlScriptRunner.Tests;
 
@@ -21,14 +20,14 @@ public sealed class ResumeTests : IDisposable
         target.BatchError = sql => broken && sql == "select 'b'" ? "Deploy check failed" : null;
         target.ServerLogin = _ => "deploy_svc";
         var (runner, job) = DevJob();
-        var first = await runner.StartAsync(job.Id, Password("pw"));
+        var first = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         Assert.Equal([ScriptStatus.Succeeded, ScriptStatus.Failed, ScriptStatus.Cancelled], first!.Scripts.Select(s => s.Status));
         broken = false;
         target.Executed.Clear();
 
         var restarted = workspace.Runner(target);
         var loaded = restarted.LastExecution(job.Id)!;
-        var execution = await restarted.ResumeAsync(loaded.Id, Password("pw"));
+        var execution = await restarted.Resume(loaded.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(["select 'b'", "select 'c'"], target.Executed.Select(e => e.Sql));
         Assert.Equal([(ScriptStatus.Succeeded, 1), (ScriptStatus.Succeeded, 2), (ScriptStatus.Succeeded, 2)],
@@ -56,12 +55,12 @@ public sealed class ResumeTests : IDisposable
             workspace.Script($"{name}.sql", $"select '{name}'");
         target.BatchError = sql => sql is "select 'b'" or "select 'c'" ? "Deploy check failed" : null;
         var (runner, job) = DevJob(stopOnFailure: false);
-        var first = await runner.StartAsync(job.Id, Password("pw"));
+        var first = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         target.Executed.Clear();
 
         // a succeeded, so it is not rerun; d is not chosen.
-        var second = await runner.RerunSelectedAsync(first!.Id, ["a.sql", "c.sql"], Password("pw"));
-        var third = await runner.RerunSelectedAsync(first.Id, ["c.sql"], Password("pw"));
+        var second = await runner.RerunSelected(first!.Id, ["a.sql", "c.sql"], new FakePassPrompts()).Completion;
+        var third = await runner.RerunSelected(first.Id, ["c.sql"], new FakePassPrompts()).Completion;
 
         Assert.Equal(["select 'c'", "select 'c'"], target.Executed.Select(e => e.Sql));
         Assert.Equal([PassKind.Start, PassKind.RerunSelected, PassKind.RerunSelected], third!.Passes.Select(p => p.Kind));
@@ -79,7 +78,7 @@ public sealed class ResumeTests : IDisposable
         workspace.Script("b.sql", "select 'b'");
         target.BatchError = _ => "Deploy check failed";
         var (runner, job) = DevJob(threads: 1, stopOnFailure: false);
-        var first = await runner.StartAsync(job.Id, Password("pw"));
+        var first = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         target.BatchError = _ => null;
         target.Executed.Clear();
         workspace.Script("c.sql", "select 'c'");
@@ -87,7 +86,7 @@ public sealed class ResumeTests : IDisposable
         runner.UpdateJob(job with { ConnectionId = other.Id, Database = "Other", FilePattern = "c.sql" });
         runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = 8, StopOnFailure = true });
 
-        var execution = await runner.ResumeAsync(first!.Id, Password("pw"));
+        var execution = await runner.Resume(first!.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal(["select 'a'", "select 'b'"], target.Executed.Select(e => e.Sql));
         Assert.All(target.Executed, e => Assert.Equal(new Target("sql01", "AppDb", "deployer", "pw"), e.Target));
@@ -102,10 +101,10 @@ public sealed class ResumeTests : IDisposable
         target.BatchError = _ => "Deploy check failed";
         var (runner, job) = DevJob();
         runner.SaveGlobalDefaults(runner.GlobalDefaults() with { ValidateBeforeRunning = false });
-        var first = await runner.StartAsync(job.Id, Password("pw"));
+        var first = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         File.Delete(Path.Combine(workspace.ScriptFolder, "a.sql"));
 
-        var execution = await runner.ResumeAsync(first!.Id, Password("pw"));
+        var execution = await runner.Resume(first!.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal((ScriptStatus.Failed, $"File not found: {Path.Combine(workspace.ScriptFolder, "a.sql")}"),
             (execution!.Scripts[0].Status, execution.Scripts[0].Error));
@@ -118,10 +117,10 @@ public sealed class ResumeTests : IDisposable
         target.BatchError = _ => "Deploy check failed";
         var (runner, job) = DevJob();
         var asked = 0;
-        var first = await runner.StartAsync(job.Id, _ => { asked++; return Task.FromResult<string?>("pw"); });
+        var first = await runner.Start(job.Id, new FakePassPrompts { OnAskPassword = _ => { asked++; return Task.FromResult<string?>("pw"); } }).Completion;
         target.Executed.Clear();
 
-        var execution = await runner.ResumeAsync(first!.Id, _ => { asked++; return Task.FromResult<string?>(null); });
+        var execution = await runner.Resume(first!.Id, new FakePassPrompts { OnAskPassword = _ => { asked++; return Task.FromResult<string?>(null); } }).Completion;
 
         Assert.Null(execution);
         Assert.Equal(2, asked);
@@ -134,17 +133,17 @@ public sealed class ResumeTests : IDisposable
     {
         workspace.Script("a.sql", "select 'a'");
         var (runner, job) = DevJob();
-        var succeeded = await runner.StartAsync(job.Id, Password("pw"));
+        var succeeded = await runner.Start(job.Id, new FakePassPrompts()).Completion;
         target.BatchError = _ => "Deploy check failed";
-        var failed = await runner.StartAsync(job.Id, Password("pw"));
-        var older = await runner.StartAsync(job.Id, Password("pw"));
-        var latest = await runner.StartAsync(job.Id, Password("pw"));
+        var failed = await runner.Start(job.Id, new FakePassPrompts()).Completion;
+        var older = await runner.Start(job.Id, new FakePassPrompts()).Completion;
+        var latest = await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Equal([1, 2, 3, 4], new[] { succeeded, failed, older, latest }.Select(e => e!.Number));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => runner.ResumeAsync(older!.Id, Password("pw")));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => runner.RerunSelectedAsync(latest!.Id, ["missing.sql"], Password("pw")));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => runner.Resume(older!.Id, new FakePassPrompts()).Completion);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => runner.RerunSelected(latest!.Id, ["missing.sql"], new FakePassPrompts()).Completion);
         Assert.Single(runner.GetExecution(older!.Id)!.Passes);
-        Assert.NotNull(await runner.ResumeAsync(latest!.Id, Password("pw")));
+        Assert.NotNull(await runner.Resume(latest!.Id, new FakePassPrompts()).Completion);
     }
 
     private (ScriptRunner Runner, Job Job) DevJob(int threads = 1, bool stopOnFailure = true)

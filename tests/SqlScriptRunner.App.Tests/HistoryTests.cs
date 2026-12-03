@@ -4,6 +4,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using SqlScriptRunner.Core;
+using SqlScriptRunner.Tests.Fakes;
 
 namespace SqlScriptRunner.App.Tests;
 
@@ -26,18 +27,16 @@ public sealed class HistoryTests : IDisposable
         screens.Runner.RememberPassword(connection.Id, "pw");
         var job = screens.Runner.AddJob("Release 44", connection.Id, "Sales", folder);
         screens.Target.BatchError = sql => sql == "select 2" ? "Invalid object name 'dbo.missing'." : null;
-        var first = await screens.Runner.StartAsync(job.Id, Password);
+        var first = await screens.Runner.Start(job.Id, new FakePassPrompts()).Completion;
         screens.Target.BatchError = _ => null;
-        await screens.Runner.ResumeAsync(first!.Id, Password);
+        await screens.Runner.Resume(first!.Id, new FakePassPrompts()).Completion;
         screens.Target.BatchError = sql => sql == "select 3" ? "Could not find stored procedure 'dbo.p'." : null;
-        await screens.Runner.StartAsync(job.Id, Password);
+        await screens.Runner.Start(job.Id, new FakePassPrompts()).Completion;
         screens.Target.BatchError = _ => null;
-        await screens.Runner.StartAsync(job.Id, Password);
+        await screens.Runner.Start(job.Id, new FakePassPrompts()).Completion;
         var viewModel = new MainViewModel(screens.Runner) { AskConfirm = Confirm(true) };
         return (viewModel, viewModel.SelectedJob!);
     }
-
-    private static Task<string?> Password(Connection _) => Task.FromResult<string?>("pw");
 
     private Func<string, Task<bool>> Confirm(bool answer) => question =>
     {

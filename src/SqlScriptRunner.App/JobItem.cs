@@ -7,7 +7,7 @@ using SqlScriptRunner.Core;
 namespace SqlScriptRunner.App;
 
 /// <summary>A Job in the job list, with its Setup form, the Execution that the Execution tab shows, and its History.</summary>
-public sealed partial class JobItem : SaveBarScreen<Job>
+public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 {
     private readonly MainViewModel owner;
     private readonly Editor<Job> editor;
@@ -16,8 +16,8 @@ public sealed partial class JobItem : SaveBarScreen<Job>
     // Made on first Start, so a JobItem built off the UI thread does not tie the dispatcher to that thread.
     private DispatcherTimer? clock;
 
-    // The newest progress report that is not shown yet. The core writes it from its threads; the clock takes it.
-    private Execution? latest;
+    // The newest progress report of the Active pass that is shown, so the clock shows each report once.
+    private Execution? shownReport;
 
     private int running, queued, succeeded, failed, cancelled;
 
@@ -318,13 +318,16 @@ public sealed partial class JobItem : SaveBarScreen<Job>
     [NotifyPropertyChangedFor(nameof(VisibleScripts))]
     public partial IReadOnlyList<ScriptItem> Scripts { get; private set; } = [];
 
-    /// <summary>True from Start, Resume or Rerun selected until the Pass ends, including while the password is asked.</summary>
+    /// <summary>The Pass from Start, Resume or Rerun selected until it ends, including while the password is asked; else null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StartTip), nameof(DeleteTip), nameof(ResumeTip), nameof(RerunSelectedTip), nameof(CancelTip),
-        nameof(ForceStopTip))]
+    [NotifyPropertyChangedFor(nameof(Starting), nameof(StartTip), nameof(DeleteTip), nameof(ResumeTip), nameof(RerunSelectedTip),
+        nameof(CancelTip), nameof(ForceStopTip))]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand), nameof(ResumeCommand), nameof(RerunSelectedCommand),
         nameof(CancelCommand), nameof(ForceStopCommand))]
-    public partial bool Starting { get; private set; }
+    internal partial ActivePass? Pass { get; private set; }
+
+    /// <summary>True from Start, Resume or Rerun selected until the Pass ends, including while the password is asked.</summary>
+    public bool Starting => Pass is not null;
 
     public bool HasExecution => Execution is not null;
     public string ExecutionTitle => $"Execution {Execution?.Number}";
@@ -436,8 +439,8 @@ public sealed partial class JobItem : SaveBarScreen<Job>
     {
         if (!await owner.AskConfirm(CancelQuestion) || !CanCancel()) return;
         StopRequest = Cancelling;
-        var stop = passStop;
-        await Task.Run(() => stop?.Cancel()); // the core cancels a recorded Pass like Cancel
+        var pass = Pass;
+        await Task.Run(() => pass?.Cancel());
     }
 
     [RelayCommand(CanExecute = nameof(CanForceStop))]
@@ -447,21 +450,20 @@ public sealed partial class JobItem : SaveBarScreen<Job>
         await ForceStopNowAsync();
     }
 
-    /// <summary>Stops a Pass that has not recorded its Execution yet, so no Script starts; else force stops it.</summary>
+    /// <summary>Force stops the Pass: see <see cref="ActivePass.ForceStop"/>.</summary>
     private async Task ForceStopNowAsync()
     {
         StopRequest = ForceStopping;
-        var stop = passStop;
-        await Task.Run(() => stop?.Cancel());
-        // Read after the stop: a Pass recorded before it has reported its Execution by then, and one recorded after it starts no Script.
-        if ((Volatile.Read(ref latest) ?? current) is { Result: null } execution) await Task.Run(() => owner.Runner.ForceStop(execution.Id));
+        var pass = Pass;
+        await Task.Run(() => pass?.ForceStop());
     }
 
     /// <summary>Force stops the Pass, also one that is still signing in, and completes when it has ended. For closing the app.</summary>
     internal async Task ForceStopForCloseAsync()
     {
+        var pass = Pass;
         await ForceStopNowAsync();
-        if (passTask is { } pass) await ((Task)pass).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (pass is not null) await ((Task)pass.Completion).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     /// <summary>Stops the Validation in progress, if any. For closing the app: a Validation changes nothing, so it stops without a question.</summary>
@@ -517,8 +519,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>
     /// <summary>Shows the messages so far of the selected Script while it runs.</summary>
     private void ShowRunningMessages()
     {
-        if (Execution is { } execution && SelectedScript is { Script.Status: ScriptStatus.Running } script
-            && owner.Runner.RunningMessages(execution.Id, script.Script.Path) is { } messages)
+        if (SelectedScript is { Script.Status: ScriptStatus.Running } script && Pass?.Messages(script.Script.Path) is { } messages)
             script.Messages = messages;
     }
 
@@ -548,7 +549,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>
     private async Task Start()
     {
         if (!await owner.ConfirmUnsavedAsync() || !CanStart()) return; // a saved folder can be missing
-        await RunPassAsync((askPassword, progress, confirm, stop) => owner.Runner.StartAsync(Job.Id, askPassword, progress, confirm, stop));
+        await RunPassAsync(() => owner.Runner.Start(Job.Id, this));
     }
 
     // Resume and Rerun selected: only on the most recent Execution, which is the one shown, after it has Failed or Cancelled Scripts.
@@ -581,7 +582,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>
     {
         if (!await owner.ConfirmUnsavedAsync() || !CanRerun()) return;
         var id = Execution!.Id;
-        await RunPassAsync((askPassword, progress, confirm, stop) => owner.Runner.ResumeAsync(id, askPassword, progress, confirm, stop));
+        await RunPassAsync(() => owner.Runner.Resume(id, this));
     }
 
     /// <summary>Asks about unsaved changes first (US-14), then reruns the selected Failed and Cancelled Scripts.</summary>
@@ -590,45 +591,36 @@ public sealed partial class JobItem : SaveBarScreen<Job>
     {
         if (!await owner.ConfirmUnsavedAsync() || !CanRerunSelected()) return;
         var (id, paths) = (Execution!.Id, RerunPaths);
-        await RunPassAsync((askPassword, progress, confirm, stop) => owner.Runner.RerunSelectedAsync(id, paths, askPassword, progress, confirm, stop));
+        await RunPassAsync(() => owner.Runner.RerunSelected(id, paths, this));
     }
-
-    // The Pass that runs now, from its start until it ends; else null or completed.
-    private Task<Execution?>? passTask;
-
-    // Stops the Pass that runs now: see ScriptRunner.StartAsync. Not disposed: it has no timer, and a stop can come at any moment.
-    private CancellationTokenSource? passStop;
 
     /// <summary>Asks to continue a Pass on the Target of another Job's Active pass.</summary>
     internal static string SameTargetQuestion(string warning) =>
         $"{warning} Scripts of both Jobs can change the database at the same time. Continue this Pass?";
 
-    /// <summary>Opens the Execution tab and runs a Pass, showing its progress.</summary>
-    private async Task RunPassAsync(
-        Func<Func<Connection, Task<string?>>, IProgress<Execution>, Func<string, Task<bool>>, CancellationToken, Task<Execution?>> run)
+    // The core calls the prompts from its threads; the Sign in and same-Target dialogs come back to the UI thread. Progress is not
+    // pushed: the clock shows the Pass's newest report once a tick, however fast Scripts finish.
+    Task<string?> IPassPrompts.AskPassword(Connection connection) => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection));
+
+    Task<bool> IPassPrompts.ConfirmSameTarget(string warning) => Dispatcher.UIThread.InvokeAsync(() => owner.AskConfirm(SameTargetQuestion(warning)));
+
+    /// <summary>Opens the Execution tab and runs a Pass, showing its progress. The core runs it off the UI thread.</summary>
+    private async Task RunPassAsync(Func<ActivePass> start)
     {
         owner.JobTab = MainViewModel.ExecutionTab;
         StopRequest = null;
-        latest = null;
-        var stop = passStop = new CancellationTokenSource();
-        Starting = true;
+        shownReport = null;
+        var pass = Pass = start();
         clock ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => Refresh());
         clock.Start();
-        string? unexpected = null;
         try
         {
-            // The core's file and database work runs off the UI thread; the Sign in and same-Target dialogs come back to it.
-            passTask = Task.Run(() => run(connection => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection)), new Latest(this),
-                warning => Dispatcher.UIThread.InvokeAsync(() => owner.AskConfirm(SameTargetQuestion(warning))), stop.Token));
-            var execution = await passTask;
-            latest = null;
-            if (execution is not null) Show(execution);
+            if (await pass.Completion is { } execution) Show(execution);
         }
         catch (Exception ex)
         {
             // The core keeps the reason on the Job, also of an unexpected error; the Job header shows it below. Invalid Scripts show on
             // the Validate tab.
-            unexpected = ex.Message;
             if (ex is ValidationFailedException failed)
             {
                 Show(failed.Validation);
@@ -638,21 +630,19 @@ public sealed partial class JobItem : SaveBarScreen<Job>
         finally
         {
             clock?.Stop();
-            Starting = false;
-            LastError = owner.Runner.LastError(Job.Id) ?? unexpected;
+            Pass = null;
+            LastError = pass.Error;
             owner.SortJobs(); // a recorded Pass is activity
         }
     }
 
-    /// <summary>Keeps only the newest report, so the UI thread does one update per tick however fast Scripts finish.</summary>
-    private sealed class Latest(JobItem job) : IProgress<Execution>
-    {
-        public void Report(Execution value) => Interlocked.Exchange(ref job.latest, value);
-    }
-
     private void Refresh()
     {
-        if (Interlocked.Exchange(ref latest, null) is { } execution) Show(execution);
+        if (Pass?.Progress is { } report && !ReferenceEquals(report, shownReport))
+        {
+            shownReport = report;
+            Show(report);
+        }
         var now = DateTimeOffset.UtcNow;
         foreach (var script in Scripts)
             if (script.Script.Status == ScriptStatus.Running) script.Tick(now);

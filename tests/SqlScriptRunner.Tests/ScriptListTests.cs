@@ -151,13 +151,13 @@ public sealed class ScriptListTests : IDisposable
         var job = NewJob();
         Assert.Empty(ScriptRunner.NewScripts(["a.sql", "b.sql"], runner.LastExecution(job.Id)));
 
-        await runner.StartAsync(job.Id, TempWorkspace.Password("pw"));
+        await runner.Start(job.Id, new FakePassPrompts()).Completion;
         workspace.Script("b.sql", "select 2");
 
         Assert.Equal(["b.sql"], ScriptRunner.NewScripts(ScriptRunner.ScriptList(job), runner.LastExecution(job.Id)));
         Assert.Empty(ScriptRunner.NewScripts(["A.SQL"], runner.LastExecution(job.Id)));
 
-        await runner.StartAsync(job.Id, TempWorkspace.Password("pw"));
+        await runner.Start(job.Id, new FakePassPrompts()).Completion;
 
         Assert.Empty(ScriptRunner.NewScripts(ScriptRunner.ScriptList(job), runner.LastExecution(job.Id)));
     }
@@ -170,7 +170,7 @@ public sealed class ScriptListTests : IDisposable
         var job = NewJob();
         Assert.Empty(ScriptRunner.PatternNotices(job with { FilePattern = "a.sql" }, runner.LastExecution(job.Id)));
 
-        await runner.StartAsync(job.Id, TempWorkspace.Password("pw"));
+        await runner.Start(job.Id, new FakePassPrompts()).Completion;
         var last = runner.LastExecution(job.Id);
 
         Assert.Empty(ScriptRunner.PatternNotices(job, last));
