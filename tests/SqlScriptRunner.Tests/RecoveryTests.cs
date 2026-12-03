@@ -22,8 +22,8 @@ public sealed class RecoveryTests : IDisposable
 
         var warning = runner.RecoverInterrupted();
 
-        Assert.Equal("SQL Script Runner closed unexpectedly last time. In Release 43 on sql01, 1 Script was marked Failed (Interrupted) " +
-            "and 2 Scripts were marked Cancelled. The interrupted Scripts may be partly applied.", warning);
+        Assert.Equal("1 Script was interrupted and may be partly applied. SQL Script Runner closed unexpectedly last time. In Release 43 on " +
+            "sql01, 1 Script was marked Failed (Interrupted) and 2 Scripts were marked Cancelled.", warning);
         var execution = runner.GetExecution(executionId)!;
         Assert.Equal([(ScriptStatus.Failed, "Interrupted"), (ScriptStatus.Cancelled, null), (ScriptStatus.Cancelled, null)],
             execution.Scripts.Select(s => (s.Status, s.Error)));

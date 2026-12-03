@@ -227,8 +227,8 @@ public sealed class ExecutionLedgerTests : IDisposable
         Assert.Equal([(ScriptStatus.Failed, FailReason.Interrupted, "Interrupted"), (ScriptStatus.Cancelled, null, null), (ScriptStatus.Cancelled, null, null)],
             saved.Scripts.Select(s => (s.Status, s.Reason, s.Error)));
         Assert.Equal((ExecutionResult.Failed, ExecutionResult.Failed), (saved.Result, saved.LatestPass.Result));
-        Assert.Equal("SQL Script Runner closed unexpectedly last time. In Release 43 on SQL01, 1 Script was marked Failed (Interrupted) " +
-            "and 2 Scripts were marked Cancelled. The interrupted Scripts may be partly applied.", warning);
+        Assert.Equal("1 Script was interrupted and may be partly applied. SQL Script Runner closed unexpectedly last time. In Release 43 on " +
+            "SQL01, 1 Script was marked Failed (Interrupted) and 2 Scripts were marked Cancelled.", warning);
         Assert.Equal("Pass 1 of Execution 1 failed: 1 Script failed. First: a.sql", store.LastError(job.Id));
         Assert.Null(Ledger().EndInterrupted()); // nothing left in progress
     }
@@ -240,8 +240,8 @@ public sealed class ExecutionLedgerTests : IDisposable
 
         var warning = Ledger().EndInterrupted();
 
-        Assert.Equal("SQL Script Runner closed unexpectedly last time. In Release 43 on SQL01, 0 Scripts were marked Failed (Interrupted) " +
-            "and 2 Scripts were marked Cancelled.", warning);
+        Assert.Equal("2 Scripts were marked Cancelled. SQL Script Runner closed unexpectedly last time. In Release 43 on SQL01, 0 Scripts " +
+            "were marked Failed (Interrupted) and 2 Scripts were marked Cancelled.", warning);
         Assert.Equal("Pass 1 of Execution 1 was interrupted: 2 Scripts were marked Cancelled.", store.LastError(job.Id));
     }
 

@@ -39,20 +39,23 @@ internal sealed class ExecutionLedger(Store store, TimeProvider time)
     public string? EndInterrupted()
     {
         var lines = new List<string>();
-        var interrupted = 0;
+        var (interrupted, allCancelled) = (0, 0);
         foreach (var id in store.InProgressExecutionIds())
         {
             var record = new PassRecord(this, store.GetExecution(id)!, null);
             var (failed, cancelled) = (record.Execution.Count(ScriptStatus.Running), record.Execution.Count(ScriptStatus.Queued));
             var ended = record.EndInterrupted();
-            interrupted += failed;
+            (interrupted, allCancelled) = (interrupted + failed, allCancelled + cancelled);
             lines.Add($"In {store.Jobs(ended.JobId).Single().Name} on {ended.LatestPass.ServerName}, " +
                 $"{Scripts(failed)} {(failed == 1 ? "was" : "were")} marked Failed (Interrupted) and " +
                 $"{Scripts(cancelled)} {(cancelled == 1 ? "was" : "were")} marked Cancelled.");
         }
         if (lines.Count == 0) return null;
-        return string.Join(" ", ["SQL Script Runner closed unexpectedly last time.", .. lines,
-            .. interrupted > 0 ? ["The interrupted Scripts may be partly applied."] : Array.Empty<string>()]);
+        // What happened to the Scripts comes first: the banner shows one line.
+        var first = interrupted > 0
+            ? $"{Scripts(interrupted)} {(interrupted == 1 ? "was" : "were")} interrupted and may be partly applied."
+            : $"{Scripts(allCancelled)} {(allCancelled == 1 ? "was" : "were")} marked Cancelled.";
+        return string.Join(" ", [first, "SQL Script Runner closed unexpectedly last time.", .. lines]);
     }
 
     /// <summary>
