@@ -27,13 +27,16 @@
                     ToolTip.Tip="Hide this error and clear the Error to review mark in the job list" />
           </Grid>
         </Border>
-        <StackPanel Orientation="Horizontal" Spacing="12">
-          <TextBlock Classes="h1" Text="{Binding Name}" />
-          <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The state of the folder, or the most recent Execution of this Job">
-            <TextBlock Text="{Binding ListStatus}" />
-          </Border>
-        </StackPanel>
-        <local:TargetBar />
+        <!-- One row, so the tabs keep the height; the Target bar wraps under the name only in a narrow window -->
+        <WrapPanel ItemSpacing="16" LineSpacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <TextBlock Classes="h1" Text="{Binding Name}" />
+            <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The state of the folder, or the most recent Execution of this Job">
+              <TextBlock Text="{Binding ListStatus}" />
+            </Border>
+          </StackPanel>
+          <local:TargetBar />
+        </WrapPanel>
       </StackPanel>
       <TabControl Margin="0,4,0,0" Padding="0,10,0,0"
                   SelectedIndex="{Binding $parent[local:JobsView].((local:MainViewModel)DataContext).JobTab}">
