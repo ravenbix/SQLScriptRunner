@@ -8,7 +8,7 @@
     <Border DockPanel.Dock="Top" Classes="actions" Margin="0,0,0,12">
       <StackPanel Orientation="Horizontal" Spacing="14">
         <Button Content="Validate" Classes="primary" Command="{Binding ValidateCommand}" ToolTip.Tip="{Binding Actions.ValidateTip}" />
-        <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"
+        <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="560"
                    Text="Checks the Connection, the files and the syntax with saved values. It changes nothing, and is available during a Pass." />
       </StackPanel>
     </Border>
