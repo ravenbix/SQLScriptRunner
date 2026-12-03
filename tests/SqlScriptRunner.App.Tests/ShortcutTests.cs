@@ -149,7 +149,7 @@ public sealed class ShortcutTests : IDisposable
         Press(window, PhysicalKey.F, Command);
 
         var focused = Assert.IsType<Avalonia.Controls.TextBox>(window.FocusManager!.GetFocusedElement());
-        Assert.Equal("Search Jobs", Avalonia.Automation.AutomationProperties.GetName(focused));
+        Assert.Equal("SearchBox", focused.Name);
     }
 
     [AvaloniaFact]
@@ -208,7 +208,7 @@ public sealed class ShortcutTests : IDisposable
         tips.Add(Tip(c => c is Avalonia.Controls.TabItem { Header: string h } && h.StartsWith("History", StringComparison.Ordinal)));
         tips.Add(Tip(Named("Save")));
         tips.Add(Tip(Named("Add Job…")));
-        tips.Add(Tip(c => c is Avalonia.Controls.TextBox && Avalonia.Automation.AutomationProperties.GetName(c) == "Search Jobs"));
+        tips.Add(Tip(c => c is Avalonia.Controls.TextBox { Name: "SearchBox" }));
         viewModel.JobTab = MainViewModel.ValidateTab;
         tips.Add(Tip(c => c is Avalonia.Controls.Button { Content: "Validate" }));
         viewModel.JobTab = MainViewModel.ExecutionTab;

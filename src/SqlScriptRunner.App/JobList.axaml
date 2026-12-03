@@ -14,7 +14,7 @@
         <Button Grid.Column="1" Content="Add Job…" Command="{Binding AddJobCommand}"
                 ToolTip.Tip="{Binding Source='Add a Job in its own dialog. The selected Job does not change.', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+N}" />
       </Grid>
-      <TextBox Text="{Binding JobSearch}" PlaceholderText="Search name, database, Connection" AutomationProperties.Name="Search Jobs"
+      <TextBox x:Name="SearchBox" Text="{Binding JobSearch}" PlaceholderText="Search name, database, Connection" AutomationProperties.Name="Search Jobs"
                ToolTip.Tip="{Binding Source='Show only the Jobs whose name, database or Connection contains this text. Case is ignored.', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+F}" />
       <TextBlock Classes="label" Text="Most recent activity first" />
     </StackPanel>

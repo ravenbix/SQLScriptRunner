@@ -1,5 +1,4 @@
 using System.Windows.Input;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Avalonia.Input;
@@ -78,7 +77,7 @@ public sealed partial class MainWindow : Window
         }
         else if (command && e.Key is >= Key.D1 and <= Key.D4 && job is not null) viewModel.JobTab = e.Key - Key.D1;
         else if (command && e.Key == Key.F && viewModel.IsJobs)
-            this.GetVisualDescendants().OfType<TextBox>().First(t => AutomationProperties.GetName(t) == "Search Jobs").Focus();
+            this.GetVisualDescendants().OfType<TextBox>().First(t => t.Name == "SearchBox").Focus();
         else return;
         e.Handled = true;
     }
