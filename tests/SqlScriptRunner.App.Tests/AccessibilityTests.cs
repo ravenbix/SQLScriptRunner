@@ -49,9 +49,11 @@ public sealed class AccessibilityTests : IDisposable
             .Where(c => c is TextBox or ComboBox or NumericUpDown or ToggleSwitch or CheckBox && c.TemplatedParent is null);
     }
 
-    private static void AssertNamed(Window window, string screen)
+    /// <summary>Asserts that each field has an accessible name; with <paramref name="buttons"/>, each button too.</summary>
+    private static void AssertNamed(Window window, string screen, bool buttons = false)
     {
-        var fields = Fields(window).ToList();
+        var fields = Fields(window).Concat(buttons
+            ? window.GetVisualDescendants().OfType<Button>().Where(b => b.TemplatedParent is null) : []).ToList();
         Assert.NotEmpty(fields);
         var unnamed = fields.Where(f => string.IsNullOrWhiteSpace(AccessibleName(f))).Select(f => $"{f.GetType().Name} {f.Name}").ToList();
         Assert.True(unnamed.Count == 0, $"{screen}: no accessible name for {string.Join(", ", unnamed)}");
@@ -114,22 +116,28 @@ public sealed class AccessibilityTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task Every_field_in_each_dialog_has_an_accessible_name()
+    public async Task Every_field_and_button_in_each_dialog_has_an_accessible_name()
     {
         var viewModel = await OneJob();
-        AssertNamed(screens.Show(new AddJobDialog(screens.Runner)), "Add Job");
-        AssertNamed(screens.Show(new ConnectionDialog(screens.Runner)), "New Connection");
-        AssertNamed(screens.Show(new SignInDialog(screens.Runner.Connections().Single(), canRemember: true)), "Sign in");
+        AssertNamed(screens.Show(new AddJobDialog(screens.Runner)), "Add Job", buttons: true);
+        AssertNamed(screens.Show(new ConnectionDialog(screens.Runner)), "New Connection", buttons: true);
+        AssertNamed(screens.Show(new SignInDialog(screens.Runner.Connections().Single(), canRemember: true)), "Sign in", buttons: true);
+        AssertNamed(screens.Show(new UnsavedDialog()), "Unsaved changes", buttons: true);
+        AssertNamed(screens.Show(new ConfirmDialog(new("Delete the Job 'Release 44'?", "Delete", "Keep"))), "Confirm", buttons: true);
 
-        TransferChoice? export = null;
-        viewModel.AskSaveExport = () => Task.FromResult<string?>(Path.Combine(screens.Folder("exports"), "export.json"));
+        TransferChoice? export = null, import = null;
+        var path = Path.Combine(screens.Folder("exports"), "export.json");
+        (viewModel.AskSaveExport, viewModel.AskOpenExport) = (() => Task.FromResult<string?>(path), () => Task.FromResult<string?>(path));
         viewModel.AskTransfer = choice =>
         {
-            export = choice;
-            return Task.FromResult(false);
+            if (choice.Title == "Export") export = choice;
+            else import = choice;
+            return Task.FromResult(choice.Title == "Export");
         };
         await viewModel.ExportCommand.ExecuteAsync(null);
-        AssertNamed(screens.Show(new TransferDialog(export!)), "Export");
+        await viewModel.ImportCommand.ExecuteAsync(null);
+        AssertNamed(screens.Show(new TransferDialog(export!)), "Export", buttons: true);
+        AssertNamed(screens.Show(new TransferDialog(import!)), "Import", buttons: true);
     }
 
     [AvaloniaFact]

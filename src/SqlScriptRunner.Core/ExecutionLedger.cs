@@ -39,22 +39,22 @@ internal sealed class ExecutionLedger(Store store, TimeProvider time)
     public string? EndInterrupted()
     {
         var lines = new List<string>();
-        var (interrupted, allCancelled) = (0, 0);
+        var (interrupted, cancelledTotal) = (0, 0);
         foreach (var id in store.InProgressExecutionIds())
         {
             var record = new PassRecord(this, store.GetExecution(id)!, null);
             var (failed, cancelled) = (record.Execution.Count(ScriptStatus.Running), record.Execution.Count(ScriptStatus.Queued));
             var ended = record.EndInterrupted();
-            (interrupted, allCancelled) = (interrupted + failed, allCancelled + cancelled);
+            (interrupted, cancelledTotal) = (interrupted + failed, cancelledTotal + cancelled);
             lines.Add($"In {store.Jobs(ended.JobId).Single().Name} on {ended.LatestPass.ServerName}, " +
-                $"{Scripts(failed)} {(failed == 1 ? "was" : "were")} marked Failed (Interrupted) and " +
-                $"{Scripts(cancelled)} {(cancelled == 1 ? "was" : "were")} marked Cancelled.");
+                $"{ScriptsWere(failed)} marked Failed (Interrupted) and " +
+                $"{ScriptsWere(cancelled)} marked Cancelled.");
         }
         if (lines.Count == 0) return null;
         // What happened to the Scripts comes first: the banner shows one line.
         var first = interrupted > 0
-            ? $"{Scripts(interrupted)} {(interrupted == 1 ? "was" : "were")} interrupted and may be partly applied."
-            : $"{Scripts(allCancelled)} {(allCancelled == 1 ? "was" : "were")} marked Cancelled.";
+            ? $"{ScriptsWere(interrupted)} interrupted and may be partly applied."
+            : $"{ScriptsWere(cancelledTotal)} marked Cancelled.";
         return string.Join(" ", [first, "SQL Script Runner closed unexpectedly last time.", .. lines]);
     }
 
@@ -76,6 +76,9 @@ internal sealed class ExecutionLedger(Store store, TimeProvider time)
     public string? LastError(long jobId) => store.LastError(jobId);
 
     private static string Scripts(int count) => $"{count} Script{(count == 1 ? "" : "s")}";
+
+    /// <summary>"1 Script was" or "2 Scripts were".</summary>
+    private static string ScriptsWere(int count) => $"{Scripts(count)} {(count == 1 ? "was" : "were")}";
 
     /// <summary>
     /// The result of an Execution or a Pass, from each Script's latest Attempt: Failed if any Script failed for a reason other than a
@@ -143,20 +146,27 @@ internal sealed class ExecutionLedger(Store store, TimeProvider time)
             } : stop && s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Cancelled } : s);
         }
 
-        /// <summary>Marks the Queued Scripts Cancelled, so none of them starts.</summary>
-        public void CancelQueued() => Change((_, s) => s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Cancelled } : s);
+        private volatile bool cancelRequested;
+
+        /// <summary>Marks the Queued Scripts Cancelled, so none of them starts, and marks the Pass cancelled.</summary>
+        public void CancelQueued()
+        {
+            cancelRequested = true;
+            Change((_, s) => s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Cancelled } : s);
+        }
 
         /// <summary>
         /// Ends the Pass and saves its result and the Execution's. Returns the ended Execution. After an <paramref name="unexpected"/>
         /// error, the Running Scripts fail with it and the Queued ones are Cancelled, without a report: the report can be what failed. The
         /// caller then keeps the error with <see cref="KeepError"/>. Else, when a Script of the Pass failed for a reason other than a force
-        /// stop, the Job keeps the Pass's error. When the Execution ends Succeeded, the Job's error is cleared.
+        /// stop, the Job keeps the Pass's error. When the Execution ends Succeeded and the Pass was not
+        /// cancelled, the Job's error is cleared.
         /// </summary>
         public Execution End(Exception? unexpected = null)
         {
             var ended = Close(unexpected is null ? null : (FailReason.Error, unexpected.Message));
             if (unexpected is null) KeepPassError(ended);
-            if (ended.Result == ExecutionResult.Succeeded) ledger.store.SetLastError(ended.JobId, null);
+            if (ended.Result == ExecutionResult.Succeeded && !cancelRequested) ledger.store.SetLastError(ended.JobId, null);
             return ended;
         }
 
@@ -171,7 +181,7 @@ internal sealed class ExecutionLedger(Store store, TimeProvider time)
             var ended = Close((FailReason.Interrupted, null));
             if (!KeepPassError(ended) && cancelled > 0)
                 ledger.store.SetLastError(ended.JobId, $"Pass {ended.LatestPass.Number} of Execution {ended.Number} was interrupted: " +
-                    $"{Scripts(cancelled)} {(cancelled == 1 ? "was" : "were")} marked Cancelled.");
+                    $"{ScriptsWere(cancelled)} marked Cancelled.");
             return ended;
         }
 

@@ -75,7 +75,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Shows the New connection dialog. Returns the added Connection, or null when cancelled. Set by the window.</summary>
     public Func<Task<Connection?>> AskNewConnection { get; set; } = () => Task.FromResult<Connection?>(null);
 
-    /// <summary>Asks the question with Yes and No. True for Yes. Set by the window.</summary>
+    /// <summary>Asks the question with its Act and Keep buttons. True for Act. Set by the window.</summary>
     public Func<Confirmation, Task<bool>> AskConfirm { get; set; } = _ => Task.FromResult(false);
 
     /// <summary>Shows the open file picker for an export file. Returns the chosen path, or null when cancelled. Set by the window.</summary>
@@ -330,7 +330,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Asks, then deletes the Job and its history and opens the Job that took its place in the list.</summary>
     internal async Task DeleteAsync(JobItem job)
     {
-        if (!await AskConfirm(new($"Delete the Job '{job.Name}' and all of its Execution history? This cannot be undone.", "Delete", "Keep"))) return;
+        if (!await AskConfirm(Confirmation.Delete($"Delete the Job '{job.Name}' and all of its Execution history? This cannot be undone."))) return;
         try
         {
             Runner.DeleteJob(job.Job.Id);

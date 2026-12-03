@@ -122,7 +122,7 @@ public sealed class SettingsTabTests : IDisposable
         var job = ViewModel().SelectedJob!;
         var settings = job.SetupSettings;
 
-        Assert.Equal(("From connection", "Use Connection (8)"), (settings.Threads.Source, settings.Threads.FallbackText));
+        Assert.Equal(("From Connection", "Use Connection (8)"), (settings.Threads.Source, settings.Threads.FallbackText));
         Assert.Equal("Global default", settings.StopOnFailure.Source);
         Assert.Equal("8 threads, stop on first failure on, validate before running on", settings.Summary);
         Assert.False(settings.HasOverrides);
@@ -164,6 +164,6 @@ public sealed class SettingsTabTests : IDisposable
         connection.SaveCommand.Execute(null);
 
         var validate = viewModel.SelectedJob!.SetupSettings.ValidateBeforeRunning;
-        Assert.Equal((false, "From connection"), ((bool)validate.Value, validate.Source));
+        Assert.Equal((false, "From Connection"), ((bool)validate.Value, validate.Source));
     }
 }
