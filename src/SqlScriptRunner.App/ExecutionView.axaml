@@ -11,7 +11,7 @@
   <DockPanel>
     <Border DockPanel.Dock="Top" Classes="actions" Margin="0,0,0,12">
       <StackPanel Orientation="Horizontal" Spacing="6">
-        <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding Actions.StartTip}" />
+        <Button Content="Start" Classes="primary" Command="{Binding StartCommand}" ToolTip.Tip="{Binding Actions.StartTip, Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=F5}" />
         <Button Content="Resume" Command="{Binding ResumeCommand}" ToolTip.Tip="{Binding Actions.ResumeTip}" />
         <Button Content="Rerun selected" Command="{Binding RerunSelectedCommand}" ToolTip.Tip="{Binding Actions.RerunSelectedTip}" />
         <Border Classes="rule" BorderThickness="1,0,0,0" Margin="6,3" />

@@ -188,6 +188,42 @@ public sealed class ShortcutTests : IDisposable
         await delete;
     }
 
+    [AvaloniaFact]
+    public void The_tooltip_of_each_action_with_a_shortcut_ends_with_the_shortcut()
+    {
+        var window = Window();
+        var viewModel = ViewModel(window);
+        var mod = Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers == KeyModifiers.Meta ? "Cmd" : "Ctrl";
+        string Tip(Func<Avalonia.Controls.Control, bool> match)
+        {
+            Dispatcher.UIThread.RunJobs();
+            var controls = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<Avalonia.Controls.Control>();
+            return Assert.IsType<string>(Avalonia.Controls.ToolTip.GetTip(controls.First(c => c.IsEffectivelyVisible && match(c))));
+        }
+        static Func<Avalonia.Controls.Control, bool> Named(string content) =>
+            c => c is Avalonia.Controls.ContentControl { Content: string s } && s == content;
+        var tips = new List<string>();
+        foreach (var header in new[] { "Setup", "Validate", "Execution" })
+            tips.Add(Tip(c => c is Avalonia.Controls.TabItem { Header: string h } && h == header));
+        tips.Add(Tip(c => c is Avalonia.Controls.TabItem { Header: string h } && h.StartsWith("History", StringComparison.Ordinal)));
+        tips.Add(Tip(Named("Save")));
+        tips.Add(Tip(Named("Add Job…")));
+        tips.Add(Tip(c => c is Avalonia.Controls.TextBox && Avalonia.Automation.AutomationProperties.GetName(c) == "Search Jobs"));
+        viewModel.JobTab = MainViewModel.ValidateTab;
+        tips.Add(Tip(c => c is Avalonia.Controls.Button { Content: "Validate" }));
+        viewModel.JobTab = MainViewModel.ExecutionTab;
+        tips.Add(Tip(Named("Start")));
+        viewModel.GoCommand.Execute(Section.Connections);
+        tips.Add(Tip(Named("Save")));
+        tips.Add(Tip(Named("New Connection…")));
+        viewModel.GoCommand.Execute(Section.Settings);
+        tips.Add(Tip(Named("Save")));
+
+        Assert.Equal([.. new[] { "1", "2", "3", "4", "S", "N", "F" }.Select(k => $"({mod}+{k})"), $"({mod}+F5)", "(F5)", $"({mod}+S)", $"({mod}+N)", $"({mod}+S)"],
+            tips.Select(t => t[t.LastIndexOf('(')..]));
+        Assert.Equal("Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now. (F5)", tips[8]);
+    }
+
     private static async Task WaitUntil(Func<bool> condition)
     {
         var timeout = System.Diagnostics.Stopwatch.StartNew();

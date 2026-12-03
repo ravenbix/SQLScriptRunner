@@ -13,7 +13,7 @@
             <TextBlock Classes="muted" Text="{Binding ConnectionCountText}" VerticalAlignment="Center" />
           </StackPanel>
           <Button Grid.Column="1" Classes="primary" Content="New Connection…" Command="{Binding NewConnectionCommand}"
-                  ToolTip.Tip="Add a Connection in its own dialog. The selected Connection does not change." />
+                  ToolTip.Tip="{Binding Source='Add a Connection in its own dialog. The selected Connection does not change.', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+N}" />
         </Grid>
         <ListBox Classes="plain" ItemsSource="{Binding ConnectionItems}" SelectedItem="{Binding SelectedConnection}" Margin="6,0">
           <ListBox.ItemTemplate>
@@ -49,7 +49,7 @@
               <TextBlock Classes="muted" Text="Every Job on this Connection uses only saved values." IsVisible="{Binding IsDirty}" />
             </StackPanel>
             <Button Grid.Column="2" Content="Discard" Command="{Binding DiscardCommand}" ToolTip.Tip="{Binding DiscardTip}" />
-            <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip}" />
+            <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip, Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+S}" />
           </Grid>
         </Border>
         <Border Classes="notice error" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive">

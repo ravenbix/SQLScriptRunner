@@ -37,7 +37,7 @@
       </StackPanel>
       <TabControl Margin="0,4,0,0" Padding="0,10,0,0"
                   SelectedIndex="{Binding $parent[local:JobsView].((local:MainViewModel)DataContext).JobTab}">
-        <TabItem Header="Setup" ToolTip.Tip="Edit the Job. Changes take effect when you save.">
+        <TabItem Header="Setup" ToolTip.Tip="{Binding Source='Edit the Job. Changes take effect when you save.', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+1}">
           <DockPanel>
             <!-- Save bar -->
             <Border DockPanel.Dock="Top" Classes="savebar" Classes.dirty="{Binding IsDirty}" Margin="0,0,0,12">
@@ -49,7 +49,7 @@
                   <TextBlock Classes="muted" Text="Validate and every Pass use only saved values." IsVisible="{Binding IsDirty}" />
                 </StackPanel>
                 <Button Grid.Column="2" Content="Discard" Command="{Binding DiscardCommand}" ToolTip.Tip="{Binding DiscardTip}" />
-                <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip}" />
+                <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip, Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+S}" />
               </Grid>
             </Border>
             <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive">
@@ -206,13 +206,13 @@
             </Grid>
           </DockPanel>
         </TabItem>
-        <TabItem Header="Validate" ToolTip.Tip="Check the Job without changing the database">
+        <TabItem Header="Validate" ToolTip.Tip="{Binding Source='Check the Job without changing the database', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+2}">
           <local:ValidateView />
         </TabItem>
-        <TabItem Header="Execution" ToolTip.Tip="The most recent Execution, live while a Pass runs">
+        <TabItem Header="Execution" ToolTip.Tip="{Binding Source='The most recent Execution, live while a Pass runs', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+3}">
           <local:ExecutionView />
         </TabItem>
-        <TabItem Header="{Binding HistoryHeader}" ToolTip.Tip="Every Execution of this Job, with every Pass">
+        <TabItem Header="{Binding HistoryHeader}" ToolTip.Tip="{Binding Source='Every Execution of this Job, with every Pass', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+4}">
           <local:HistoryView />
         </TabItem>
       </TabControl>
