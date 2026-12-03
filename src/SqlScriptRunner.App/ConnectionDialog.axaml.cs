@@ -19,7 +19,7 @@ public sealed partial class ConnectionDialog : Window
         SignInMethod.IsEnabled = OperatingSystem.IsWindows();
         ToolTip.SetTip(SignInMethod, OperatingSystem.IsWindows() ? ConnectionForm.SignInTip : ConnectionForm.SignInUnavailable);
         Remember.IsEnabled = runner.CanRememberPasswords;
-        ToolTip.SetTip(Remember, runner.CanRememberPasswords ? ConnectionForm.RememberTip : ConnectionForm.NoSecretStore);
+        ToolTip.SetTip(Remember, ConnectionForm.RememberTipFor(runner.CanRememberPasswords));
         Opened += (_, _) => ConnectionName.Focus();
     }
 
