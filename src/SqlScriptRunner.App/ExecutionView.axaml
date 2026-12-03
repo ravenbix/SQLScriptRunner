@@ -117,7 +117,7 @@
                 <Grid ColumnDefinitions="48,*,140,70,72" RowDefinitions="Auto,Auto">
                   <TextBlock Classes="muted" Text="{Binding Number}" VerticalAlignment="Center" FontSize="12" />
                   <TextBlock Grid.Column="1" Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                  <Border Grid.Column="2" Classes="pill" Tag="{Binding StatusKey}" HorizontalAlignment="Left" ToolTip.Tip="The status of the latest Attempt">
+                  <Border Grid.Column="2" Classes="pill" Tag="{Binding StatusKey}" HorizontalAlignment="Left" ToolTip.Tip="{Binding StatusTip}">
                     <TextBlock Text="{Binding StatusLabel}" />
                   </Border>
                   <TextBlock Grid.Column="3" Classes="muted" Text="{Binding AttemptsText}" VerticalAlignment="Center" FontSize="12" />
@@ -141,7 +141,7 @@
             <StackPanel Margin="16,12,16,8" Spacing="6">
               <SelectableTextBlock Classes="code" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Path}" />
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Border Classes="pill" Tag="{Binding StatusKey}" ToolTip.Tip="The status of the latest Attempt">
+                <Border Classes="pill" Tag="{Binding StatusKey}" ToolTip.Tip="{Binding StatusTip}">
                   <TextBlock Text="{Binding StatusLabel}" />
                 </Border>
                 <TextBlock VerticalAlignment="Center" Text="{Binding TimeText}" FontFamily="{StaticResource Display}" FontSize="15"

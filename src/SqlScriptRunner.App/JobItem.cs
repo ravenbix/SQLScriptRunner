@@ -578,13 +578,13 @@ public sealed partial class ScriptItem : ObservableObject
     public string Path { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusKey), nameof(StatusLabel), nameof(CellTip), nameof(AttemptsText), nameof(Attempts), nameof(Error),
+    [NotifyPropertyChangedFor(nameof(StatusKey), nameof(StatusLabel), nameof(StatusTip), nameof(CellTip), nameof(AttemptsText), nameof(Attempts), nameof(Error),
         nameof(HasError))]
     public partial Script Script { get; set; }
 
     /// <summary>The number of the Execution's latest Pass. A Script that succeeded in an earlier Pass shows "Succeeded earlier".</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusKey), nameof(StatusLabel), nameof(CellTip))]
+    [NotifyPropertyChangedFor(nameof(StatusKey), nameof(StatusLabel), nameof(StatusTip), nameof(CellTip))]
     public partial int LatestPass { get; set; }
 
     private bool SucceededEarlier => Script.Status == ScriptStatus.Succeeded && Script.Pass < LatestPass;
@@ -608,6 +608,7 @@ public sealed partial class ScriptItem : ObservableObject
     /// <summary>The status as text, or Earlier for Succeeded earlier. Status styles use it as their tag.</summary>
     public string StatusKey => SucceededEarlier ? "Earlier" : $"{Script.Status}";
     public string StatusLabel => SucceededEarlier ? "Succeeded earlier" : StatusKey;
+    public string StatusTip => SucceededEarlier ? $"Succeeded in Pass {Script.Pass}. It did not run in this Pass." : "The status of the latest Attempt";
     public string CellTip => $"{Number}. {Path}\n{StatusLabel}";
 
     /// <summary>The Attempts that started, over all Passes. A Queued Attempt has not started yet.</summary>

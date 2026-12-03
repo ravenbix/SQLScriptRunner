@@ -61,6 +61,8 @@ public sealed class ResumeTests : IDisposable
         await resume;
 
         Assert.Equal(["Succeeded earlier", "Succeeded", "Succeeded"], job.Scripts.Select(s => s.StatusLabel));
+        Assert.Equal(["Succeeded in Pass 1. It did not run in this Pass.", "The status of the latest Attempt", "The status of the latest Attempt"],
+            job.Scripts.Select(s => s.StatusTip));
         Assert.Equal(("Succeeded", 1), (job.Shown.ResultText, job.Shown.Execution!.Number));
         Assert.Equal(2, passwordsAsked); // no password is remembered, so each Pass asks
         Assert.False(job.ResumeCommand.CanExecute(null));
