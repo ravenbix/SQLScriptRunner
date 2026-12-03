@@ -40,7 +40,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <exception cref="ArgumentOutOfRangeException">A threads Override is not 1 to 32; nothing is saved.</exception>
     public Connection UpdateConnection(Connection connection, string? password = null)
     {
-        CheckThreads(connection.Overrides.Threads);
+        Setting.Check(connection.Overrides);
         store.UpdateConnection(connection);
         if (connection is not { SignIn: SignIn.SqlLogin, PasswordRemembered: true }) ForgetPassword(connection.Id);
         else if (!string.IsNullOrEmpty(password) && CanRememberPasswords) RememberPassword(connection.Id, password);
@@ -82,7 +82,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <exception cref="ArgumentOutOfRangeException">A threads Override is not 1 to 32; nothing is saved.</exception>
     public Job UpdateJob(Job job)
     {
-        CheckThreads(job.Overrides.Threads);
+        Setting.Check(job.Overrides);
         job = job with { FilePattern = ToSlashes(job.FilePattern), Exclusions = job.Exclusions.Select(ToSlashes).ToArray() };
         store.UpdateJob(job);
         return job;
@@ -126,15 +126,8 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <exception cref="ArgumentOutOfRangeException">Threads is not 1 to 32.</exception>
     public void SaveGlobalDefaults(Settings settings)
     {
-        CheckThreads(settings.Threads);
+        Setting.Check(settings);
         store.SaveGlobalDefaults(settings);
-    }
-
-    private static void CheckThreads(int? threads)
-    {
-        if (threads is not { } n) return;
-        ArgumentOutOfRangeException.ThrowIfLessThan(n, 1, nameof(Settings.Threads));
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(n, Settings.MaxThreads, nameof(Settings.Threads));
     }
 
     /// <summary>Light, Dark or System. It applies at once and changes no Job, so it is saved apart from the Global defaults.</summary>
@@ -188,7 +181,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         var paths = ScriptList(job);
         if (paths.Count == 0) throw new InvalidOperationException($"No script matches the file pattern {job.FilePattern}.");
         var connection = store.Connections(job.ConnectionId).Single();
-        var settings = job.Overrides.Over(connection.Overrides.Over(store.GlobalDefaults()));
+        var settings = Setting.ResolveAll(job.Overrides, connection.Overrides, store.GlobalDefaults());
         return RunPassAsync(active, connection, job.Database, job.Folder, PassKind.Start, settings.ValidateBeforeRunning ? paths : null,
             pass => Ledger.Begin(job, connection, paths, settings, pass, active.Reports));
     }));

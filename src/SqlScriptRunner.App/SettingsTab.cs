@@ -27,14 +27,18 @@ public sealed partial class SettingsTab : SaveBarScreen<Settings>
     protected override string SaveAction => "Save the Global defaults. Every Job that does not override them uses them from its next Execution.";
     protected override string DiscardAction => "Return every Global default to its last saved value.";
 
-    /// <summary><see cref="Settings.MaxThreads"/> for the threads boxes, whose maximum is a decimal.</summary>
-    public const decimal MaxThreads = Settings.MaxThreads;
+    /// <summary>The threads setting's maximum for the threads boxes, whose maximum is a decimal.</summary>
+    public static decimal MaxThreads { get; } = Setting.Threads.Maximum!.Value;
 
     public string OriginalText => $"Original defaults: {Summary(Settings.Original)}";
 
-    internal static string Summary(Settings s) =>
-        $"{s.Threads} {(s.Threads == 1 ? "thread" : "threads")}, stop on first failure {OnOff(s.StopOnFailure)}, " +
-        $"validate before running {OnOff(s.ValidateBeforeRunning)}";
+    internal static string Summary(Settings s) => string.Join(", ", Setting.All.Select(setting => setting switch
+    {
+        // shortcut: Threads is the only number setting; give Setting a unit when a second one comes.
+        Setting<int> n => $"{n.Value(s)} {(n.Value(s) == 1 ? "thread" : "threads")}",
+        Setting<bool> b => $"{b.Label.ToLowerInvariant()} {OnOff(b.Value(s))}",
+        _ => throw new NotSupportedException(setting.Name),
+    }));
 
     internal static string OnOff(bool value) => value ? "on" : "off";
 

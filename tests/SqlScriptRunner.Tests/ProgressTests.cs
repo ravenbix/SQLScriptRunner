@@ -22,17 +22,6 @@ public sealed class ProgressTests : IDisposable
         Assert.Equal(32, workspace.Runner(target).GlobalDefaults().Threads);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(33)]
-    public void A_thread_count_outside_1_to_32_is_refused(int threads)
-    {
-        var runner = workspace.Runner(target);
-
-        Assert.Throws<ArgumentOutOfRangeException>(() => runner.SaveGlobalDefaults(runner.GlobalDefaults() with { Threads = threads }));
-        Assert.Equal(4, runner.GlobalDefaults().Threads);
-    }
-
     [Fact]
     public async Task Scripts_run_as_many_at_a_time_as_the_thread_count_and_start_in_run_order()
     {

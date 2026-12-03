@@ -68,13 +68,13 @@ public sealed partial class ScriptRunner
         }
         if (file is not { Format: ExportFile.Marker, Connections: not null, Jobs: not null } ||
             file.Connections.Any(c => c is null || c.Name is null || c.Server is null || c.Login is null || c.DefaultDatabase is null ||
-                !Enum.IsDefined(c.SignIn) || !ValidThreads(c.Overrides)) ||
+                !Enum.IsDefined(c.SignIn) || !ValidOverrides(c.Overrides)) ||
             file.Jobs.Any(j => j is null || j.Name is null || j.Database is null || j.Folder is null || j.FilePattern is null ||
-                j.Exclusions.Any(e => e is null) || !ValidThreads(j.Overrides) || file.Connections.All(c => c.Id != j.ConnectionId)))
+                j.Exclusions.Any(e => e is null) || !ValidOverrides(j.Overrides) || file.Connections.All(c => c.Id != j.ConnectionId)))
             throw new InvalidDataException(NotAnExport);
         return file;
 
-        static bool ValidThreads(Overrides? overrides) => overrides is not null && overrides.Threads is null or (>= 1 and <= Settings.MaxThreads);
+        static bool ValidOverrides(Overrides? overrides) => overrides is not null && Setting.Valid(overrides);
     }
 
     /// <summary>The Connection here with the same server, sign-in method and login name as the imported one; else null.</summary>

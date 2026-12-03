@@ -13,7 +13,7 @@ public sealed partial class ConnectionItem : SaveBarScreen<Connection>
     public ConnectionItem(Connection connection, MainViewModel owner)
     {
         (Connection, this.owner) = (connection, owner);
-        EditSettings = new(() => owner.GlobalDefaults, () => Overrides.None, "Connection");
+        EditSettings = new(() => owner.GlobalDefaults, () => Overrides.None, OverrideLevel.Connection);
         EditSettings.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(OverridesForm.Value)) OnPropertyChanged(nameof(EditSettings));

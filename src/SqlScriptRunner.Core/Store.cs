@@ -155,9 +155,9 @@ internal sealed class Store
     public List<Connection> Connections(long? id = null)
     {
         using var db = Open();
-        using var reader = Command(db, """
+        using var reader = Command(db, $"""
             select id, name, server, login, default_database, trust_server_certificate, sign_in, protected_password is not null,
-                threads, stop_on_failure, validate_before_running
+                {SettingColumns}
             from connection where $0 is null or id = $0 order by name
             """, id).ExecuteReader();
         var list = new List<Connection>();
@@ -171,13 +171,13 @@ internal sealed class Store
     public void UpdateConnection(Connection connection)
     {
         using var db = Open();
-        Command(db, """
+        Command(db, $"""
             update connection set name = $1, server = $2, login = $3, default_database = $4, trust_server_certificate = $5, sign_in = $6,
-                threads = $7, stop_on_failure = $8, validate_before_running = $9
+                {SetSettings(7)}
             where id = $0
             """,
-            connection.Id, connection.Name, connection.Server, connection.Login, connection.DefaultDatabase, connection.TrustServerCertificate,
-            connection.SignIn.ToString(), connection.Overrides.Threads, connection.Overrides.StopOnFailure, connection.Overrides.ValidateBeforeRunning)
+            [connection.Id, connection.Name, connection.Server, connection.Login, connection.DefaultDatabase, connection.TrustServerCertificate,
+            connection.SignIn.ToString(), .. Values(connection.Overrides)])
             .ExecuteNonQuery();
     }
 
@@ -215,8 +215,8 @@ internal sealed class Store
     public List<Job> Jobs(long? id = null)
     {
         using var db = Open();
-        using var reader = Command(db, """
-            select id, name, connection_id, database, folder, file_pattern, include_subfolders, threads, stop_on_failure, validate_before_running
+        using var reader = Command(db, $"""
+            select id, name, connection_id, database, folder, file_pattern, include_subfolders, {SettingColumns}
             from job where $0 is null or id = $0 order by activity desc, id desc
             """, id).ExecuteReader();
         var list = new List<Job>();
@@ -237,11 +237,11 @@ internal sealed class Store
         InsertExclusions(db, job.Id, job.Exclusions);
         Command(db, $"""
             update job set name = $1, connection_id = $2, database = $3, folder = $4, file_pattern = $5, include_subfolders = $6,
-                threads = $7, stop_on_failure = $8, validate_before_running = $9, activity = {NextActivity}
+                {SetSettings(7)}, activity = {NextActivity}
             where id = $0
             """,
-            job.Id, job.Name, job.ConnectionId, job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders,
-            job.Overrides.Threads, job.Overrides.StopOnFailure, job.Overrides.ValidateBeforeRunning).ExecuteNonQuery();
+            [job.Id, job.Name, job.ConnectionId, job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders,
+            .. Values(job.Overrides)]).ExecuteNonQuery();
         tx.Commit();
     }
 
@@ -309,12 +309,11 @@ internal sealed class Store
         using var tx = db.BeginTransaction();
         var ids = new Dictionary<long, long>(reuse);
         foreach (var c in connections.Where(c => !reuse.ContainsKey(c.Id)))
-            ids[c.Id] = Insert(db, """
-                insert into connection (name, server, sign_in, login, default_database, trust_server_certificate, threads, stop_on_failure,
-                    validate_before_running)
-                values ($0, $1, $2, $3, $4, $5, $6, $7, $8)
-                """, Unique(db, "connection", c.Name, stamp), c.Server, c.SignIn.ToString(), c.Login, c.DefaultDatabase,
-                c.TrustServerCertificate, c.Overrides.Threads, c.Overrides.StopOnFailure, c.Overrides.ValidateBeforeRunning);
+            ids[c.Id] = Insert(db, $"""
+                insert into connection (name, server, sign_in, login, default_database, trust_server_certificate, {SettingColumns})
+                values ($0, $1, $2, $3, $4, $5, {SettingParameters(6)})
+                """, [Unique(db, "connection", c.Name, stamp), c.Server, c.SignIn.ToString(), c.Login, c.DefaultDatabase,
+                c.TrustServerCertificate, .. Values(c.Overrides)]);
         var added = new List<long>();
         foreach (var job in jobs)
         {
@@ -329,11 +328,9 @@ internal sealed class Store
     private static long InsertJob(SqliteConnection db, Job job)
     {
         var id = Insert(db, $"""
-            insert into job (name, connection_id, database, folder, file_pattern, include_subfolders, threads, stop_on_failure,
-                validate_before_running, activity)
-            values ($0, $1, $2, $3, $4, $5, $6, $7, $8, {NextActivity})
-            """, job.Name, job.ConnectionId, job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders,
-            job.Overrides.Threads, job.Overrides.StopOnFailure, job.Overrides.ValidateBeforeRunning);
+            insert into job (name, connection_id, database, folder, file_pattern, include_subfolders, {SettingColumns}, activity)
+            values ($0, $1, $2, $3, $4, $5, {SettingParameters(6)}, {NextActivity})
+            """, [job.Name, job.ConnectionId, job.Database, job.Folder, job.FilePattern, job.IncludeSubfolders, .. Values(job.Overrides)]);
         InsertExclusions(db, id, job.Exclusions);
         return id;
     }
@@ -376,15 +373,15 @@ internal sealed class Store
     {
         using var db = Open();
         using var tx = db.BeginTransaction();
-        var id = Insert(db, """
+        var id = Insert(db, $"""
             insert into execution (job_id, number, connection_id, connection_name, server, sign_in, login, trust_server_certificate,
-                database, folder, file_pattern, include_subfolders, threads, stop_on_failure, validate_before_running)
+                database, folder, file_pattern, include_subfolders, {SettingColumns})
             select $0, coalesce(max(e.number), 0) + 1, $1, $2, $3, (select sign_in from connection where id = $1), $4, $5,
-                $6, $7, j.file_pattern, j.include_subfolders, $8, $9, $10
+                $6, $7, j.file_pattern, j.include_subfolders, {SettingParameters(8)}
             from job j left join execution e on e.job_id = j.id where j.id = $0
             """,
-            job.Id, connection.Id, connection.Name, connection.Server, connection.Login, connection.TrustServerCertificate,
-            job.Database, job.Folder, settings.Threads, settings.StopOnFailure, settings.ValidateBeforeRunning);
+            [job.Id, connection.Id, connection.Name, connection.Server, connection.Login, connection.TrustServerCertificate,
+            job.Database, job.Folder, .. Values(settings)]);
         var number = (long)Command(db, "select number from execution where id = $0", id).ExecuteScalar()!;
         Command(db, $"update job set activity = {NextActivity} where id = $0", job.Id).ExecuteNonQuery();
         for (var i = 0; i < paths.Count; i++)
@@ -432,9 +429,9 @@ internal sealed class Store
     public Settings GlobalDefaults()
     {
         using var db = Open();
-        using var reader = Command(db, "select threads, stop_on_failure, validate_before_running from settings").ExecuteReader();
+        using var reader = Command(db, $"select {SettingColumns} from settings").ExecuteReader();
         reader.Read();
-        return new Settings(reader.GetInt32(0), reader.GetBoolean(1), reader.GetBoolean(2));
+        return ReadSettings(reader, 0);
     }
 
     public Appearance Appearance()
@@ -452,8 +449,7 @@ internal sealed class Store
     public void SaveGlobalDefaults(Settings settings)
     {
         using var db = Open();
-        Command(db, "update settings set threads = $0, stop_on_failure = $1, validate_before_running = $2",
-            settings.Threads, settings.StopOnFailure, settings.ValidateBeforeRunning).ExecuteNonQuery();
+        Command(db, $"update settings set {SetSettings(0)}", [.. Values(settings)]).ExecuteNonQuery();
     }
 
     /// <summary>Saves each Script's Attempt in the Pass that <see cref="Script.Pass"/> names, all in one transaction.</summary>
@@ -515,9 +511,9 @@ internal sealed class Store
     {
         using var db = Open();
         Execution execution;
-        using (var reader = Command(db, """
+        using (var reader = Command(db, $"""
             select job_id, number, connection_id, connection_name, server, login, trust_server_certificate, sign_in, database, folder,
-                result, threads, stop_on_failure, validate_before_running, file_pattern, include_subfolders
+                result, file_pattern, include_subfolders, {SettingColumns}
             from execution where id = $0
             """, id).ExecuteReader())
         {
@@ -525,8 +521,7 @@ internal sealed class Store
             var connection = new Connection(reader.GetInt64(2), reader.GetString(3), reader.GetString(4), reader.GetString(5), "",
                 reader.GetBoolean(6), Enum.Parse<SignIn>(reader.GetString(7)));
             execution = new Execution(id, reader.GetInt64(0), reader.GetInt32(1), connection, reader.GetString(8), reader.GetString(9),
-                [], [], new Settings(reader.GetInt32(11), reader.GetBoolean(12), reader.GetBoolean(13)), Result(reader, 10),
-                reader.GetString(14), reader.GetBoolean(15));
+                [], [], ReadSettings(reader, 13), Result(reader, 10), reader.GetString(11), reader.GetBoolean(12));
         }
         var passes = new List<Pass>();
         using (var reader = Command(db, """
@@ -567,11 +562,25 @@ internal sealed class Store
         return execution with { Scripts = scripts, Passes = passes };
     }
 
-    // Three nullable columns from i on: threads, stop_on_failure, validate_before_running.
-    private static Overrides ReadOverrides(SqliteDataReader reader, int i) => new(
-        reader.IsDBNull(i) ? null : reader.GetInt32(i),
-        reader.IsDBNull(i + 1) ? null : reader.GetBoolean(i + 1),
-        reader.IsDBNull(i + 2) ? null : reader.GetBoolean(i + 2));
+    // The settings' columns in the order of Setting.All; a select or insert lists them together.
+    private static readonly string SettingColumns = string.Join(", ", Setting.All.Select(s => s.Column));
+
+    // "threads = $7, stop_on_failure = $8, ..." for an update, with the parameters from $first on.
+    private static string SetSettings(int first) => string.Join(", ", Setting.All.Select((s, i) => $"{s.Column} = ${first + i}"));
+
+    // "$6, $7, ..." for an insert.
+    private static string SettingParameters(int first) => string.Join(", ", Setting.All.Select((_, i) => $"${first + i}"));
+
+    private static IEnumerable<object?> Values(Overrides overrides) => Setting.All.Select(s => s.OverrideOf(overrides));
+
+    private static IEnumerable<object?> Values(Settings settings) => Setting.All.Select(s => s.ValueOf(settings));
+
+    // The settings' columns from i on; a null column follows the level below.
+    private static Overrides ReadOverrides(SqliteDataReader reader, int i) =>
+        Setting.All.Select((s, k) => (s, k)).Aggregate(Overrides.None, (o, x) => x.s.WithOverride(o, reader.GetValue(i + x.k)));
+
+    private static Settings ReadSettings(SqliteDataReader reader, int i) =>
+        Setting.All.Select((s, k) => (s, k)).Aggregate(Settings.Original, (o, x) => x.s.WithValue(o, reader.GetValue(i + x.k)));
 
     private static ExecutionResult? Result(SqliteDataReader reader, int i) =>
         reader.IsDBNull(i) ? null : Enum.Parse<ExecutionResult>(reader.GetString(i));
