@@ -25,7 +25,7 @@
                IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
       <!-- Job header -->
       <StackPanel DockPanel.Dock="Top" Spacing="12">
-        <Border Classes="notice error" IsVisible="{Binding HasError}">
+        <Border Classes="notice error" IsVisible="{Binding HasError}" AutomationProperties.LiveSetting="Assertive">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <SelectableTextBlock Text="{Binding LastError}" TextWrapping="Wrap" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="Dismiss" Command="{Binding DismissErrorCommand}"
@@ -57,7 +57,7 @@
                 <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip}" />
               </Grid>
             </Border>
-            <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive">
               <TextBlock Text="{Binding SaveError}" TextWrapping="Wrap" />
             </Border>
             <Grid ColumnDefinitions="440,14,*">

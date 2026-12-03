@@ -57,7 +57,7 @@
             <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip}" />
           </Grid>
         </Border>
-        <Border Classes="notice error" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Border Classes="notice error" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive">
           <TextBlock Text="{Binding SaveError}" TextWrapping="Wrap" />
         </Border>
 
@@ -113,7 +113,7 @@
                       ToolTip.Tip="Connect with the values on screen, including the password you typed. Nothing is saved." />
               <Ellipse Classes="dot" Tag="{Binding TestKey}" IsVisible="{Binding TestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                        ToolTip.Tip="The result of the last test" />
-              <TextBlock Text="{Binding TestResult}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="560" />
+              <TextBlock Text="{Binding TestResult}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="560" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
           </StackPanel>
         </Border>
