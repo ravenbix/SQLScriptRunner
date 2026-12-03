@@ -1,4 +1,5 @@
 using SqlScriptRunner.Core;
+using SqlScriptRunner.Tests.Fakes;
 
 namespace SqlScriptRunner.Tests;
 
@@ -8,7 +9,8 @@ namespace SqlScriptRunner.Tests;
 public sealed class ExecutionLedgerTests : IDisposable
 {
     private readonly TempWorkspace workspace = new();
-    private readonly Clock clock = new();
+    private static readonly DateTimeOffset Start = new(2026, 12, 3, 9, 0, 0, TimeSpan.Zero);
+    private readonly ManualClock clock = new(Start);
     private readonly Store store;
     private readonly Job job;
     private readonly Connection connection;
@@ -75,7 +77,7 @@ public sealed class ExecutionLedgerTests : IDisposable
         Assert.Equal(Rows(ended), Rows(saved));
         Assert.Equal((ExecutionResult.Succeeded, ExecutionResult.Succeeded), (saved.Result, saved.Passes.Single().Result));
         Assert.Equal((ended.Result, ended.LatestPass), (saved.Result, saved.LatestPass));
-        Assert.Equal((ScriptStatus.Succeeded, Clock.Start, TimeSpan.FromSeconds(3), "1 row affected\n", null),
+        Assert.Equal((ScriptStatus.Succeeded, Start, TimeSpan.FromSeconds(3), "1 row affected\n", null),
             (saved.Scripts[0].Status, saved.Scripts[0].StartedAt, saved.Scripts[0].Duration, saved.Scripts[0].Messages, saved.Scripts[0].Reason));
         Assert.Null(store.LastError(job.Id));
     }
@@ -176,7 +178,7 @@ public sealed class ExecutionLedgerTests : IDisposable
         var ended = record.End(new TimeoutException("The screen did not answer."));
 
         Assert.Equal([[ScriptStatus.Running, ScriptStatus.Queued]], reports.Select(r => r.Scripts.Select(s => s.Status)));
-        Assert.Equal((Clock.Start, (TimeSpan?)null), (reports[0].Scripts[0].StartedAt, reports[0].Scripts[0].Duration));
+        Assert.Equal((Start, (TimeSpan?)null), (reports[0].Scripts[0].StartedAt, reports[0].Scripts[0].Duration));
         Assert.Equal([(ScriptStatus.Failed, FailReason.Error, "The screen did not answer."), (ScriptStatus.Cancelled, null, null)],
             Saved(ended.Id).Scripts.Select(s => (s.Status, s.Reason, s.Error)));
         Assert.Equal((ExecutionResult.Failed, ExecutionResult.Failed), (Saved(ended.Id).Result, Saved(ended.Id).LatestPass.Result));
@@ -275,16 +277,6 @@ public sealed class ExecutionLedgerTests : IDisposable
         Assert.Equal(error, store.LastError(job.Id));
         ledger.DismissError(job.Id);
         Assert.Null(store.LastError(job.Id));
-    }
-
-    private sealed class Clock : TimeProvider
-    {
-        public static readonly DateTimeOffset Start = new(2026, 12, 3, 9, 0, 0, TimeSpan.Zero);
-        private DateTimeOffset now = Start;
-
-        public override DateTimeOffset GetUtcNow() => now;
-
-        public void Advance(TimeSpan by) => now += by;
     }
 
     private sealed class Collect(List<Execution> reports) : IProgress<Execution>
