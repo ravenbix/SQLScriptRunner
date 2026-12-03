@@ -376,8 +376,8 @@ public sealed class ExecutionTests : IDisposable
     public void A_running_script_shows_its_elapsed_time_and_a_finished_one_its_duration()
     {
         var started = new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
-        var running = new ScriptItem(1, new Script("a.sql", ScriptStatus.Running, StartedAt: started));
-        var finished = new ScriptItem(2, new Script("b.sql", ScriptStatus.Succeeded, StartedAt: started, Duration: TimeSpan.FromMinutes(61.5)));
+        var running = new ScriptItem(1, new Script("a.sql", ScriptStatus.Running, StartedAt: started), 1, TimeProvider.System);
+        var finished = new ScriptItem(2, new Script("b.sql", ScriptStatus.Succeeded, StartedAt: started, Duration: TimeSpan.FromMinutes(61.5)), 1, TimeProvider.System);
 
         running.Tick(started.AddSeconds(75.25));
         finished.Tick(started.AddHours(5));

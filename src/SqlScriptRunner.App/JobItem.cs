@@ -321,8 +321,8 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     public string ListWhen => current?.Passes is not [var first, ..] ? ""
         : InProgress ? "Now"
-        : first.StartedAt.ToLocalTime().Date == DateTime.Today ? first.StartedAt.ToLocalTime().ToString("HH:mm")
-        : first.StartedAt.ToLocalTime().ToString("d MMM");
+        : owner.Clock.Local(first.StartedAt) is var started && started.Date == owner.Clock.GetLocalNow().Date ? $"{started:HH:mm}"
+        : $"{owner.Clock.Local(first.StartedAt):d MMM}";
 
     /// <summary>Which actions are available now, why not, and their tooltips.</summary>
     [ObservableProperty] public partial ActionAvailability Actions { get; private set; } = new();
@@ -442,7 +442,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     public string PassText => Execution?.Passes is [.., var pass]
         ? $"Pass {pass.Number}: {PassItem.KindText(pass.Kind)}, " +
-          $"started {pass.StartedAt.ToLocalTime():HH:mm:ss} by {pass.OsUser} as {pass.ServerLogin}"
+          $"started {owner.Clock.Local(pass.StartedAt):HH:mm:ss} by {pass.OsUser} as {pass.ServerLogin}"
         : "";
 
     public string SettingsText => Execution?.Settings is { } s
@@ -574,7 +574,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
             shownReport = report;
             Show(report);
         }
-        var now = DateTimeOffset.UtcNow;
+        var now = owner.Clock.GetUtcNow();
         foreach (var script in Scripts)
             if (script.Script.Status == ScriptStatus.Running) script.Tick(now);
         ShowRunningMessages();
@@ -604,7 +604,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         {
             SelectedScript = null; // a Script of the previous list
             SelectedScripts = [];
-            Scripts = execution.Scripts.Select((s, i) => new ScriptItem(i + 1, s, latestPass)).ToList();
+            Scripts = execution.Scripts.Select((s, i) => new ScriptItem(i + 1, s, latestPass, owner.Clock)).ToList();
         }
         else
             // An unchanged Script is the same instance, so only changed rows update.
@@ -625,8 +625,8 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     }
 
     /// <summary>Now while the Pass runs; else when the last Script of the latest Pass finished.</summary>
-    private static DateTimeOffset End(Execution execution) => execution.Result is null
-        ? DateTimeOffset.UtcNow
+    private DateTimeOffset End(Execution execution) => execution.Result is null
+        ? owner.Clock.GetUtcNow()
         : HistoryItem.End(execution.LatestPassScripts, execution.LatestPass.StartedAt);
 }
 
@@ -662,9 +662,13 @@ public sealed partial class SetupFileItem(string relativePath, bool included, Ac
 /// <summary>A Script of the shown Execution, with its latest Attempt.</summary>
 public sealed partial class ScriptItem : ObservableObject
 {
+    private readonly TimeProvider clock;
+
     /// <param name="latestPass">The number of the Execution's latest Pass.</param>
-    public ScriptItem(int number, Script script, int latestPass = 1)
+    /// <param name="clock">For the time of a running Script.</param>
+    public ScriptItem(int number, Script script, int latestPass, TimeProvider clock)
     {
+        this.clock = clock;
         Number = number;
         LatestPass = latestPass;
         // Stored with /, shown with the platform separator.
@@ -689,7 +693,7 @@ public sealed partial class ScriptItem : ObservableObject
 
     partial void OnScriptChanged(Script value)
     {
-        Tick(DateTimeOffset.UtcNow);
+        Tick(clock.GetUtcNow());
         // Empty when an Attempt starts; all of them when it finishes. The Job shows the ones in between.
         Messages = value.Messages;
     }
@@ -712,7 +716,7 @@ public sealed partial class ScriptItem : ObservableObject
     public string AttemptsText => $"{Script.EarlierAttempts.Count + (Script.Status == ScriptStatus.Queued ? 0 : 1)}";
 
     /// <summary>Every Attempt, oldest first, as a pill such as "Pass 1: Cancelled".</summary>
-    public IReadOnlyList<AttemptItem> Attempts => [.. Script.EarlierAttempts.Append(Script).Select(a => new AttemptItem(a))];
+    public IReadOnlyList<AttemptItem> Attempts => [.. Script.EarlierAttempts.Append(Script).Select(a => new AttemptItem(a, clock))];
     public string? Error => Script.Error;
     public bool HasError => Script.Error is not null;
 
@@ -735,15 +739,21 @@ public sealed partial class ScriptItem : ObservableObject
 }
 
 /// <summary>One Attempt at a Script as a pill: its Pass and status, with the start, the time and the error as its tooltip.</summary>
-public sealed class AttemptItem(Script attempt)
+public sealed class AttemptItem(Script attempt, TimeProvider clock)
 {
     public string Text => $"Pass {attempt.Pass}: {attempt.Status}";
     public string Key => $"{attempt.Status}";
 
     public string Tip => string.Join("\n", new[]
     {
-        attempt.StartedAt is { } started ? $"Started {started.ToLocalTime():HH:mm:ss}" : "Not started",
+        attempt.StartedAt is { } started ? $"Started {clock.Local(started):HH:mm:ss}" : "Not started",
         attempt.Duration is { } duration ? $"Took {ScriptItem.Format(duration)}" : null,
         attempt.Error,
     }.OfType<string>());
+}
+
+internal static class Clocks
+{
+    /// <summary>The time in the clock's local time zone.</summary>
+    public static DateTimeOffset Local(this TimeProvider clock, DateTimeOffset time) => TimeZoneInfo.ConvertTime(time, clock.LocalTimeZone);
 }

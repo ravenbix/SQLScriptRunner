@@ -37,7 +37,7 @@ public sealed partial class JobItem
     public bool HasValidation => Validation is not null;
 
     public string ValidationSummary => Validating ? "Validating…"
-        : Validation is { } v ? $"Validated at {v.ValidatedAt.ToLocalTime():HH:mm:ss}, with saved values: {v.Valid} Valid, {v.Invalid} Invalid"
+        : Validation is { } v ? $"Validated at {owner.Clock.Local(v.ValidatedAt):HH:mm:ss}, with saved values: {v.Valid} Valid, {v.Invalid} Invalid"
         : "";
 
     /// <summary>How the saved pattern and Include subfolders differ from what the most recent Execution used. Validate uses the saved Job.</summary>

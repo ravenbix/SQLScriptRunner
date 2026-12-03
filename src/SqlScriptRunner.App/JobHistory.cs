@@ -58,7 +58,7 @@ public sealed partial class JobItem
     private void LoadHistory()
     {
         var selected = SelectedHistory?.Execution.Id;
-        History = owner.Runner.Executions(Job.Id).Select(e => new HistoryItem(e)).ToList();
+        History = owner.Runner.Executions(Job.Id).Select(e => new HistoryItem(e, owner.Clock)).ToList();
         SelectedHistory = History.FirstOrDefault(e => e.Execution.Id == selected) ?? History.FirstOrDefault();
     }
 
@@ -168,7 +168,7 @@ public sealed partial class JobItem
 }
 
 /// <summary>An Execution on the History tab, with its Passes.</summary>
-public sealed class HistoryItem(Execution execution)
+public sealed class HistoryItem(Execution execution, TimeProvider clock)
 {
     public Execution Execution { get; } = execution;
 
@@ -182,13 +182,13 @@ public sealed class HistoryItem(Execution execution)
     private IEnumerable<Script> Attempts => Execution.Scripts.SelectMany(s => s.EarlierAttempts.Append(s));
 
     /// <summary>The start, and the time to the end of the last Script.</summary>
-    public string WhenText => $"{Started.ToLocalTime():d MMM yyyy, HH:mm}, " +
+    public string WhenText => $"{clock.Local(Started):d MMM yyyy, HH:mm}, " +
         (Execution.Result is null ? "in progress" : $"took {ScriptItem.Format(End(Attempts, Started) - Started)}");
 
     public string PassesTitle => $"Passes of {Title}";
 
     public string SummaryText => Execution.LatestPass is var last
-        ? $"Target {last.ServerName}, {last.DatabaseName}. Started {Started.ToLocalTime():d MMM yyyy, HH:mm:ss}. " +
+        ? $"Target {last.ServerName}, {last.DatabaseName}. Started {clock.Local(Started):d MMM yyyy, HH:mm:ss}. " +
           $"{Count(Execution.Passes.Count, "Pass", "Passes")}, {Count(Execution.Scripts.Count, "Script")}."
         : "";
 
@@ -202,7 +202,7 @@ public sealed class HistoryItem(Execution execution)
     ];
 
     public IReadOnlyList<PassItem> Passes =>
-        [.. Execution.Passes.Select(p => new PassItem(p, Attempts.Where(a => a.Pass == p.Number).ToList()))];
+        [.. Execution.Passes.Select(p => new PassItem(p, Attempts.Where(a => a.Pass == p.Number).ToList(), clock))];
 
     /// <summary>When the last of the Attempts finished, or <paramref name="start"/> when none has.</summary>
     internal static DateTimeOffset End(IEnumerable<Script> attempts, DateTimeOffset start) =>
@@ -216,7 +216,7 @@ public sealed class HistoryItem(Execution execution)
 
 /// <summary>A Pass of an Execution on the History tab.</summary>
 /// <param name="attempts">The Attempts that the Pass made.</param>
-public sealed class PassItem(Pass pass, IReadOnlyList<Script> attempts)
+public sealed class PassItem(Pass pass, IReadOnlyList<Script> attempts, TimeProvider clock)
 {
     public string Title => $"Pass {pass.Number}: {KindText(pass.Kind)}";
 
@@ -226,7 +226,7 @@ public sealed class PassItem(Pass pass, IReadOnlyList<Script> attempts)
     public string DurationText => pass.Result is null ? "" : ScriptItem.Format(HistoryItem.End(attempts, pass.StartedAt) - pass.StartedAt);
 
     public string Detail =>
-        $"Started {pass.StartedAt.ToLocalTime():HH:mm:ss} by {pass.OsUser} as {pass.ServerLogin}, {HistoryItem.Count(attempts.Count, "Script")}";
+        $"Started {clock.Local(pass.StartedAt):HH:mm:ss} by {pass.OsUser} as {pass.ServerLogin}, {HistoryItem.Count(attempts.Count, "Script")}";
 }
 
 /// <summary>The number of Scripts in a status, with the status as the style tag.</summary>

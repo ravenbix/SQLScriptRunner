@@ -15,9 +15,11 @@ public sealed partial class MainViewModel : ObservableObject
     public const int SetupTab = 0, ExecutionTab = 2;
     public const int ValidateTab = 1;
 
-    public MainViewModel(ScriptRunner runner)
+    /// <param name="clock">The clock for the times on screen; the system clock when null.</param>
+    public MainViewModel(ScriptRunner runner, TimeProvider? clock = null)
     {
         Runner = runner;
+        Clock = clock ?? TimeProvider.System;
         GlobalDefaults = runner.GlobalDefaults();
         SettingsTab = new SettingsTab(this);
         Connections = runner.Connections();
@@ -29,6 +31,9 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public ScriptRunner Runner { get; }
+
+    /// <summary>The clock for the times on screen: the same one as the core's.</summary>
+    public TimeProvider Clock { get; }
 
     /// <summary>The saved Global defaults, under every Connection's and Job's Overrides.</summary>
     public Settings GlobalDefaults { get; private set; }
