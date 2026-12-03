@@ -59,15 +59,11 @@ public sealed partial class ConnectionItem : SaveBarScreen<Connection>
     /// <summary>Windows sign-in is offered only on Windows. Elsewhere a Connection that has it can change to a SQL login.</summary>
     public bool CanChooseSignIn => OperatingSystem.IsWindows() || !IsSqlLogin;
 
-    public string SignInTip => CanChooseSignIn
-        ? "SQL login asks for a password. Windows sign-in uses the user who is signed in to Windows."
-        : $"Unavailable: {Connection.WindowsOnly}. This Connection uses a SQL login.";
+    public string SignInTip => CanChooseSignIn ? ConnectionForm.SignInTip : $"{ConnectionForm.SignInUnavailable} This Connection uses a SQL login.";
 
     public bool CanRememberPasswords => owner.Runner.CanRememberPasswords;
 
-    public string RememberTip => CanRememberPasswords
-        ? "Off by default. A remembered password is encrypted, and the operating system holds the key. Otherwise you are asked each time a Pass starts."
-        : "Unavailable: this computer has no secret store, so you are asked for the password each time a Pass starts.";
+    public string RememberTip => CanRememberPasswords ? ConnectionForm.RememberTip : ConnectionForm.NoSecretStore;
 
     /// <summary>The password for Test connection, and to remember on Save when Remember password is ticked. Typing it is not an edit.</summary>
     [ObservableProperty] public partial string Password { get; set; } = "";
@@ -94,9 +90,8 @@ public sealed partial class ConnectionItem : SaveBarScreen<Connection>
 
     private Connection? SaveDraft(Connection draft)
     {
-        SaveError = draft is { Name: "" } or { Server: "" } or { SignIn: SignIn.SqlLogin, Login: "" } ? "Enter a name, a server and a login."
-            : draft.PasswordRemembered && !Connection.PasswordRemembered && Password == "" ? "Enter the password to remember it."
-            : null;
+        SaveError = ConnectionForm.Problem(draft.Name, draft.Server, draft.SignIn, draft.Login,
+            draft.PasswordRemembered && !Connection.PasswordRemembered, Password);
         if (SaveError is not null) return null;
         Connection = owner.SaveConnection(draft, Password);
         return Connection;

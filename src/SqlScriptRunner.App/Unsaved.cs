@@ -43,24 +43,20 @@ public static class Unsaved
 /// <param name="draft">Builds the record that the screen shows now, edits included.</param>
 /// <param name="save">Saves the draft and returns the saved record, or null when the draft is not valid.</param>
 /// <param name="show">Fills the screen from a record; null clears it.</param>
-/// <param name="same">True when two records hold the same values; default is record equality.</param>
-public sealed class Editor<T>(Func<T?> draft, Func<T, T?> save, Action<T?> show, Func<T, T, bool>? same = null) : IEditor where T : class
+public sealed class Editor<T>(Func<T?> draft, Func<T, T?> save, Action<T?> show) : IEditor where T : class
 {
     /// <summary>The last saved state; null when the screen shows no saved record.</summary>
     public T? Saved { get; private set; }
 
-    public bool HasChanges => Saved is { } saved && draft() is { } shown && !(same ?? Equals)(shown, saved);
+    public bool HasChanges => Saved is { } saved && draft() is { } shown && !Equals(shown, saved);
 
     public string Status => Saved is null ? "" : HasChanges ? "Unsaved changes" : "All changes saved";
 
-    /// <summary>The record the screen shows when it has changes, else null. Pass it to <see cref="Load"/> to keep the edits.</summary>
-    public T? Edits => HasChanges ? draft() : null;
-
-    /// <summary>Makes the record the saved state and shows it, or shows the edits on top of it. Edits need a saved record.</summary>
-    public void Load(T? saved, T? edits = null)
+    /// <summary>Makes the record the saved state and shows it.</summary>
+    public void Load(T? saved)
     {
         Saved = saved;
-        show(saved is null ? null : edits ?? saved);
+        show(saved);
     }
 
     public bool Save()

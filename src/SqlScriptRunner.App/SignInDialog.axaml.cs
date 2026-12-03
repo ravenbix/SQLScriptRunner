@@ -26,7 +26,7 @@ public sealed partial class SignInDialog : Window
         Remember.IsEnabled = canRemember;
         ToolTip.SetTip(Remember, canRemember
             ? "Off by default. Ticking it takes effect at once: the next Pass does not ask."
-            : "Unavailable: this computer has no secret store, so you are asked for the password each time a Pass starts.");
+            : ConnectionForm.NoSecretStore);
         Note.Text = canRemember
             ? "A remembered password is encrypted. The operating system holds the key."
             : "The password is not saved. You are asked for it each time a Pass starts.";

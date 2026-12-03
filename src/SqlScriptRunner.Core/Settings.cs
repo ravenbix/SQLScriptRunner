@@ -106,9 +106,6 @@ public sealed class Setting<T> : Setting where T : struct, IComparable<T>
 
     public T? Maximum { get; }
 
-    /// <summary>The Global default before the user changes it.</summary>
-    public T GlobalDefault => value(Settings.Original);
-
     public T Value(Settings settings) => value(settings);
 
     public T? Override(Overrides overrides) => @override(overrides);
