@@ -319,7 +319,29 @@ public sealed class SqlServerFixture : IAsyncLifetime
 {
     public const string Variable = "SSR_TEST_SQLSERVER";
 
-    public static string? Server => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } s ? s : null;
+    public static string? Server => Setting(Variable);
+
+    /// <summary>The environment variable, else the value in the gitignored .env next to SqlScriptRunner.slnx; null when neither is set.</summary>
+    public static string? Setting(string name) =>
+        Environment.GetEnvironmentVariable(name) is { Length: > 0 } s ? s : DotEnv.GetValueOrDefault(name) is { Length: > 0 } d ? d : null;
+
+    private static readonly Dictionary<string, string> DotEnv = ReadDotEnv();
+
+    // NAME=value lines; '#' starts a comment line. No quotes or escapes: a connection string is written as it is.
+    private static Dictionary<string, string> ReadDotEnv()
+    {
+        var values = new Dictionary<string, string>();
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "SqlScriptRunner.slnx"))) root = root.Parent;
+        var path = root is null ? null : Path.Combine(root.FullName, ".env");
+        if (path is null || !File.Exists(path)) return values;
+        foreach (var line in File.ReadAllLines(path).Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#' && l.Contains('=')))
+        {
+            var parts = line.Split('=', 2);
+            values[parts[0].Trim()] = parts[1].Trim();
+        }
+        return values;
+    }
 
     public SqlConnectionStringBuilder Template { get; } = new(Server ?? "");
 
@@ -357,7 +379,7 @@ public sealed class SqlServerWindowsSignInContract
     [Fact]
     public async Task Windows_sign_in_connects_as_the_user_who_is_signed_in_to_Windows()
     {
-        var server = Environment.GetEnvironmentVariable(Variable);
+        var server = SqlServerFixture.Setting(Variable);
         Assert.SkipWhen(string.IsNullOrEmpty(server) || !OperatingSystem.IsWindows(),
             $@"Set {Variable} on Windows, for example to (localdb)\MSSQLLocalDB, to run this test.");
         // LocalDB can take 30 s to start on the first connection.
