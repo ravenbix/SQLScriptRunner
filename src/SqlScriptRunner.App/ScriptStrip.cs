@@ -69,7 +69,7 @@ public sealed class ScriptStrip : Control
         {
             var key = items[i].StatusKey;
             if (!brushes.TryGetValue(key, out var brush))
-                brushes[key] = brush = this.TryFindResource(key + "Sig", ActualThemeVariant, out var value) ? value as IBrush : null;
+                brushes[key] = brush = this.ThemeBrush(key + "Sig");
             var cell = new Rect(new Point(i % columns * Pitch.Width, i / columns * Pitch.Height), CellSize);
             context.DrawRectangle(brush, null, new RoundedRect(cell, radius));
         }

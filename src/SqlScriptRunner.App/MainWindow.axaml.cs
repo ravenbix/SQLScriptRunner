@@ -1,4 +1,8 @@
+using System.Windows.Input;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 
 namespace SqlScriptRunner.App;
@@ -8,7 +12,7 @@ public sealed partial class MainWindow : Window
     // For the XAML previewer.
     public MainWindow() => InitializeComponent();
 
-    /// <summary>Opens at 16:9, 1280 x 720, in the centre of the screen; that is also the minimum size (see the XAML).</summary>
+    /// <summary>Opens at 16:9, 1280 x 720, in the centre of the screen. The minimum is 1280 x 600, to fit a 1080p laptop at 150% (see the XAML).</summary>
     public MainWindow(MainViewModel viewModel) : this()
     {
         Icon = Logo.WindowIcon();
@@ -44,6 +48,38 @@ public sealed partial class MainWindow : Window
         viewModel.ShowFolder = folder => Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder));
         // There is no file-system watcher: the folder state is read again when the window gets focus.
         Activated += (_, _) => viewModel.RefreshFolders();
+        // Tunnel, so a focused text box cannot take the shortcut first.
+        AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>The keyboard shortcuts for the frequent actions. Each one runs an existing command, only when it can execute and no dialog is open.</summary>
+    private void OnShortcut(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel || OwnedWindows.Count > 0) return;
+        var command = e.KeyModifiers == Shortcuts.Modifier;
+        var job = viewModel.IsJobs ? viewModel.SelectedJob : null;
+        ICommand? action = e.Key switch
+        {
+            Key.S when command => viewModel.Section switch
+            {
+                Section.Jobs => viewModel.SelectedJob?.SaveCommand,
+                Section.Connections => viewModel.SelectedConnection?.SaveCommand,
+                _ => viewModel.SettingsTab.SaveCommand,
+            },
+            Key.F5 when e.KeyModifiers == KeyModifiers.None => job?.StartCommand,
+            Key.F5 when command => job?.ValidateCommand,
+            Key.N when command => viewModel.IsJobs ? viewModel.AddJobCommand : viewModel.IsConnections ? viewModel.NewConnectionCommand : null,
+            _ => null,
+        };
+        if (action is not null)
+        {
+            if (action.CanExecute(null)) action.Execute(null);
+        }
+        else if (command && e.Key >= Key.D1 && e.Key <= Key.D1 + MainViewModel.HistoryTab && job is not null) viewModel.JobTab = e.Key - Key.D1;
+        else if (command && e.Key == Key.F && viewModel.IsJobs)
+            this.GetVisualDescendants().OfType<TextBox>().First(t => t.Name == "SearchBox").Focus();
+        else return;
+        e.Handled = true;
     }
 
     private bool closeConfirmed, confirming;

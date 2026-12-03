@@ -7,8 +7,8 @@
   <DockPanel>
     <Border DockPanel.Dock="Top" Classes="actions" Margin="0,0,0,12">
       <StackPanel Orientation="Horizontal" Spacing="14">
-        <Button Content="Validate" Classes="primary" Command="{Binding ValidateCommand}" ToolTip.Tip="{Binding Actions.ValidateTip}" />
-        <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"
+        <Button Content="Validate" Classes="primary" Command="{Binding ValidateCommand}" ToolTip.Tip="{Binding Actions.ValidateTip, Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+F5}" />
+        <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="560"
                    Text="Checks the Connection, the files and the syntax with saved values. It changes nothing, and is available during a Pass." />
       </StackPanel>
     </Border>
@@ -49,7 +49,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="local:ValidationItem">
                 <Grid ColumnDefinitions="48,90,*,Auto" RowDefinitions="Auto,Auto">
-                  <TextBlock Classes="muted" Text="{Binding Number}" VerticalAlignment="Center" FontSize="12" />
+                  <TextBlock Classes="muted cellnum" Text="{Binding Number}" VerticalAlignment="Center" />
                   <Border Grid.Column="1" Classes="pill" Tag="{Binding Status}" HorizontalAlignment="Left"
                           ToolTip.Tip="Valid: the file was read and the server found no syntax error. Invalid: see the reason below.">
                     <TextBlock Text="{Binding Status}" />

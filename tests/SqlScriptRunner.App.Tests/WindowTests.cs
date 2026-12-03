@@ -7,6 +7,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SqlScriptRunner.Tests.Fakes;
 
 namespace SqlScriptRunner.App.Tests;
 
@@ -17,13 +18,61 @@ public sealed class WindowTests : IDisposable
     public void Dispose() => screens.Dispose();
 
     [AvaloniaFact]
-    public void The_window_opens_at_1280_by_720_in_the_centre_and_that_is_its_minimum_size_with_the_logo_as_its_icon()
+    public void The_window_opens_at_1280_by_720_in_the_centre_with_a_minimum_of_1280_by_600_and_the_logo_as_its_icon()
     {
         var window = screens.MainWindow();
 
-        Assert.Equal((1280, 720, 1280, 720), (window.Width, window.Height, window.MinWidth, window.MinHeight));
+        // 1280 x 600 fits a 1080p laptop at 150% scaling.
+        Assert.Equal((1280, 720, 1280, 600), (window.Width, window.Height, window.MinWidth, window.MinHeight));
         Assert.Equal(WindowStartupLocation.CenterScreen, window.WindowStartupLocation);
         Assert.NotNull(window.Icon);
+    }
+
+    private async Task<MainViewModel> ExecutedJob(int scripts)
+    {
+        var connection = screens.Runner.AddConnection("SQL01 test", "sql01", "deploy_svc", "Sales");
+        var job = screens.Runner.AddJob("Release 44", connection.Id, "Sales",
+            screens.Folder("release", Enumerable.Range(1, scripts).Select(i => ($"{i:000}.sql", $"select {i}")).ToArray()));
+        await screens.Runner.Start(job.Id, new FakePassPrompts()).Completion;
+        return new MainViewModel(screens.Runner);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task At_1280_by_600_the_execution_tab_shows_at_least_8_scripts(bool errorBanner)
+    {
+        if (errorBanner) screens.Target.BatchError = sql => sql == "select 30" ? "Invalid object name 'missing'." : null;
+        var viewModel = await ExecutedJob(scripts: 30);
+        Assert.Equal(errorBanner, viewModel.SelectedJob!.HasError);
+        viewModel.JobTab = MainViewModel.ExecutionTab;
+        var window = screens.MainWindow(viewModel);
+        window.Height = 600;
+        Dispatcher.UIThread.RunJobs();
+
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
+        var row = list.ContainerFromIndex(0)!;
+        Assert.True(list.Bounds.Height / row.Bounds.Height >= 8, $"{list.Bounds.Height / row.Bounds.Height:0.0} rows");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(MainViewModel.SetupTab)]
+    [InlineData(MainViewModel.ValidateTab)]
+    [InlineData(MainViewModel.HistoryTab)]
+    public async Task At_1280_by_600_every_control_on_the_tab_is_in_the_window_or_in_a_scroll_viewer(int tab)
+    {
+        var viewModel = await ExecutedJob(scripts: 30);
+        viewModel.JobTab = tab;
+        var window = screens.MainWindow(viewModel);
+        window.Height = 600;
+        Dispatcher.UIThread.RunJobs();
+
+        var outside = window.GetVisualDescendants().OfType<Avalonia.Input.InputElement>()
+            .Where(c => c is Button or TextBox or ComboBox or ToggleSwitch or CheckBox or ListBox or NumericUpDown && c.IsEffectivelyVisible)
+            .Where(c => !c.GetVisualAncestors().OfType<ScrollViewer>().Any())
+            .Where(c => c.TranslatePoint(new Point(0, c.Bounds.Height), window) is not { } bottom || bottom.Y > window.ClientSize.Height + 0.5)
+            .Select(c => $"{c.GetType().Name} {(c as ContentControl)?.Content}").ToList();
+        Assert.Empty(outside);
     }
 
     [AvaloniaFact]
@@ -49,6 +98,19 @@ public sealed class WindowTests : IDisposable
         Assert.Equal(["Continue this Pass", "Keep waiting"], buttons.Select(b => b.Content as string));
         Assert.Equal([false, true], buttons.Select(b => b.IsDefault));
         Assert.DoesNotContain("undone", ToolTip.GetTip(buttons[0]) as string); // the tooltip fits every question it asks
+    }
+
+    [AvaloniaFact]
+    public void Only_a_delete_or_force_stop_confirmation_has_a_danger_act_button()
+    {
+        bool Danger(Confirmation question) => new ConfirmDialog(question).GetLogicalDescendants().OfType<Button>().First().Classes.Contains("danger");
+
+        Assert.True(Danger(Confirmation.Delete("Delete the Job 'Release 44'?")));
+        Assert.True(Danger(JobItem.ForceStopQuestion));
+        Assert.True(Danger(MainViewModel.ClosePassQuestion));
+        Assert.False(Danger(JobItem.CancelQuestion));
+        Assert.False(Danger(new("The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Continue this Pass?",
+            "Continue this Pass", "Keep waiting")));
     }
 
     [AvaloniaFact]

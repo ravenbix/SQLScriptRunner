@@ -11,13 +11,12 @@
       <Border Classes="savebar" Classes.dirty="{Binding IsDirty}">
         <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
           <Ellipse Classes="dot" Tag="Dirty" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
-          <Ellipse Classes="dot" Tag="Succeeded" IsVisible="{Binding !IsDirty}" ToolTip.Tip="All changes saved" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
             <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
             <TextBlock Classes="muted" Text="Every Job uses only saved values." IsVisible="{Binding IsDirty}" />
           </StackPanel>
           <Button Grid.Column="2" Content="Discard" Command="{Binding DiscardCommand}" ToolTip.Tip="{Binding DiscardTip}" />
-          <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip}" />
+          <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip, Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+S}" />
         </Grid>
       </Border>
 
@@ -93,8 +92,7 @@
             <Border Classes="band" BorderThickness="1" CornerRadius="4" Padding="10,6">
               <SelectableTextBlock Classes="code" Text="{Binding DatabaseFile}" TextWrapping="Wrap" />
             </Border>
-            <Button Grid.Column="1" Content="Show in folder" Command="{Binding ShowInFolderCommand}" VerticalAlignment="Center"
-                    ToolTip.Tip="Open the data folder in the file manager" />
+            <Button Grid.Column="1" Content="Show in folder" Command="{Binding ShowInFolderCommand}" VerticalAlignment="Center" />
           </Grid>
         </StackPanel>
       </Border>

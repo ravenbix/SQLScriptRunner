@@ -14,7 +14,7 @@
               <Path Stroke="{StaticResource HeaderInk}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="{x:Static local:Logo.Geometry}" />
             </Canvas>
           </Viewbox>
-          <TextBlock Text="SQL Script Runner" FontSize="18" FontWeight="SemiBold"
+          <TextBlock Classes="brand" Text="SQL Script Runner"
                      Foreground="{StaticResource HeaderInk}" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal">
@@ -37,7 +37,7 @@
             IsVisible="{Binding TransferError, Converter={x:Static ObjectConverters.IsNotNull}}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <SelectableTextBlock Text="{Binding TransferError}" TextWrapping="Wrap" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Content="Dismiss" Command="{Binding DismissTransferErrorCommand}" AutomationProperties.Name="Dismiss the import or export error" ToolTip.Tip="Hide this message" />
+        <Button Grid.Column="1" Content="Dismiss" Command="{Binding DismissTransferErrorCommand}" AutomationProperties.Name="Dismiss the import or export error" />
       </Grid>
     </Border>
     <Border x:Name="CrashBand" Classes="notice warn" AutomationProperties.LiveSetting="Assertive" CornerRadius="0" BorderThickness="0,0,0,1" Padding="18,8"
@@ -47,7 +47,7 @@
         <TextBlock Text="{Binding CrashWarning}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding !#Details.IsChecked}" />
         <SelectableTextBlock Text="{Binding CrashWarning}" TextWrapping="Wrap" VerticalAlignment="Center" IsVisible="{Binding #Details.IsChecked}" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-          <ToggleButton x:Name="Details" Content="Details" ToolTip.Tip="Show or hide the whole warning" />
+          <ToggleButton x:Name="Details" Content="Details" />
           <Button Content="Dismiss" Command="{Binding DismissCrashWarningCommand}" AutomationProperties.Name="Dismiss the crash warning" ToolTip.Tip="Hide this warning. It stays until you dismiss it." />
         </StackPanel>
       </Grid>

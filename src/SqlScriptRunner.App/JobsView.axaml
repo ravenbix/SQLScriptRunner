@@ -27,29 +27,31 @@
                     ToolTip.Tip="Hide this error and clear the Error to review mark in the job list" />
           </Grid>
         </Border>
-        <StackPanel Orientation="Horizontal" Spacing="12">
-          <TextBlock Classes="h1" Text="{Binding Name}" />
-          <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The state of the folder, or the most recent Execution of this Job">
-            <TextBlock Text="{Binding ListStatus}" />
-          </Border>
-        </StackPanel>
-        <local:TargetBar />
+        <!-- One row, so the tabs keep the height; the Target bar wraps under the name only in a narrow window -->
+        <WrapPanel ItemSpacing="16" LineSpacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <TextBlock Classes="h1" Text="{Binding Name}" />
+            <Border Classes="pill" Tag="{Binding ListKey}" ToolTip.Tip="The state of the folder, or the most recent Execution of this Job">
+              <TextBlock Text="{Binding ListStatus}" />
+            </Border>
+          </StackPanel>
+          <local:TargetBar />
+        </WrapPanel>
       </StackPanel>
       <TabControl Margin="0,4,0,0" Padding="0,10,0,0"
                   SelectedIndex="{Binding $parent[local:JobsView].((local:MainViewModel)DataContext).JobTab}">
-        <TabItem Header="Setup" ToolTip.Tip="Edit the Job. Changes take effect when you save.">
+        <TabItem Header="Setup" ToolTip.Tip="{Binding Source='Edit the Job. Changes take effect when you save.', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+1}">
           <DockPanel>
             <!-- Save bar -->
             <Border DockPanel.Dock="Top" Classes="savebar" Classes.dirty="{Binding IsDirty}" Margin="0,0,0,12">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
                 <Ellipse Classes="dot" Tag="Dirty" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
-                <Ellipse Classes="dot" Tag="Succeeded" IsVisible="{Binding !IsDirty}" ToolTip.Tip="All changes saved" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                   <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
                   <TextBlock Classes="muted" Text="Validate and every Pass use only saved values." IsVisible="{Binding IsDirty}" />
                 </StackPanel>
                 <Button Grid.Column="2" Content="Discard" Command="{Binding DiscardCommand}" ToolTip.Tip="{Binding DiscardTip}" />
-                <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip}" />
+                <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip, Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+S}" />
               </Grid>
             </Border>
             <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive">
@@ -93,7 +95,7 @@
                       </Grid>
                       <StackPanel Orientation="Horizontal" Spacing="6">
                         <Button Content="Copy Job" Command="{Binding CopyCommand}" ToolTip.Tip="{Binding CopyTip}" />
-                        <Button Content="Delete Job…" Command="{Binding DeleteCommand}" ToolTip.Tip="{Binding Actions.DeleteTip}" />
+                        <Button Classes="danger" Content="Delete Job…" Command="{Binding DeleteCommand}" ToolTip.Tip="{Binding Actions.DeleteTip}" />
                       </StackPanel>
                     </StackPanel>
                   </Border>
@@ -106,7 +108,7 @@
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                           <TextBox Text="{Binding SetupFolder}" FontFamily="{StaticResource Code}" AutomationProperties.LabeledBy="{Binding #FolderLabel}"
                                    ToolTip.Tip="The folder with the Job's Scripts. It is stored exactly as you enter it." />
-                          <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCommand}" ToolTip.Tip="Choose the folder that holds the Scripts" />
+                          <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCommand}" />
                           <Button Grid.Column="2" Content="Refresh" Command="{Binding RefreshFolderCommand}"
                                   ToolTip.Tip="Read the saved folder again. It is also read when the Job opens and when the window gets focus." />
                         </Grid>
@@ -206,13 +208,13 @@
             </Grid>
           </DockPanel>
         </TabItem>
-        <TabItem Header="Validate" ToolTip.Tip="Check the Job without changing the database">
+        <TabItem Header="Validate" ToolTip.Tip="{Binding Source='Check the Job without changing the database', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+2}">
           <local:ValidateView />
         </TabItem>
-        <TabItem Header="Execution" ToolTip.Tip="The most recent Execution, live while a Pass runs">
+        <TabItem Header="Execution" ToolTip.Tip="{Binding Source='The most recent Execution, live while a Pass runs', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+3}">
           <local:ExecutionView />
         </TabItem>
-        <TabItem Header="{Binding HistoryHeader}" ToolTip.Tip="Every Execution of this Job, with every Pass">
+        <TabItem Header="{Binding HistoryHeader}" ToolTip.Tip="{Binding Source='Every Execution of this Job, with every Pass', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+4}">
           <local:HistoryView />
         </TabItem>
       </TabControl>

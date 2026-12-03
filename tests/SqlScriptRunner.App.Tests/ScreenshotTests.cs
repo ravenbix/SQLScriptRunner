@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -105,6 +106,61 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task No_save_bar_shows_a_dot_when_all_changes_are_saved()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = MainViewModel.SetupTab;
+        var window = screens.MainWindow(viewModel);
+        IEnumerable<Avalonia.Controls.Shapes.Ellipse> SaveBarDots() => window.GetVisualDescendants().OfType<Border>()
+            .Where(b => b.Classes.Contains("savebar") && b.IsEffectivelyVisible)
+            .SelectMany(b => b.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>()).Where(e => e.IsEffectivelyVisible);
+
+        Assert.Empty(SaveBarDots());
+        Assert.True(File.Exists(Screens.Png(window, "setup-saved")));
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
+        viewModel.SelectedConnection = viewModel.ConnectionItems.First();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(SaveBarDots());
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(SaveBarDots());
+    }
+
+    [AvaloniaFact]
+    public async Task History_with_no_Execution_selected_shows_a_prompt_at_1280_by_600()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = MainViewModel.HistoryTab;
+        var window = screens.MainWindow(viewModel);
+        window.Height = 600;
+        viewModel.SelectedJob!.SelectedHistory = null;
+        Dispatcher.UIThread.RunJobs();
+
+        var prompt = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Select an Execution to see its Passes.");
+        Assert.True(prompt.IsEffectivelyVisible);
+        Assert.Contains("muted", prompt.Classes);
+        Assert.True(File.Exists(Screens.Png(window, "history-no-selection")));
+        viewModel.SelectedJob.SelectedHistory = viewModel.SelectedJob.History[0];
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(prompt.IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task The_Validate_help_text_wraps_inside_the_window_at_1280_px()
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = MainViewModel.ValidateTab;
+        var window = screens.MainWindow(viewModel);
+        Assert.Equal(1280, window.Width);
+
+        var help = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text?.StartsWith("Checks the Connection") == true);
+        var right = help.TranslatePoint(new Point(help.Bounds.Width, 0), window)!.Value.X;
+        Assert.True(right <= window.Bounds.Width, $"The help text ends at {right:0} px, outside the window.");
+        Assert.True(help.TextLayout.TextLines.Count > 1, "The help text is on one line.");
+        Assert.True(File.Exists(Screens.Png(window, "validate-help-wraps")));
+    }
+
+    [AvaloniaFact]
     public async Task Setup_tab_with_the_script_list_and_an_exclusion()
     {
         var viewModel = await FakeJobs();
@@ -165,7 +221,7 @@ public sealed class ScreenshotTests : IDisposable
     [AvaloniaFact]
     public void Delete_job_dialog()
     {
-        var dialog = screens.Show(new ConfirmDialog(new("Delete the Job 'Release 44' and all of its Execution history? This cannot be undone.", "Delete", "Keep")));
+        var dialog = screens.Show(new ConfirmDialog(Confirmation.Delete("Delete the Job 'Release 44' and all of its Execution history? This cannot be undone.")));
 
         Assert.True(File.Exists(Screens.Png(dialog, "dialog-delete-job")));
     }
@@ -194,6 +250,20 @@ public sealed class ScreenshotTests : IDisposable
         window.Height = 900;
 
         Assert.True(File.Exists(Screens.Png(window, "main-window-tall")));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(MainViewModel.ExecutionTab, "small-execution")]
+    [InlineData(MainViewModel.SetupTab, "small-setup")]
+    [InlineData(MainViewModel.HistoryTab, "small-history")]
+    public async Task Main_window_at_the_minimum_size_of_1280_by_600(int tab, string name)
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = tab;
+        var window = screens.MainWindow(viewModel);
+        window.Height = 600;
+
+        Assert.True(File.Exists(Screens.Png(window, name)));
     }
 
     [AvaloniaFact]
@@ -283,7 +353,7 @@ public sealed class ScreenshotTests : IDisposable
 
     /// <summary>
     /// 60 Scripts on 4 threads: Script 7 failed in Pass 1, so 52 were Cancelled. First, Scripts 7 and 9 are selected for Rerun selected.
-    /// Then the Resume Pass runs with Script 7 selected: Scripts that succeeded earlier are pale green and Script 7 shows both Attempts.
+    /// Then the Resume Pass runs with Script 7 selected: Scripts that succeeded earlier are a darker green and Script 7 shows both Attempts.
     /// </summary>
     [AvaloniaFact]
     public async Task Execution_resumed()
@@ -486,6 +556,20 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task New_connection_dialog_with_a_failed_test_and_an_error()
+    {
+        var dialog = screens.Show(new ConnectionDialog(screens.Runner));
+        dialog.Get<TextBox>("Server").Text = "sql01.corp.local";
+        screens.Target.ConnectError = _ => "Login failed for user ''.";
+        dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Test Connection").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(50);
+        dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Add Connection").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        Assert.Equal("Failed", dialog.Get<Avalonia.Controls.Shapes.Ellipse>("TestDot").Tag);
+        Assert.True(File.Exists(Screens.Png(dialog, "dialog-new-connection-tested")));
+    }
+
+    [AvaloniaFact]
     public async Task Connections_tab()
     {
         screens.Runner.AddConnection("Archive", "sql03.corp.local", "reader", "Archive");
@@ -537,7 +621,7 @@ public sealed class ScreenshotTests : IDisposable
     [AvaloniaFact]
     public void Confirm_dialog()
     {
-        var dialog = screens.Show(new ConfirmDialog(new("Delete the Connection 'Archive'?", "Delete", "Keep")));
+        var dialog = screens.Show(new ConfirmDialog(Confirmation.Delete("Delete the Connection 'Archive'?")));
 
         Assert.True(File.Exists(Screens.Png(dialog, "dialog-confirm")));
     }

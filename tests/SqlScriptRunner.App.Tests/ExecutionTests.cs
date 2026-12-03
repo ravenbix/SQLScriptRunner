@@ -195,7 +195,7 @@ public sealed class ExecutionTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             return (start.IsEffectivelyEnabled, ToolTip.GetTip(start) as string, cancel.IsEffectivelyEnabled, ToolTip.GetTip(cancel) as string);
         }
-        const string startTip = "Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now.";
+        const string startTip = "Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now. (F5)";
         const string cancelTip = "Stop the Pass after you confirm: no new Script starts, running Scripts finish and queued Scripts are Cancelled.";
 
         Assert.Equal((true, startTip, false, "Unavailable: no Pass is in progress."), State());
@@ -203,7 +203,7 @@ public sealed class ExecutionTests : IDisposable
         var run = viewModel.SelectedJob!.StartCommand.ExecuteAsync(null);
         await WaitUntil(() => viewModel.SelectedJob.Shown.Running == 1);
 
-        Assert.Equal((false, "Unavailable while a Pass is in progress.", true, cancelTip), State());
+        Assert.Equal((false, "Unavailable while a Pass is in progress. (F5)", true, cancelTip), State());
         release.SetResult();
         await run;
         Assert.Equal((true, startTip, false, "Unavailable: no Pass is in progress."), State());

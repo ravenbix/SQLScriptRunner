@@ -37,12 +37,12 @@ public sealed class ValidateTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             return (validate.IsEffectivelyEnabled, ToolTip.GetTip(validate) as string);
         }
-        const string tip = "Check the Connection, the files and the syntax of each batch with the saved values. It changes nothing in the database.";
+        var tip = "Check the Connection, the files and the syntax of each batch with the saved values. It changes nothing in the database. " + Shortcuts.Text("Ctrl+F5");
 
         Assert.Equal((true, tip), State());
 
         var run = viewModel.SelectedJob!.ValidateCommand.ExecuteAsync(null);
-        Assert.Equal((false, "Unavailable: a Validation is in progress."), State());
+        Assert.Equal((false, "Unavailable: a Validation is in progress. " + Shortcuts.Text("Ctrl+F5")), State());
 
         password.SetResult("pw");
         await run;

@@ -106,3 +106,11 @@ public sealed partial class ConnectionsView : UserControl
 {
     public ConnectionsView() => InitializeComponent();
 }
+
+internal static class ThemeBrushes
+{
+    /// <summary>The brush of the resource key in the control's current theme variant, or null.</summary>
+    // The brushes are in theme dictionaries, which FindResource without a theme variant does not search.
+    public static Avalonia.Media.IBrush? ThemeBrush(this Control control, string key) =>
+        control.TryFindResource(key, control.ActualThemeVariant, out var brush) ? brush as Avalonia.Media.IBrush : null;
+}

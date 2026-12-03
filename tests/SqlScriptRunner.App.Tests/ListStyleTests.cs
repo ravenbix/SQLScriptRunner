@@ -52,6 +52,17 @@ public sealed class ListStyleTests : IDisposable
         Assert.NotEqual(Token("SucceededSig", theme), Token("EarlierSig", theme));
     }
 
+    [AvaloniaTheory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void An_Earlier_cell_and_a_Succeeded_cell_on_the_run_strip_are_at_least_1_5_to_1(string name)
+    {
+        var theme = name == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+        var contrast = Contrast(Token("EarlierSig", theme), Token("SucceededSig", theme));
+
+        Assert.True(contrast >= 1.5, $"EarlierSig is {contrast:0.00}:1 against SucceededSig in {name}");
+    }
+
     private (Window Window, ListBox List) PlainList(params Control[] rows)
     {
         var list = new ListBox { Classes = { "plain" }, ItemsSource = rows };

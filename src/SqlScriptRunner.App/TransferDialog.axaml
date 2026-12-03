@@ -24,18 +24,18 @@
     <ScrollViewer MaxHeight="420">
       <StackPanel Spacing="10">
         <StackPanel Spacing="4" IsVisible="{Binding HasJobs}">
-          <TextBlock Classes="h2" FontSize="15" Text="Jobs" />
+          <TextBlock Classes="h2" Text="Jobs" />
           <ItemsControl ItemsSource="{Binding Jobs}" />
         </StackPanel>
         <StackPanel Spacing="4" IsVisible="{Binding HasConnections}">
-          <TextBlock Classes="h2" FontSize="15" Text="Connections" />
+          <TextBlock Classes="h2" Text="Connections" />
           <ItemsControl ItemsSource="{Binding Connections}" />
         </StackPanel>
       </StackPanel>
     </ScrollViewer>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button Content="{Binding Action}" Classes="primary" IsDefault="True" Click="OnGo" ToolTip.Tip="{Binding ActionTip}" />
-      <Button Content="Cancel" IsCancel="True" Click="OnCancel" ToolTip.Tip="Close without changing anything" />
+      <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
     </StackPanel>
   </StackPanel>
 </Window>

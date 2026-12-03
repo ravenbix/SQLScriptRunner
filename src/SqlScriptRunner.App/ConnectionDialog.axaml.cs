@@ -38,11 +38,13 @@ public sealed partial class ConnectionDialog : Window
     private async void OnTest(object? sender, RoutedEventArgs e)
     {
         TestResult.Text = "Connecting…";
-        TestResult.Foreground = (Avalonia.Media.IBrush?)this.FindResource("Muted");
+        TestResult.Foreground = this.ThemeBrush("Muted");
+        (TestDot.Tag, TestDot.IsVisible) = ("Running", true);
         var target = new Target(Text(Server), Text(DefaultDatabase), LoginText, Password.Text ?? "", TrustServerCertificate.IsChecked == true, SignIn);
         var reason = await runner.TestConnectionAsync(target);
         TestResult.Text = reason is null ? "Connected." : $"The connection failed. {reason}";
-        TestResult.Foreground = (Avalonia.Media.IBrush?)this.FindResource(reason is null ? "SucceededInk" : "FailedInk");
+        TestResult.Foreground = this.ThemeBrush(reason is null ? "SucceededInk" : "FailedInk");
+        TestDot.Tag = reason is null ? "Succeeded" : "Failed";
     }
 
     private void OnAdd(object? sender, RoutedEventArgs e)

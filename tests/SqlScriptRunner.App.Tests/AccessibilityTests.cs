@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -123,7 +124,7 @@ public sealed class AccessibilityTests : IDisposable
         AssertNamed(screens.Show(new ConnectionDialog(screens.Runner)), "New Connection", buttons: true);
         AssertNamed(screens.Show(new SignInDialog(screens.Runner.Connections().Single(), canRemember: true)), "Sign in", buttons: true);
         AssertNamed(screens.Show(new UnsavedDialog()), "Unsaved changes", buttons: true);
-        AssertNamed(screens.Show(new ConfirmDialog(new("Delete the Job 'Release 44'?", "Delete", "Keep"))), "Confirm", buttons: true);
+        AssertNamed(screens.Show(new ConfirmDialog(Confirmation.Delete("Delete the Job 'Release 44'?"))), "Confirm", buttons: true);
 
         TransferChoice? export = null, import = null;
         var path = Path.Combine(screens.Folder("exports"), "export.json");
@@ -138,6 +139,35 @@ public sealed class AccessibilityTests : IDisposable
         await viewModel.ImportCommand.ExecuteAsync(null);
         AssertNamed(screens.Show(new TransferDialog(export!)), "Export", buttons: true);
         AssertNamed(screens.Show(new TransferDialog(import!)), "Import", buttons: true);
+    }
+
+    /// <summary>The visible buttons of the window whose accessible name is one of <paramref name="names"/>, with their tooltip.</summary>
+    private static List<(string? Name, object? Tip)> Tips(Window window, params string[] names)
+    {
+        Dispatcher.UIThread.RunJobs();
+        return window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.TemplatedParent is null)
+            .Select(b => (Name: AccessibleName(b), Tip: ToolTip.GetTip(b))).Where(b => names.Contains(b.Name)).ToList();
+    }
+
+    [AvaloniaFact]
+    public async Task A_button_whose_label_says_everything_has_no_tooltip()
+    {
+        var viewModel = await OneJob();
+        viewModel.CrashWarning = "1 Script was interrupted and may be partly applied.";
+        viewModel.TransferError = "The export failed: the disk is full.";
+        var window = screens.MainWindow(viewModel);
+        var found = Tips(window, "Browse…", "Details", "Dismiss the import or export error");
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
+        found.AddRange(Tips(window, "Show in folder"));
+        found.AddRange(Tips(screens.Show(new AddJobDialog(screens.Runner)), "Cancel"));
+        found.AddRange(Tips(screens.Show(new ConnectionDialog(screens.Runner)), "Cancel"));
+        found.AddRange(Tips(screens.Show(new SignInDialog(screens.Runner.Connections().Single(), canRemember: true)), "Cancel"));
+        found.AddRange(Tips(screens.Show(new UnsavedDialog()), "Save and continue", "Cancel"));
+        found.AddRange(Tips(screens.Show(new ConfirmDialog(Confirmation.Delete("Delete the Job 'Release 44'?"))), "Delete", "Keep"));
+
+        Assert.Equal(11, found.Count);
+        var repeated = found.Where(b => b.Tip is not null).Select(b => $"{b.Name}: {b.Tip}").ToList();
+        Assert.True(repeated.Count == 0, $"tooltips that repeat the label: {string.Join("; ", repeated)}");
     }
 
     [AvaloniaFact]
@@ -174,6 +204,57 @@ public sealed class AccessibilityTests : IDisposable
         viewModel.JobTab = MainViewModel.ExecutionTab;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(TextBlockWith(window, job.Shown.ProgressPercentText)));
+    }
+
+    [AvaloniaFact]
+    public async Task Every_dialog_field_has_its_label_above_it()
+    {
+        await OneJob();
+        foreach (var (dialog, screen) in new (Window, string)[]
+                 {
+                     (screens.Show(new AddJobDialog(screens.Runner)), "Add Job"),
+                     (screens.Show(new ConnectionDialog(screens.Runner)), "New Connection"),
+                     (screens.Show(new SignInDialog(screens.Runner.Connections().Single(), canRemember: true)), "Sign in"),
+                 })
+        {
+            var labelled = Fields(dialog).Where(f => AutomationProperties.GetLabeledBy(f) is TextBlock).ToList();
+            Assert.NotEmpty(labelled);
+            foreach (var field in labelled)
+            {
+                var label = (TextBlock)AutomationProperties.GetLabeledBy(field)!;
+                var labelAt = label.TranslatePoint(new(0, label.Bounds.Height), dialog)!.Value;
+                var fieldAt = field.TranslatePoint(new(0, 0), dialog)!.Value;
+                Assert.True(labelAt.Y <= fieldAt.Y && Math.Abs(labelAt.X - fieldAt.X) < 1,
+                    $"{screen}: the label '{label.Text}' is not above its field {field.Name}");
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Dialog_error_banners_are_assertive_and_the_test_result_is_polite_with_a_status_dot()
+    {
+        await OneJob();
+        foreach (var dialog in new Window[] { screens.Show(new AddJobDialog(screens.Runner)), screens.Show(new ConnectionDialog(screens.Runner)) })
+        {
+            dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("primary")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            var banner = dialog.Get<Border>("Problem");
+            Assert.True(banner.IsVisible, $"{dialog.Title}: no error banner");
+            Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(banner));
+        }
+
+        var connection = screens.Show(new ConnectionDialog(screens.Runner));
+        screens.Target.ConnectError = _ => "Login failed for user 'deploy_svc'.";
+        connection.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Test Connection")
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+        var result = connection.Get<TextBlock>("TestResult");
+        Assert.StartsWith("The connection failed.", result.Text);
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(result));
+        var dot = connection.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single(e => e.Classes.Contains("dot"));
+        Assert.True(dot.IsEffectivelyVisible);
+        Assert.Equal("Failed", dot.Tag);
     }
 
     private static List<Border> BannersWithMarker(Window window) => window.GetVisualDescendants().OfType<TextBlock>()
