@@ -21,7 +21,7 @@
     <TextBlock x:Name="Note" Classes="label" TextWrapping="Wrap" Text="The password is not saved. You are asked for it each time a Pass starts." />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button Content="Sign in" Classes="primary" IsDefault="True" Click="OnSignIn" ToolTip.Tip="Connect and start the Pass" />
-      <Button Content="Cancel" IsCancel="True" Click="OnCancel" ToolTip.Tip="Close without connecting. Nothing runs." />
+      <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
     </StackPanel>
   </StackPanel>
 </Window>

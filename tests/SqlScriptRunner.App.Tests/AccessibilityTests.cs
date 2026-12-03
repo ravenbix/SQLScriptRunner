@@ -141,6 +141,35 @@ public sealed class AccessibilityTests : IDisposable
         AssertNamed(screens.Show(new TransferDialog(import!)), "Import", buttons: true);
     }
 
+    /// <summary>The visible buttons of the window whose accessible name is one of <paramref name="names"/>, with their tooltip.</summary>
+    private static List<(string? Name, object? Tip)> Tips(Window window, params string[] names)
+    {
+        Dispatcher.UIThread.RunJobs();
+        return window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.TemplatedParent is null)
+            .Select(b => (Name: AccessibleName(b), Tip: ToolTip.GetTip(b))).Where(b => names.Contains(b.Name)).ToList();
+    }
+
+    [AvaloniaFact]
+    public async Task A_button_whose_label_says_everything_has_no_tooltip()
+    {
+        var viewModel = await OneJob();
+        viewModel.CrashWarning = "1 Script was interrupted and may be partly applied.";
+        viewModel.TransferError = "The export failed: the disk is full.";
+        var window = screens.MainWindow(viewModel);
+        var found = Tips(window, "Browse…", "Details", "Dismiss the import or export error");
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
+        found.AddRange(Tips(window, "Show in folder"));
+        found.AddRange(Tips(screens.Show(new AddJobDialog(screens.Runner)), "Cancel"));
+        found.AddRange(Tips(screens.Show(new ConnectionDialog(screens.Runner)), "Cancel"));
+        found.AddRange(Tips(screens.Show(new SignInDialog(screens.Runner.Connections().Single(), canRemember: true)), "Cancel"));
+        found.AddRange(Tips(screens.Show(new UnsavedDialog()), "Save and continue", "Cancel"));
+        found.AddRange(Tips(screens.Show(new ConfirmDialog(new("Delete the Job 'Release 44'?", "Delete", "Keep"))), "Delete", "Keep"));
+
+        Assert.Equal(11, found.Count);
+        var repeated = found.Where(b => b.Tip is not null).Select(b => $"{b.Name}: {b.Tip}").ToList();
+        Assert.True(repeated.Count == 0, $"tooltips that repeat the label: {string.Join("; ", repeated)}");
+    }
+
     [AvaloniaFact]
     public async Task Error_and_warning_banners_are_assertive_and_progress_and_test_result_are_polite()
     {

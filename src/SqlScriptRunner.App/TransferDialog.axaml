@@ -35,7 +35,7 @@
     </ScrollViewer>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button Content="{Binding Action}" Classes="primary" IsDefault="True" Click="OnGo" ToolTip.Tip="{Binding ActionTip}" />
-      <Button Content="Cancel" IsCancel="True" Click="OnCancel" ToolTip.Tip="Close without changing anything" />
+      <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
     </StackPanel>
   </StackPanel>
 </Window>

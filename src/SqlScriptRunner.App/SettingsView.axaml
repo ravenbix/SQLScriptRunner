@@ -92,8 +92,7 @@
             <Border Classes="band" BorderThickness="1" CornerRadius="4" Padding="10,6">
               <SelectableTextBlock Classes="code" Text="{Binding DatabaseFile}" TextWrapping="Wrap" />
             </Border>
-            <Button Grid.Column="1" Content="Show in folder" Command="{Binding ShowInFolderCommand}" VerticalAlignment="Center"
-                    ToolTip.Tip="Open the data folder in the file manager" />
+            <Button Grid.Column="1" Content="Show in folder" Command="{Binding ShowInFolderCommand}" VerticalAlignment="Center" />
           </Grid>
         </StackPanel>
       </Border>

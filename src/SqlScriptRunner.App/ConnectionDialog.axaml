@@ -53,7 +53,7 @@
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button Content="Add Connection" Classes="primary" IsDefault="True" Click="OnAdd"
               ToolTip.Tip="Add the Connection. A name, a server and a login are required." />
-      <Button Content="Cancel" IsCancel="True" Click="OnCancel" ToolTip.Tip="Close without adding a Connection" />
+      <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
     </StackPanel>
   </StackPanel>
 </Window>
