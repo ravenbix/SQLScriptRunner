@@ -136,7 +136,7 @@ public sealed class ManageJobsTests : IDisposable
         var viewModel = ViewModel();
         var job = viewModel.SelectedJob!;
         await job.StartCommand.ExecuteAsync(null);
-        var execution = job.Execution!.Id;
+        var execution = job.Shown.Execution!.Id;
 
         await job.DeleteCommand.ExecuteAsync(null);
 

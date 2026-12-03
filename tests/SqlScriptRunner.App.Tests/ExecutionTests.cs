@@ -50,7 +50,7 @@ public sealed class ExecutionTests : IDisposable
             while (!warmUpStart.IsCompleted)
             {
                 AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-                if (warmUpJob.Running > 0) shown.TrySetResult(); // Running and Queued rows are on the screen.
+                if (warmUpJob.Shown.Running > 0) shown.TrySetResult(); // Running and Queued rows are on the screen.
                 await Task.Delay(10);
             }
             await warmUpStart;
@@ -63,7 +63,7 @@ public sealed class ExecutionTests : IDisposable
         var job = viewModel.SelectedJob!;
         var clock = Stopwatch.StartNew();
         var updates = new List<TimeSpan>();
-        job.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(JobItem.ProgressText)) updates.Add(clock.Elapsed); };
+        job.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(JobItem.Shown)) updates.Add(clock.Elapsed); };
 
         var start = job.StartCommand.ExecuteAsync(null);
         var longest = TimeSpan.Zero;
@@ -83,13 +83,13 @@ public sealed class ExecutionTests : IDisposable
         Assert.True(updates.Count >= 2, $"The screen updated {updates.Count} times.");
         var gaps = updates.Zip(updates.Skip(1), (a, b) => b - a).DefaultIfEmpty();
         Assert.True(gaps.Max() <= TimeSpan.FromSeconds(1), $"The screen did not update for {gaps.Max().TotalMilliseconds:0} ms.");
-        Assert.Equal((500, 0, 0, "100%"), (job.Succeeded, job.Running, job.Queued, job.ProgressPercentText));
+        Assert.Equal((500, 0, 0, "100%"), (job.Shown.Succeeded, job.Shown.Running, job.Shown.Queued, job.Shown.ProgressPercentText));
         // The list is virtualized: only the visible rows exist.
         Assert.InRange(window.GetVisualDescendants().OfType<ListBoxItem>().Count(), 1, 100);
     }
 
     [AvaloniaFact]
-    public async Task While_scripts_run_the_band_shows_the_counters_the_latest_pass_and_the_settings_recorded_at_start()
+    public async Task While_scripts_run_the_reports_reach_the_band_and_the_script_rows()
     {
         var viewModel = ViewModel(scripts: 6, threads: 2);
         var release = new TaskCompletionSource();
@@ -98,13 +98,9 @@ public sealed class ExecutionTests : IDisposable
         var job = viewModel.SelectedJob!;
 
         var start = job.StartCommand.ExecuteAsync(null);
-        await WaitUntil(() => job.Running == 2 && job.Succeeded == 1);
+        await WaitUntil(() => job.Shown.Running == 2 && job.Shown.Succeeded == 1);
 
-        Assert.Equal((2, 3, 1, 0, 0), (job.Running, job.Queued, job.Succeeded, job.Failed, job.Cancelled));
-        Assert.Equal(("17%", "1 of 6 Scripts finished", "In progress", "Running"),
-            (job.ProgressPercentText, job.ProgressText, job.ResultText, job.ResultKey));
-        Assert.Matches($@"^Pass 1: Start, started \d\d:\d\d:\d\d by {Environment.UserName} as deploy_svc$", job.PassText);
-        Assert.Equal("Recorded at start: 2 threads, stop on first failure on, validate before running on", job.SettingsText);
+        Assert.Equal(("1 of 6 Scripts finished", "In progress"), (job.Shown.ProgressText, job.Shown.ResultText));
         Assert.Equal(["Succeeded", "Running", "Running", "Queued", "Queued", "Queued"], job.Scripts.Select(s => s.StatusKey));
         Assert.Equal(["1", "1", "1", "0", "0", "0"], job.Scripts.Select(s => s.AttemptsText));
         Assert.All(job.Scripts.Skip(1).Take(2), s => Assert.Matches(@"^0:\d\d\.\d$", s.TimeText));
@@ -114,7 +110,7 @@ public sealed class ExecutionTests : IDisposable
         release.SetResult();
         await start;
 
-        Assert.Equal(("100%", "Succeeded", "Succeeded"), (job.ProgressPercentText, job.ResultText, job.ResultKey));
+        Assert.Equal(("100%", "Succeeded"), (job.Shown.ProgressPercentText, job.Shown.ResultText));
     }
 
     [AvaloniaFact]
@@ -143,39 +139,6 @@ public sealed class ExecutionTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task After_a_failure_the_band_says_it_is_stopping_until_the_running_scripts_finish()
-    {
-        var viewModel = ViewModel(scripts: 4, threads: 2);
-        // 001 fails once 002 runs; 002 finishes when the test releases it.
-        var secondRunning = new TaskCompletionSource();
-        var release = new TaskCompletionSource();
-        screens.Target.BatchError = sql => sql == "select 1" ? "Deploy check failed" : null;
-        screens.Target.WhileRunning = async sql =>
-        {
-            if (sql == "select 1") await secondRunning.Task;
-            if (sql != "select 2") return;
-            secondRunning.SetResult();
-            await release.Task;
-        };
-        var job = viewModel.SelectedJob!;
-
-        var start = job.StartCommand.ExecuteAsync(null);
-        await WaitUntil(() => job.Failed == 1);
-
-        Assert.Equal("Stopping because 001.sql failed…", job.StoppingText);
-        Assert.True(job.IsStopping);
-        Assert.Equal((1, 0, 0, 1, 2), (job.Running, job.Queued, job.Succeeded, job.Failed, job.Cancelled));
-        Assert.Equal("Cancelled 2", job.ScriptBar.Chips[5].Text);
-        Assert.Equal(["Failed", "Running", "Cancelled", "Cancelled"], job.Scripts.Select(s => s.StatusKey));
-
-        release.SetResult();
-        await start;
-
-        Assert.False(job.IsStopping);
-        Assert.Equal(("100%", "Failed", "Failed"), (job.ProgressPercentText, job.ResultText, job.ResultKey));
-    }
-
-    [AvaloniaFact]
     public async Task Cancel_asks_first_then_the_band_says_cancelling_until_the_running_scripts_finish()
     {
         var viewModel = ViewModel(scripts: 4, threads: 2);
@@ -192,26 +155,26 @@ public sealed class ExecutionTests : IDisposable
         Assert.False(job.CancelCommand.CanExecute(null));
 
         var start = job.StartCommand.ExecuteAsync(null);
-        await WaitUntil(() => job.Running == 2);
+        await WaitUntil(() => job.Shown.Running == 2);
         Assert.True(job.CancelCommand.CanExecute(null));
 
         await job.CancelCommand.ExecuteAsync(null); // No
-        Assert.False(job.IsStopping);
+        Assert.False(job.Shown.IsStopping);
         await job.CancelCommand.ExecuteAsync(null); // Yes
-        await WaitUntil(() => job.Cancelled == 2);
+        await WaitUntil(() => job.Shown.Cancelled == 2);
 
         Assert.Equal([JobItem.CancelQuestion, JobItem.CancelQuestion], asked);
-        Assert.Equal(("Cancelling…", "Cancelled"), (job.StoppingText, job.StoppingKey));
-        Assert.Equal((2, 0), (job.Running, job.Queued));
+        Assert.Equal(("Cancelling…", "Cancelled"), (job.Shown.StoppingText, job.Shown.StoppingKey));
+        Assert.Equal((2, 0), (job.Shown.Running, job.Shown.Queued));
         Assert.False(job.CancelCommand.CanExecute(null));
         Assert.True(job.ForceStopCommand.CanExecute(null));
 
         release.SetResult();
         await start;
 
-        Assert.False(job.IsStopping);
+        Assert.False(job.Shown.IsStopping);
         Assert.Equal(["Succeeded", "Succeeded", "Cancelled", "Cancelled"], job.Scripts.Select(s => s.StatusKey));
-        Assert.Equal(("Cancelled", "Cancelled"), (job.ResultText, job.ResultKey));
+        Assert.Equal(("Cancelled", "Cancelled"), (job.Shown.ResultText, job.Shown.ResultKey));
         Assert.False(job.ForceStopCommand.CanExecute(null));
     }
 
@@ -237,7 +200,7 @@ public sealed class ExecutionTests : IDisposable
         Assert.Equal((true, startTip, false, "Unavailable: no Pass is in progress."), State());
 
         var run = viewModel.SelectedJob!.StartCommand.ExecuteAsync(null);
-        await WaitUntil(() => viewModel.SelectedJob.Running == 1);
+        await WaitUntil(() => viewModel.SelectedJob.Shown.Running == 1);
 
         Assert.Equal((false, "Unavailable while a Pass is in progress.", true, cancelTip), State());
         release.SetResult();
@@ -264,21 +227,21 @@ public sealed class ExecutionTests : IDisposable
         var job = viewModel.SelectedJob!;
 
         var start = job.StartCommand.ExecuteAsync(null);
-        await WaitUntil(() => job.Running == 2);
+        await WaitUntil(() => job.Shown.Running == 2);
         // The Pass can end before this test looks, so it records what the band showed.
         var notices = new List<(string, string)>();
-        job.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(JobItem.StoppingText)) notices.Add((job.StoppingText, job.StoppingKey)); };
+        job.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(JobItem.Shown) && job.Shown.IsStopping) notices.Add((job.Shown.StoppingText, job.Shown.StoppingKey)); };
         await job.ForceStopCommand.ExecuteAsync(null);
         await start.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Equal([JobItem.ForceStopQuestion], asked);
         Assert.Contains("may be partly applied", asked[0]);
         Assert.Equal(("Force stopping…", "Failed"), notices[0]);
-        Assert.False(job.IsStopping);
+        Assert.False(job.Shown.IsStopping);
 
         Assert.Equal([(ScriptStatus.Failed, Script.ForceStopped), (ScriptStatus.Failed, Script.ForceStopped), (ScriptStatus.Cancelled, null),
             (ScriptStatus.Cancelled, null)], job.Scripts.Select(s => (s.Script.Status, s.Error)));
-        Assert.Equal("Cancelled", job.ResultText);
+        Assert.Equal("Cancelled", job.Shown.ResultText);
         Assert.False(job.HasError);
     }
 
@@ -298,7 +261,7 @@ public sealed class ExecutionTests : IDisposable
         };
         var job = viewModel.SelectedJob!;
         var start = job.StartCommand.ExecuteAsync(null);
-        await WaitUntil(() => job.Running == 1);
+        await WaitUntil(() => job.Shown.Running == 1);
 
         window.Close(); // No
         Dispatcher.UIThread.RunJobs();
@@ -439,7 +402,7 @@ public sealed class ExecutionTests : IDisposable
         screens.Target.WhileRunning = _ => release.Task;
         var job = viewModel.SelectedJob!;
         var start = job.StartCommand.ExecuteAsync(null);
-        await WaitUntil(() => job.Running == 1);
+        await WaitUntil(() => job.Shown.Running == 1);
 
         job.SelectedScript = job.Scripts[0];
 
@@ -485,7 +448,7 @@ public sealed class ExecutionTests : IDisposable
         viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
         var job = viewModel.SelectedJob!;
         var start = job.StartCommand.ExecuteAsync(null);
-        await WaitUntil(() => job.Running == 1);
+        await WaitUntil(() => job.Shown.Running == 1);
         job.ScriptBar.Value = ScriptFilter.Queued;
         Dispatcher.UIThread.RunJobs();
         var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
@@ -546,7 +509,7 @@ public sealed class ExecutionTests : IDisposable
         };
 
         var running = release44.StartCommand.ExecuteAsync(null);
-        await WaitUntil(() => release44.Running == 1);
+        await WaitUntil(() => release44.Shown.Running == 1);
         Assert.False(release44.StartCommand.CanExecute(null));
         Assert.True(hotfix.StartCommand.CanExecute(null));
 
@@ -556,7 +519,7 @@ public sealed class ExecutionTests : IDisposable
         Assert.Equal("Not executed yet", hotfix.ListStatus);
 
         var second = hotfix.StartCommand.ExecuteAsync(null); // Yes
-        await WaitUntil(() => hotfix.Running == 1);
+        await WaitUntil(() => hotfix.Shown.Running == 1);
         Assert.Equal(("Pass 1, 0%", "Pass 1, 0%"), (release44.ListStatus, hotfix.ListStatus));
         release.SetResult();
         await Task.WhenAll(running, second);

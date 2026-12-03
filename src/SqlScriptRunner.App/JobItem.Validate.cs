@@ -41,7 +41,7 @@ public sealed partial class JobItem
         : "";
 
     /// <summary>How the saved pattern and Include subfolders differ from what the most recent Execution used. Validate uses the saved Job.</summary>
-    public IReadOnlyList<string> ValidatePatternNotices => ScriptRunner.PatternNotices(Job, current);
+    public IReadOnlyList<string> ValidatePatternNotices => ScriptRunner.PatternNotices(Job, Shown.Latest);
 
     private bool CanValidate() => Actions.Validate is null;
 
@@ -82,7 +82,7 @@ public sealed partial class JobItem
 
     private List<ValidationItem> Items(Validation validation)
     {
-        var news = ScriptRunner.NewScripts(validation.Scripts.Select(s => s.Path), current);
+        var news = ScriptRunner.NewScripts(validation.Scripts.Select(s => s.Path), Shown.Latest);
         return validation.Scripts.Select((s, i) => new ValidationItem(i + 1, s, news.Contains(s.Path))).ToList();
     }
 
@@ -93,7 +93,7 @@ public sealed partial class JobItem
     private void ShowNewMarks()
     {
         // Marks the listed files again without reading the folder: this runs on the UI thread as a Pass starts.
-        var notInLast = ScriptRunner.NewScripts(SetupFiles.Select(f => f.RelativePath), current);
+        var notInLast = ScriptRunner.NewScripts(SetupFiles.Select(f => f.RelativePath), Shown.Latest);
         foreach (var file in SetupFiles) file.NotInLast = notInLast.Contains(file.RelativePath);
         SetupBar.Refresh();
         OnPropertyChanged(nameof(SetupPatternNotices));

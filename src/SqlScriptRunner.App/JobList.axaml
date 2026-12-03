@@ -29,7 +29,7 @@
         <DataTemplate x:DataType="local:JobItem">
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="3" Margin="2,5">
             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1" Classes="label" Text="{Binding ListWhen}" Margin="8,0,0,0" />
+            <TextBlock Grid.Column="1" Classes="label" Text="{Binding Shown.ListWhen}" Margin="8,0,0,0" />
             <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="label" Text="{Binding ListTarget}" TextTrimming="CharacterEllipsis" />
             <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,2,0,0">
               <Border Classes="pill" Tag="{Binding ListKey}"
