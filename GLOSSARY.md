@@ -29,6 +29,14 @@ The value of a setting when no **Override** replaces it.
 One start of a **Job**. It fixes its **Script** list, Connection, database and settings when it starts.
 _Avoid_: Run, deployment, job run
 
+**Execution on show**:
+The **Execution** that the Execution tab shows. It is the most recent Execution, unless the user opened a **past Execution** from History.
+_Avoid_: Current execution, selected execution
+
+**Past Execution**:
+An **Execution** of the Job that is not the most recent one. It cannot be resumed or rerun.
+_Avoid_: Old execution, history item
+
 **Pass**:
 One Start, Resume or Rerun selected within an **Execution**. Each Pass records who started it and the sign-in that it used.
 _Avoid_: Part, round, resume
