@@ -6,8 +6,7 @@
   <!-- Design tokens. Signal colours mean status only. The header stays slate navy in both themes. -->
   <Application.Resources>
     <ResourceDictionary>
-      <!-- Barlow and Inter are embedded (Assets/Fonts), so headings and body text look the same on Windows, macOS and Linux. -->
-      <FontFamily x:Key="Display">avares://SqlScriptRunner.App/Assets/Fonts#Barlow</FontFamily>
+      <!-- Inter is embedded (Assets/Fonts), so text looks the same on Windows, macOS and Linux. -->
       <FontFamily x:Key="Body">avares://SqlScriptRunner.App/Assets/Fonts#Inter</FontFamily>
       <FontFamily x:Key="Code">Cascadia Mono, Consolas, Menlo, monospace</FontFamily>
       <!-- The width of the Connection detail and the Settings section. It does not change with the content. -->

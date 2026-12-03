@@ -76,7 +76,7 @@
                         <Border Grid.Column="1" Classes="pill" Tag="{Binding OutcomeKey}" ToolTip.Tip="The outcome of the Scripts that ran in this Pass">
                           <TextBlock Text="{Binding OutcomeText}" />
                         </Border>
-                        <TextBlock Grid.Column="2" Text="{Binding DurationText}" HorizontalAlignment="Right" FontFamily="{StaticResource Display}" FontSize="15"
+                        <TextBlock Grid.Column="2" Text="{Binding DurationText}" HorizontalAlignment="Right" FontSize="15"
                                    ToolTip.Tip="How long the Pass took, to the end of its last Script" />
                         <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Classes="label" Text="{Binding Detail}"
                                    ToolTip.Tip="When the Pass started, the operating system user who started it, the sign-in the server reported, and the Scripts it ran" />
