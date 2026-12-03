@@ -5,7 +5,7 @@
              x:Class="SqlScriptRunner.App.SettingsView"
              x:DataType="local:SettingsTab">
   <ScrollViewer>
-    <StackPanel Margin="28,20" Width="720" HorizontalAlignment="Left" Spacing="12">
+    <StackPanel Margin="28,20" Width="{StaticResource ContentWidth}" HorizontalAlignment="Left" Spacing="12">
       <TextBlock Classes="h1" Text="Settings" />
       <!-- Save bar -->
       <Border Classes="savebar" Classes.dirty="{Binding IsDirty}">

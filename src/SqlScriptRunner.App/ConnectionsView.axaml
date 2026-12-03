@@ -28,7 +28,7 @@
         </ListBox>
       </DockPanel>
     </Border>
-    <Border Grid.Column="1" Margin="28,20" Classes="pane" Padding="20,18" VerticalAlignment="Top" MaxWidth="860" HorizontalAlignment="Left"
+    <Border Grid.Column="1" Margin="28,20" Classes="pane" Padding="20,18" VerticalAlignment="Top" Width="{StaticResource ContentWidth}" HorizontalAlignment="Left"
             IsVisible="{Binding SelectedConnection, Converter={x:Static ObjectConverters.IsNull}}">
       <StackPanel Spacing="4">
         <TextBlock Classes="h2" Text="No Connection yet" />
@@ -37,7 +37,7 @@
     </Border>
     <ScrollViewer Grid.Column="1" DataContext="{Binding SelectedConnection}" x:DataType="local:ConnectionItem"
                   IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
-      <StackPanel Margin="28,20" MaxWidth="860" HorizontalAlignment="Left" Spacing="12">
+      <StackPanel Margin="28,20" Width="{StaticResource ContentWidth}" HorizontalAlignment="Left" Spacing="12">
         <TextBlock Classes="h1" Text="{Binding Name}" />
         <!-- Save bar -->
         <Border Classes="savebar" Classes.dirty="{Binding IsDirty}">
