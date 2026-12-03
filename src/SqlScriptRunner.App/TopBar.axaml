@@ -18,11 +18,11 @@
                      Foreground="{StaticResource HeaderInk}" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal">
-          <Button Classes="nav" Classes.current="{Binding IsJobs}" Content="Jobs" Command="{Binding GoCommand}" CommandParameter="jobs"
+          <Button Classes="nav" Classes.current="{Binding IsJobs}" Content="Jobs" Command="{Binding GoCommand}" CommandParameter="{x:Static local:Section.Jobs}"
                   ToolTip.Tip="Your Jobs, their Executions and their history" />
-          <Button Classes="nav" Classes.current="{Binding IsConnections}" Content="Connections" Command="{Binding GoCommand}" CommandParameter="connections"
+          <Button Classes="nav" Classes.current="{Binding IsConnections}" Content="Connections" Command="{Binding GoCommand}" CommandParameter="{x:Static local:Section.Connections}"
                   ToolTip.Tip="Servers and sign-ins that Jobs use, with their setting overrides" />
-          <Button Classes="nav" Classes.current="{Binding IsSettings}" Content="Settings" Command="{Binding GoCommand}" CommandParameter="settings"
+          <Button Classes="nav" Classes.current="{Binding IsSettings}" Content="Settings" Command="{Binding GoCommand}" CommandParameter="{x:Static local:Section.Settings}"
                   ToolTip.Tip="Global defaults and appearance" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">

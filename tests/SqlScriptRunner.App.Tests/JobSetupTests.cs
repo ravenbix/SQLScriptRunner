@@ -201,7 +201,7 @@ public sealed class JobSetupTests : IDisposable
         var viewModel = ViewModel(UnsavedChoice.Cancel);
         viewModel.SelectedJob!.SetupName = "Release 45";
 
-        await viewModel.GoCommand.ExecuteAsync("settings");
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
 
         Assert.Equal(["unsaved"], asked);
         Assert.True(viewModel.IsJobs);
@@ -212,7 +212,7 @@ public sealed class JobSetupTests : IDisposable
     {
         var viewModel = ViewModel();
 
-        await viewModel.GoCommand.ExecuteAsync("connections");
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
 
         Assert.Empty(asked);
         Assert.True(viewModel.IsConnections);
@@ -270,7 +270,7 @@ public sealed class JobSetupTests : IDisposable
         viewModel.JobTab = MainViewModel.ExecutionTab;
         viewModel.SelectedJob!.SetupDatabase = "";
 
-        await viewModel.GoCommand.ExecuteAsync("settings");
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
 
         Assert.True(viewModel.IsJobs);
         Assert.Equal(MainViewModel.SetupTab, viewModel.JobTab);

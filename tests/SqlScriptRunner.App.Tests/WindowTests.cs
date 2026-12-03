@@ -21,6 +21,20 @@ public sealed class WindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task The_header_buttons_open_their_sections()
+    {
+        var viewModel = new MainViewModel(screens.Runner);
+        var nav = screens.MainWindow(viewModel).GetLogicalDescendants().OfType<Button>().Where(b => b.Classes.Contains("nav")).ToList();
+
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)nav[2].Command!).ExecuteAsync(nav[2].CommandParameter);
+        Assert.Equal((Section.Settings, true), (viewModel.Section, viewModel.IsSettings));
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)nav[1].Command!).ExecuteAsync(nav[1].CommandParameter);
+        Assert.Equal(Section.Connections, viewModel.Section);
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)nav[0].Command!).ExecuteAsync(nav[0].CommandParameter);
+        Assert.Equal(Section.Jobs, viewModel.Section);
+    }
+
+    [AvaloniaFact]
     public void The_yes_tooltip_of_the_confirm_dialog_fits_every_question_it_asks()
     {
         var yes = new ConfirmDialog("The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Continue this Pass?")
