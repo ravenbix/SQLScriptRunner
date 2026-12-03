@@ -49,7 +49,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="local:ValidationItem">
                 <Grid ColumnDefinitions="48,90,*,Auto" RowDefinitions="Auto,Auto">
-                  <TextBlock Classes="muted" Text="{Binding Number}" VerticalAlignment="Center" FontSize="12" />
+                  <TextBlock Classes="muted cellnum" Text="{Binding Number}" VerticalAlignment="Center" />
                   <Border Grid.Column="1" Classes="pill" Tag="{Binding Status}" HorizontalAlignment="Left"
                           ToolTip.Tip="Valid: the file was read and the server found no syntax error. Invalid: see the reason below.">
                     <TextBlock Text="{Binding Status}" />
