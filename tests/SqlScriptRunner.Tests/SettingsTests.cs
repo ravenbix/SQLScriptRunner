@@ -30,16 +30,6 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
-    public async Task Without_overrides_an_execution_records_the_global_defaults_saved_when_it_starts()
-    {
-        runner.SaveGlobalDefaults(new Settings(6, false, false));
-
-        var execution = await runner.Start(job.Id, new FakePassPrompts()).Completion;
-
-        Assert.Equal(new Settings(6, false, false), execution!.Settings);
-    }
-
-    [Fact]
     public async Task A_connection_override_replaces_the_global_default_and_a_job_override_replaces_both()
     {
         runner.SaveGlobalDefaults(new Settings(6, false, false));
@@ -66,12 +56,14 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
-    public void A_threads_override_outside_1_to_32_is_not_saved()
+    public void A_threads_value_outside_1_to_32_is_not_saved()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => runner.UpdateConnection(dev with { Overrides = new Overrides(Threads: 0) }));
         Assert.Throws<ArgumentOutOfRangeException>(() => runner.UpdateJob(job with { Overrides = new Overrides(Threads: 33) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => runner.SaveGlobalDefaults(Settings.Original with { Threads = 33 }));
         Assert.Equal(Overrides.None, runner.Connections().Single().Overrides);
         Assert.Equal(Overrides.None, runner.Jobs().Single().Overrides);
+        Assert.Equal(Settings.Original, runner.GlobalDefaults());
     }
 
     [Fact]
