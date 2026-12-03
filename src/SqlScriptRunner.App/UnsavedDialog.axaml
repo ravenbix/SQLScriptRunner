@@ -6,12 +6,10 @@
     <TextBlock Text="There are unsaved changes. Save them before you continue?" TextWrapping="Wrap" />
     <TextBlock Classes="muted" Text="Validate and every Pass use only saved values." TextWrapping="Wrap" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Save and continue" Classes="primary" Click="SaveAndContinue"
-              ToolTip.Tip="Save the changes, then continue" />
+      <Button Content="Save and continue" Classes="primary" Click="SaveAndContinue" />
       <Button Content="Discard changes" Click="DiscardChanges"
               ToolTip.Tip="Return every field to its last saved value, then continue" />
-      <Button Content="Cancel" IsCancel="True" IsDefault="True" Click="Cancel"
-              ToolTip.Tip="Stay here and keep the changes" />
+      <Button Content="Cancel" IsCancel="True" IsDefault="True" Click="Cancel" />
     </StackPanel>
   </StackPanel>
 </Window>

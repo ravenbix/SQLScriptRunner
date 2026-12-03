@@ -39,7 +39,7 @@
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button Content="Add Job" Classes="primary" IsDefault="True" Click="OnAdd"
               ToolTip.Tip="Add the Job. A name, a Connection, a database and a folder are required." />
-      <Button Content="Cancel" IsCancel="True" Click="OnCancel" ToolTip.Tip="Close without adding a Job" />
+      <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
     </StackPanel>
   </StackPanel>
 </Window>

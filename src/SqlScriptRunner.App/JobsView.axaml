@@ -108,7 +108,7 @@
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                           <TextBox Text="{Binding SetupFolder}" FontFamily="{StaticResource Code}" AutomationProperties.LabeledBy="{Binding #FolderLabel}"
                                    ToolTip.Tip="The folder with the Job's Scripts. It is stored exactly as you enter it." />
-                          <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCommand}" ToolTip.Tip="Choose the folder that holds the Scripts" />
+                          <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCommand}" />
                           <Button Grid.Column="2" Content="Refresh" Command="{Binding RefreshFolderCommand}"
                                   ToolTip.Tip="Read the saved folder again. It is also read when the Job opens and when the window gets focus." />
                         </Grid>
