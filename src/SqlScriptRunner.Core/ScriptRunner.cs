@@ -83,7 +83,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     public Job UpdateJob(Job job)
     {
         Setting.Check(job.Overrides);
-        job = job with { FilePattern = ToSlashes(job.FilePattern), Exclusions = job.Exclusions.Select(ToSlashes).ToArray() };
+        job = WithSlashes(job);
         store.UpdateJob(job);
         return job;
     }
