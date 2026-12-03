@@ -41,12 +41,14 @@ public sealed class WindowTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void The_yes_tooltip_of_the_confirm_dialog_fits_every_question_it_asks()
+    public void The_confirm_dialog_names_its_action_and_what_stays_and_the_safe_button_is_the_default()
     {
-        var yes = new ConfirmDialog("The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Continue this Pass?")
-            .GetLogicalDescendants().OfType<Button>().Single(b => b.Content as string == "Yes");
+        var buttons = new ConfirmDialog(new("The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Continue this Pass?",
+            "Continue this Pass", "Do not run")).GetLogicalDescendants().OfType<Button>().ToList();
 
-        Assert.DoesNotContain("undone", ToolTip.GetTip(yes) as string);
+        Assert.Equal(["Continue this Pass", "Do not run"], buttons.Select(b => b.Content as string));
+        Assert.Equal([false, true], buttons.Select(b => b.IsDefault));
+        Assert.DoesNotContain("undone", ToolTip.GetTip(buttons[0]) as string); // the tooltip fits every question it asks
     }
 
     [AvaloniaFact]

@@ -344,10 +344,11 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     // The stopping notices of a Pass that the user stops.
     public const string Cancelling = "Cancelling…", ForceStopping = "Force stopping…";
 
-    public const string CancelQuestion = "Cancel the Pass? No new Script starts. Running Scripts finish, and queued Scripts are Cancelled.";
+    public static readonly Confirmation CancelQuestion = new("Cancel the Pass? No new Script starts. Running Scripts finish, and queued " +
+        "Scripts are Cancelled.", "Cancel the Pass", "Keep running");
 
-    public const string ForceStopQuestion = "Force stop the Pass? Running Scripts are stopped part-way and may be partly applied. " +
-        "Their open transactions are rolled back and they are marked Failed. Queued Scripts are Cancelled.";
+    public static readonly Confirmation ForceStopQuestion = new("Force stop the Pass? Running Scripts are stopped part-way and may be partly " +
+        "applied. Their open transactions are rolled back and they are marked Failed. Queued Scripts are Cancelled.", "Force stop", "Keep running");
 
     private bool CanCancel() => Actions.Cancel is null;
 
@@ -458,8 +459,8 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     }
 
     /// <summary>Asks to continue a Pass on the Target of another Job's Active pass.</summary>
-    internal static string SameTargetQuestion(string warning) =>
-        $"{warning} Scripts of both Jobs can change the database at the same time. Continue this Pass?";
+    internal static Confirmation SameTargetQuestion(string warning) =>
+        new($"{warning} Scripts of both Jobs can change the database at the same time. Continue this Pass?", "Continue this Pass", "Do not run");
 
     // The core calls the prompts from its threads; the Sign in and same-Target dialogs come back to the UI thread.
     Task<string?> IPassPrompts.AskPassword(Connection connection) => Dispatcher.UIThread.InvokeAsync(() => owner.AskPassword(connection));

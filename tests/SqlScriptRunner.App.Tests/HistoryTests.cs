@@ -39,9 +39,9 @@ public sealed class HistoryTests : IDisposable
         return (viewModel, viewModel.SelectedJob!);
     }
 
-    private Func<string, Task<bool>> Confirm(bool answer) => question =>
+    private Func<Confirmation, Task<bool>> Confirm(bool answer) => question =>
     {
-        asked.Add(question);
+        asked.Add($"{question.Question} [{question.Act} / {question.Keep}]");
         return Task.FromResult(answer);
     };
 
@@ -110,7 +110,7 @@ public sealed class HistoryTests : IDisposable
         job.SelectedHistory = job.History[0];
 
         await job.DeleteExecutionCommand.ExecuteAsync(null);
-        Assert.Equal("Delete the history of Execution 3 of Release 44? This cannot be undone.", asked.Single());
+        Assert.Equal("Delete the history of Execution 3 of Release 44? This cannot be undone. [Delete / Keep]", asked.Single());
         Assert.Equal(3, job.History.Count);
 
         viewModel.AskConfirm = Confirm(true);
@@ -136,7 +136,7 @@ public sealed class HistoryTests : IDisposable
 
         await job.DeleteAllExecutionsCommand.ExecuteAsync(null);
 
-        Assert.Equal("Delete the history of all 2 Executions of Release 44? This cannot be undone.", asked[^1]);
+        Assert.Equal("Delete the history of all 2 Executions of Release 44? This cannot be undone. [Delete / Keep]", asked[^1]);
         Assert.Empty(job.History);
         Assert.Null(job.SelectedHistory);
         Assert.Equal("History (0)", job.HistoryHeader);

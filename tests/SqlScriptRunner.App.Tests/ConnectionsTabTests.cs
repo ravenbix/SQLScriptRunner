@@ -36,7 +36,7 @@ public sealed class ConnectionsTabTests : IDisposable
             },
             AskConfirm = question =>
             {
-                asked.Add(question);
+                asked.Add($"{question.Question} [{question.Act} / {question.Keep}]");
                 return Task.FromResult(confirm);
             },
         };
@@ -192,7 +192,7 @@ public sealed class ConnectionsTabTests : IDisposable
 
         await connection.DeleteCommand.ExecuteAsync(null);
 
-        Assert.Equal(["Delete the Connection Docker?"], asked);
+        Assert.Equal(["Delete the Connection 'Docker'? [Delete / Keep]"], asked);
         Assert.Equal(2, runner.Connections().Count);
     }
 

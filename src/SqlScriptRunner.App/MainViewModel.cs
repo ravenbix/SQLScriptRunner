@@ -76,7 +76,7 @@ public sealed partial class MainViewModel : ObservableObject
     public Func<Task<Connection?>> AskNewConnection { get; set; } = () => Task.FromResult<Connection?>(null);
 
     /// <summary>Asks the question with Yes and No. True for Yes. Set by the window.</summary>
-    public Func<string, Task<bool>> AskConfirm { get; set; } = _ => Task.FromResult(false);
+    public Func<Confirmation, Task<bool>> AskConfirm { get; set; } = _ => Task.FromResult(false);
 
     /// <summary>Shows the open file picker for an export file. Returns the chosen path, or null when cancelled. Set by the window.</summary>
     public Func<Task<string?>> AskOpenExport { get; set; } = () => Task.FromResult<string?>(null);
@@ -212,8 +212,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>True while a Pass of any Job is starting or in progress.</summary>
     public bool PassInProgress => Jobs.Any(j => j.Starting);
 
-    public const string ClosePassQuestion = "A Pass is in progress. Close the app anyway? The Pass is force stopped first: running " +
-        "Scripts are stopped part-way and may be partly applied. The app closes when every Script has stopped.";
+    public static readonly Confirmation ClosePassQuestion = new("A Pass is in progress. Close the app anyway? The Pass is force stopped " +
+        "first: running Scripts are stopped part-way and may be partly applied. The app closes when every Script has stopped.",
+        "Close and force stop", "Keep open");
 
     /// <summary>
     /// True when the app can close: nothing is unsaved, or the user saved or discarded it; and no Pass is in progress, or the user chose
@@ -327,7 +328,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Asks, then deletes the Job and its history and opens the Job that took its place in the list.</summary>
     internal async Task DeleteAsync(JobItem job)
     {
-        if (!await AskConfirm($"Delete the Job {job.Name} and all of its Execution history? This cannot be undone.")) return;
+        if (!await AskConfirm(new($"Delete the Job '{job.Name}' and all of its Execution history? This cannot be undone.", "Delete", "Keep"))) return;
         try
         {
             Runner.DeleteJob(job.Job.Id);

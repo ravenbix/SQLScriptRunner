@@ -27,7 +27,7 @@ public sealed class ManageJobsTests : IDisposable
             AskPassword = _ => Task.FromResult<string?>("pw"),
             AskConfirm = question =>
             {
-                asked.Add(question);
+                asked.Add($"{question.Question} [{question.Act} / {question.Keep}]");
                 return Task.FromResult(confirm);
             },
         };
@@ -142,7 +142,7 @@ public sealed class ManageJobsTests : IDisposable
 
         await job.DeleteCommand.ExecuteAsync(null);
 
-        Assert.Equal(["Delete the Job Release 44 and all of its Execution history? This cannot be undone."], asked);
+        Assert.Equal(["Delete the Job 'Release 44' and all of its Execution history? This cannot be undone. [Delete / Keep]"], asked);
         Assert.Equal(["Hotfix 43.2", "Nightly maintenance"], viewModel.Jobs.Select(j => j.Name));
         Assert.Equal(("2", "Hotfix 43.2"), (viewModel.JobCountText, viewModel.SelectedJob?.Name));
         Assert.Null(screens.Runner.GetExecution(execution));
