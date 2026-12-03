@@ -169,8 +169,10 @@ public sealed class FailureTests : IDisposable
         Assert.Equal("Pass 1 of Execution 1 failed: 2 Scripts failed. First: a.sql", runner.LastError(job.Id));
     }
 
-    [Fact]
-    public async Task An_unexpected_error_outside_a_script_still_ends_the_pass_and_the_job_keeps_the_error()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // after the Pass is recorded, also an error that means "Nothing ran" before it
+    public async Task An_unexpected_error_outside_a_script_still_ends_the_pass_and_the_job_keeps_the_error(bool invalidOperation)
     {
         workspace.Script("a.sql", "select 'a'");
         workspace.Script("b.sql", "select 'b'");
@@ -179,11 +181,13 @@ public sealed class FailureTests : IDisposable
         {
             OnReport = e =>
             {
-                if (e.Scripts[0].Status == ScriptStatus.Running) throw new TimeoutException("The screen did not answer.");
+                if (e.Scripts[0].Status != ScriptStatus.Running) return;
+                if (invalidOperation) throw new InvalidOperationException("The screen did not answer.");
+                throw new TimeoutException("The screen did not answer.");
             },
         };
 
-        await Assert.ThrowsAsync<TimeoutException>(() => prompts.Started(runner.Start(job.Id, prompts)).Completion);
+        await Assert.ThrowsAnyAsync<Exception>(() => prompts.Started(runner.Start(job.Id, prompts)).Completion);
 
         var saved = workspace.Runner(target).GetExecution(runner.LastExecution(job.Id)!.Id)!;
         Assert.Equal([(ScriptStatus.Failed, "The screen did not answer."), (ScriptStatus.Cancelled, null)], saved.Scripts.Select(s => (s.Status, s.Error)));
