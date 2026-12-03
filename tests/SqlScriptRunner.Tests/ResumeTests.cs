@@ -131,17 +131,12 @@ public sealed class ResumeTests : IDisposable
     [Fact]
     public async Task When_the_connection_changed_after_the_execution_resume_asks_for_the_password_of_the_recorded_login()
     {
-        workspace.Script("a.sql", "select 'a'");
-        target.BatchError = _ => "Deploy check failed";
-        var (_, job) = DevJob();
-        var runner = workspace.Runner(target, secrets: new FakeSecretStore());
-        var first = await runner.Start(job.Id, new FakePassPrompts("a-pw")).Completion;
-        var connection = runner.Connections().Single();
+        var (runner, first, connection) = await FailedWithSecretStore();
         runner.UpdateConnection(connection with { Server = "SQL02", Login = "sa", PasswordRemembered = true }, "b-pw");
         target.Executed.Clear();
         Connection? asked = null;
 
-        await runner.Resume(first!.Id, new FakePassPrompts { OnAskPassword = c => { asked = c; return Task.FromResult<string?>("a-pw"); } }).Completion;
+        await runner.Resume(first.Id, new FakePassPrompts { OnAskPassword = c => { asked = c; return Task.FromResult<string?>("a-pw"); } }).Completion;
 
         Assert.Equal(("sql01", "deployer"), (asked?.Server, asked?.Login));
         Assert.Equal(new Target("sql01", "AppDb", "deployer", "a-pw"), Assert.Single(target.Executed).Target);
@@ -150,16 +145,11 @@ public sealed class ResumeTests : IDisposable
     [Fact]
     public async Task Resume_uses_the_remembered_password_when_the_connection_differs_only_in_case()
     {
-        workspace.Script("a.sql", "select 'a'");
-        target.BatchError = _ => "Deploy check failed";
-        var (_, job) = DevJob();
-        var runner = workspace.Runner(target, secrets: new FakeSecretStore());
-        var first = await runner.Start(job.Id, new FakePassPrompts("a-pw")).Completion;
-        var connection = runner.Connections().Single();
+        var (runner, first, connection) = await FailedWithSecretStore();
         runner.UpdateConnection(connection with { Server = "SQL01", Login = "Deployer", PasswordRemembered = true }, "remembered");
         target.Executed.Clear();
 
-        await runner.Resume(first!.Id, new FakePassPrompts { OnAskPassword = _ => throw new InvalidOperationException("The password was asked for.") }).Completion;
+        await runner.Resume(first.Id, new FakePassPrompts { OnAskPassword = _ => throw new InvalidOperationException("The password was asked for.") }).Completion;
 
         Assert.Equal(new Target("sql01", "AppDb", "deployer", "remembered"), Assert.Single(target.Executed).Target);
     }
@@ -219,6 +209,17 @@ public sealed class ResumeTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => runner.RerunSelected(latest!.Id, ["missing.sql"], new FakePassPrompts()).Completion);
         Assert.Single(runner.GetExecution(older!.Id)!.Passes);
         Assert.NotNull(await runner.Resume(latest!.Id, new FakePassPrompts()).Completion);
+    }
+
+    /// <summary>A failed Execution of a.sql, signed in with "a-pw", by a runner with a secret store; and its Connection.</summary>
+    private async Task<(ScriptRunner Runner, Execution Failed, Connection Connection)> FailedWithSecretStore()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        target.BatchError = _ => "Deploy check failed";
+        var (_, job) = DevJob();
+        var runner = workspace.Runner(target, secrets: new FakeSecretStore());
+        var failed = await runner.Start(job.Id, new FakePassPrompts("a-pw")).Completion;
+        return (runner, failed!, runner.Connections().Single());
     }
 
     private (ScriptRunner Runner, Job Job) DevJob(int threads = 1, bool stopOnFailure = true)
