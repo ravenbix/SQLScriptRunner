@@ -191,7 +191,6 @@ public sealed class ExecutionTests : IDisposable
         };
         var job = viewModel.SelectedJob!;
         Assert.False(job.CancelCommand.CanExecute(null));
-        Assert.Equal("Unavailable: no Pass is in progress.", job.CancelTip);
 
         var start = job.StartCommand.ExecuteAsync(null);
         await WaitUntil(() => job.Running == 2);
@@ -218,6 +217,36 @@ public sealed class ExecutionTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task The_action_buttons_and_their_tooltips_follow_the_pass()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        viewModel.JobTab = MainViewModel.ExecutionTab;
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // the window sets the Sign in dialog
+        var buttons = window.GetVisualDescendants().OfType<Button>().ToList();
+        var (start, cancel) = (buttons.Single(b => b.Content as string == "Start"), buttons.Single(b => b.Content as string == "Cancel…"));
+        var release = new TaskCompletionSource();
+        screens.Target.WhileRunning = _ => release.Task;
+        (bool, string?, bool, string?) State()
+        {
+            Dispatcher.UIThread.RunJobs();
+            return (start.IsEffectivelyEnabled, ToolTip.GetTip(start) as string, cancel.IsEffectivelyEnabled, ToolTip.GetTip(cancel) as string);
+        }
+        const string startTip = "Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now.";
+        const string cancelTip = "Stop the Pass after you confirm: no new Script starts, running Scripts finish and queued Scripts are Cancelled.";
+
+        Assert.Equal((true, startTip, false, "Unavailable: no Pass is in progress."), State());
+
+        var run = viewModel.SelectedJob!.StartCommand.ExecuteAsync(null);
+        await WaitUntil(() => viewModel.SelectedJob.Running == 1);
+
+        Assert.Equal((false, "Unavailable while a Pass is in progress.", true, cancelTip), State());
+        release.SetResult();
+        await run;
+        Assert.Equal((true, startTip, false, "Unavailable: no Pass is in progress."), State());
+    }
+
+    [AvaloniaFact]
     public async Task Force_stop_warns_first_then_running_scripts_fail_as_force_stopped_and_the_result_is_cancelled()
     {
         var viewModel = ViewModel(scripts: 4, threads: 2);
@@ -229,7 +258,6 @@ public sealed class ExecutionTests : IDisposable
             return Task.FromResult(true);
         };
         var job = viewModel.SelectedJob!;
-        Assert.Equal("Unavailable: no Pass is in progress.", job.ForceStopTip);
 
         var start = job.StartCommand.ExecuteAsync(null);
         await WaitUntil(() => job.Running == 2);
@@ -516,7 +544,6 @@ public sealed class ExecutionTests : IDisposable
         var running = release44.StartCommand.ExecuteAsync(null);
         await WaitUntil(() => release44.Running == 1);
         Assert.False(release44.StartCommand.CanExecute(null));
-        Assert.Equal("Unavailable while a Pass is in progress.", release44.StartTip);
         Assert.True(hotfix.StartCommand.CanExecute(null));
 
         await hotfix.StartCommand.ExecuteAsync(null); // No

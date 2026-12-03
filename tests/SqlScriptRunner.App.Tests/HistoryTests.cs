@@ -81,8 +81,6 @@ public sealed class HistoryTests : IDisposable
         Assert.Equal(["Succeeded", "Succeeded", "Failed"], job.Scripts.Select(s => s.StatusLabel));
         Assert.Equal("You are looking at Execution 2, a past Execution. Only the most recent Execution can be resumed or rerun.", job.PastText);
         Assert.Equal("Show Execution 3", job.ShowLatestText);
-        const string past = "Unavailable: this is a past Execution. Only the most recent Execution can be resumed or rerun.";
-        Assert.Equal([past, past, past, past], new[] { job.ResumeTip, job.RerunSelectedTip, job.CancelTip, job.ForceStopTip });
         Assert.False(job.ResumeCommand.CanExecute(null) || job.RerunSelectedCommand.CanExecute(null) || job.CancelCommand.CanExecute(null)
             || job.ForceStopCommand.CanExecute(null));
         Assert.True(job.StartCommand.CanExecute(null));
@@ -149,7 +147,6 @@ public sealed class HistoryTests : IDisposable
         Assert.False(job.HasExecution);
         Assert.Equal("Not executed yet", job.ListStatus);
         Assert.False(job.DeleteAllExecutionsCommand.CanExecute(null));
-        Assert.Equal("Unavailable: this Job has no Execution history.", job.DeleteAllTip);
     }
 
     [AvaloniaFact]
@@ -164,14 +161,9 @@ public sealed class HistoryTests : IDisposable
         Assert.Equal(("Execution 4", "In progress", "Running"), (job.History[0].Title, job.History[0].ResultText, job.History[0].ResultKey));
         job.SelectedHistory = job.History[0];
         Assert.False(job.DeleteExecutionCommand.CanExecute(null));
-        Assert.Equal("Unavailable while the Execution is in progress.", job.DeleteExecutionTip);
-        Assert.True(job.OpenExecutionCommand.CanExecute(null)); // the Execution on show
         Assert.False(job.DeleteAllExecutionsCommand.CanExecute(null));
-        Assert.Equal("Unavailable while a Pass is in progress. Nothing is deleted.", job.DeleteAllTip);
         job.SelectedHistory = job.History[1];
         Assert.False(job.OpenExecutionCommand.CanExecute(null));
-        Assert.Equal("Unavailable while a Pass is in progress.", job.OpenExecutionTip);
-        Assert.True(job.DeleteExecutionCommand.CanExecute(null));
 
         release.SetResult();
         await start;

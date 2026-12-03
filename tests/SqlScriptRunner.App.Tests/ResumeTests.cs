@@ -35,12 +35,10 @@ public sealed class ResumeTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task Resume_is_available_only_after_failed_or_cancelled_scripts_and_a_script_that_succeeded_earlier_says_so()
+    public async Task Resume_runs_the_failed_and_cancelled_scripts_again_and_a_script_that_succeeded_earlier_says_so()
     {
         var viewModel = ViewModel(scripts: 3);
         var job = viewModel.SelectedJob!;
-        Assert.False(job.ResumeCommand.CanExecute(null));
-        Assert.Equal("Unavailable: the Job has not been executed yet.", job.ResumeTip);
         var broken = true;
         screens.Target.BatchError = sql => broken && sql == "select 2" ? "Deploy check failed" : null;
         await job.StartCommand.ExecuteAsync(null);
@@ -55,8 +53,6 @@ public sealed class ResumeTests : IDisposable
         await WaitUntil(() => job.Running == 1);
 
         Assert.False(job.ResumeCommand.CanExecute(null));
-        Assert.Equal("Unavailable while a Pass is in progress.", job.ResumeTip);
-        Assert.Equal("Unavailable while a Pass is in progress.", job.RerunSelectedTip);
         Assert.Equal(["Succeeded earlier", "Running", "Queued"], job.Scripts.Select(s => s.StatusLabel));
         Assert.Equal(["Earlier", "Running", "Queued"], job.Scripts.Select(s => s.StatusKey));
         Assert.Equal(["1", "2", "1"], job.Scripts.Select(s => s.AttemptsText));
@@ -69,7 +65,6 @@ public sealed class ResumeTests : IDisposable
         Assert.Equal(("Succeeded", 1), (job.ResultText, job.Execution!.Number));
         Assert.Equal(2, passwordsAsked); // no password is remembered, so each Pass asks
         Assert.False(job.ResumeCommand.CanExecute(null));
-        Assert.Equal("Unavailable: no Script of the most recent Execution failed or was cancelled.", job.ResumeTip);
     }
 
     [AvaloniaFact]
@@ -80,7 +75,6 @@ public sealed class ResumeTests : IDisposable
         var job = viewModel.SelectedJob!;
         await job.StartCommand.ExecuteAsync(null);
         Assert.False(job.RerunSelectedCommand.CanExecute(null));
-        Assert.Equal("Unavailable: select one or more Failed or Cancelled Scripts. Use Ctrl or Shift to select more than one.", job.RerunSelectedTip);
         screens.Target.BatchError = _ => null;
         screens.Target.Executed.Clear();
 

@@ -44,9 +44,10 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     /// <summary>The saved Job's Connection.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SignInText), nameof(ListTarget), nameof(InSearch), nameof(StartTip))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyPropertyChangedFor(nameof(SignInText), nameof(ListTarget), nameof(InSearch))]
     public partial Connection Connection { get; private set; }
+
+    partial void OnConnectionChanged(Connection value) => NotifyActions();
 
     /// <summary>True when the job list search is empty or the name, database or Connection contains it, ignoring case.</summary>
     public bool InSearch => owner.JobSearch.Trim() is not { Length: > 0 } search ||
@@ -70,9 +71,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     public string CopyTip => "Add a Job with the saved values of this Job under a new name. The history is not copied.";
 
-    public string DeleteTip => Starting || InProgress
-        ? "Unavailable while a Pass is in progress."
-        : "Delete this Job and all of its Execution history, after you confirm.";
+    public string DeleteTip => Actions.Delete ?? "Delete this Job and all of its Execution history, after you confirm.";
 
     [RelayCommand]
     private Task Copy() => owner.CopyAsync(this);
@@ -80,7 +79,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     [RelayCommand(CanExecute = nameof(CanDelete))]
     private Task Delete() => owner.DeleteAsync(this);
 
-    private bool CanDelete() => !Starting && !InProgress;
+    private bool CanDelete() => Actions.Delete is null;
 
     /// <summary>Shows why the Job was not deleted, on the Setup tab where Delete is.</summary>
     internal void ShowDeleteError(string reason) => SaveError = reason;
@@ -142,12 +141,6 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        // Validate is unavailable for the same Connection, folder and file reasons as Start, which notifies StartTip on each change.
-        if (e.PropertyName == nameof(StartTip))
-        {
-            OnPropertyChanged(nameof(ValidateTip));
-            ValidateCommand.NotifyCanExecuteChanged();
-        }
         if (e.PropertyName?.StartsWith("Setup", StringComparison.Ordinal) == true) ShowSaveState();
     }
 
@@ -199,9 +192,10 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     /// <summary>True when the saved folder was not found the last time it was read.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ListStatus), nameof(ListKey), nameof(StartTip))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyPropertyChangedFor(nameof(ListStatus), nameof(ListKey))]
     public partial bool FolderMissing { get; private set; }
+
+    partial void OnFolderMissingChanged(bool value) => NotifyActions();
 
     /// <summary>Reads the folder state and the Setup list again: when the Job opens, when the window gets focus and on Refresh.</summary>
     [RelayCommand]
@@ -293,9 +287,9 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
             : SetupFiles.Count == 0 ? $"No file matches the file pattern {SetupPattern.Trim()}. Start is unavailable."
             : "Every matching file is excluded. Start is unavailable.");
         foreach (var name in new[] { nameof(VisibleSetupFiles), nameof(SetupCountText), nameof(AllFilterText), nameof(ExcludedFilterText),
-                     nameof(NewFilterText), nameof(SetupPatternNotices), nameof(PatternNamesFolder), nameof(StartTip) })
+                     nameof(NewFilterText), nameof(SetupPatternNotices), nameof(PatternNamesFolder) })
             OnPropertyChanged(name);
-        StartCommand.NotifyCanExecuteChanged();
+        NotifyActions();
     }
 
     /// <summary>
@@ -304,10 +298,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasExecution), nameof(ExecutionTitle), nameof(TargetText), nameof(InProgress),
-        nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(StartTip), nameof(DeleteTip), nameof(PassText),
-        nameof(SettingsText), nameof(ThreadsTip), nameof(CancelTip), nameof(ForceStopTip), nameof(ResumeTip), nameof(RerunSelectedTip))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand), nameof(CancelCommand), nameof(ForceStopCommand),
-        nameof(ResumeCommand), nameof(RerunSelectedCommand))]
+        nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(PassText), nameof(SettingsText), nameof(ThreadsTip), nameof(PastText))]
     public partial Execution? Execution { get; private set; }
 
     /// <summary>
@@ -320,11 +311,10 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     /// <summary>The Pass from Start, Resume or Rerun selected until it ends, including while the password is asked; else null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Starting), nameof(StartTip), nameof(DeleteTip), nameof(ResumeTip), nameof(RerunSelectedTip),
-        nameof(CancelTip), nameof(ForceStopTip))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(DeleteCommand), nameof(ResumeCommand), nameof(RerunSelectedCommand),
-        nameof(CancelCommand), nameof(ForceStopCommand))]
+    [NotifyPropertyChangedFor(nameof(Starting))]
     internal partial ActivePass? Pass { get; private set; }
+
+    partial void OnPassChanged(ActivePass? value) => NotifyActions();
 
     /// <summary>True from Start, Resume or Rerun selected until the Pass ends, including while the password is asked.</summary>
     public bool Starting => Pass is not null;
@@ -353,9 +343,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         : first.StartedAt.ToLocalTime().Date == DateTime.Today ? first.StartedAt.ToLocalTime().ToString("HH:mm")
         : first.StartedAt.ToLocalTime().ToString("d MMM");
 
-    public string StartTip => Starting || InProgress
-        ? "Unavailable while a Pass is in progress."
-        : SetupUnavailable ?? "Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now.";
+    public string StartTip => Actions.Start ?? "Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now.";
 
     /// <summary>Why Validate and Start cannot use the saved Job; else null.</summary>
     private string? SetupUnavailable =>
@@ -363,6 +351,24 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         : FolderMissing ? "Unavailable: the folder is not found. Change the folder on Setup and save."
         : !HasScripts ? "Unavailable: no Script matches the file pattern. Change the pattern or the Exclusions on Setup."
         : null;
+
+    /// <summary>Which actions are available now, and why not.</summary>
+    private ActionAvailability Actions => new()
+    {
+        Latest = current, IsPast = IsPast, Starting = Starting, StopRequest = StopRequest, SetupReason = SetupUnavailable,
+        Selected = SelectedScripts.Select(s => s.Script), SelectedHistory = SelectedHistory?.Execution, HistoryCount = History.Count,
+    };
+
+    /// <summary>An input of <see cref="Actions"/> changed, so every action's tooltip and button state is read again.</summary>
+    private void NotifyActions()
+    {
+        foreach (var name in (string[])[nameof(StartTip), nameof(DeleteTip), nameof(CancelTip), nameof(ForceStopTip), nameof(ResumeTip),
+                     nameof(RerunSelectedTip), nameof(OpenExecutionTip), nameof(DeleteExecutionTip), nameof(DeleteAllTip), nameof(ValidateTip)])
+            OnPropertyChanged(name);
+        foreach (var command in (IRelayCommand[])[StartCommand, DeleteCommand, CancelCommand, ForceStopCommand, ResumeCommand,
+                     RerunSelectedCommand, OpenExecutionCommand, DeleteExecutionCommand, DeleteAllExecutionsCommand, ValidateCommand])
+            command.NotifyCanExecuteChanged();
+    }
 
     // Progress band.
     public string ResultText => Execution?.Result is { } result ? $"{result}" : "In progress";
@@ -414,25 +420,19 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     /// <summary><see cref="Cancelling"/> or <see cref="ForceStopping"/> after the user stops the Pass in progress; else null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StoppingText), nameof(IsStopping), nameof(StoppingKey), nameof(StoppingTip), nameof(CancelTip),
-        nameof(ForceStopTip))]
-    [NotifyCanExecuteChangedFor(nameof(CancelCommand), nameof(ForceStopCommand))]
+    [NotifyPropertyChangedFor(nameof(StoppingText), nameof(IsStopping), nameof(StoppingKey), nameof(StoppingTip))]
     public partial string? StopRequest { get; private set; }
 
-    // Also while the Pass signs in, validates or asks about the same Target: then it stops before it records anything.
-    private bool CanCancel() => !IsPast && (Starting || InProgress) && StopRequest is null;
+    partial void OnStopRequestChanged(string? value) => NotifyActions();
 
-    private bool CanForceStop() => !IsPast && (Starting || InProgress) && StopRequest != ForceStopping;
+    private bool CanCancel() => Actions.Cancel is null;
 
-    public string CancelTip => IsPast ? PastUnavailable
-        : !Starting && !InProgress ? "Unavailable: no Pass is in progress."
-        : StopRequest is not null ? "Unavailable: the Pass is already stopping."
-        : "Stop the Pass after you confirm: no new Script starts, running Scripts finish and queued Scripts are Cancelled.";
+    private bool CanForceStop() => Actions.ForceStop is null;
 
-    public string ForceStopTip => IsPast ? PastUnavailable
-        : !Starting && !InProgress ? "Unavailable: no Pass is in progress."
-        : StopRequest == ForceStopping ? "Unavailable: the Pass is already force stopping."
-        : "Stop the Pass now, after you confirm: running Scripts are cancelled part-way and fail, and queued Scripts are Cancelled.";
+    public string CancelTip => Actions.Cancel ??
+        "Stop the Pass after you confirm: no new Script starts, running Scripts finish and queued Scripts are Cancelled.";
+
+    public string ForceStopTip => Actions.ForceStop ?? "Stop the Pass now, after you confirm: running Scripts are cancelled part-way and fail, and queued Scripts are Cancelled.";
 
     [RelayCommand(CanExecute = nameof(CanCancel))]
     private async Task Cancel()
@@ -503,9 +503,9 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
 
     /// <summary>Every Script selected in the list, with Ctrl or Shift for more than one. Rerun selected runs the Failed and Cancelled ones.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RerunSelectedTip))]
-    [NotifyCanExecuteChangedFor(nameof(RerunSelectedCommand))]
     public partial IReadOnlyList<ScriptItem> SelectedScripts { get; set; } = [];
+
+    partial void OnSelectedScriptsChanged(IReadOnlyList<ScriptItem> value) => NotifyActions();
 
     partial void OnSelectedScriptChanged(ScriptItem? value) => ShowRunningMessages();
 
@@ -542,7 +542,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     [RelayCommand]
     private void ShowScripts(string status) => ScriptFilter = status;
 
-    private bool CanStart() => !Starting && !InProgress && SetupUnavailable is null;
+    private bool CanStart() => Actions.Start is null;
 
     /// <summary>Asks about unsaved changes first, then opens the Execution tab and starts.</summary>
     [RelayCommand(CanExecute = nameof(CanStart))]
@@ -552,29 +552,24 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         await RunPassAsync(() => owner.Runner.Start(Job.Id, this));
     }
 
-    // Resume and Rerun selected: only on the most recent Execution, which is the one shown, after it has Failed or Cancelled Scripts.
+    private bool CanRerun() => Actions.Resume is null;
 
-    private bool CanRerun() => RerunUnavailable is null;
-
-    private static bool IsRerunnable(Script script) => script.Status is ScriptStatus.Failed or ScriptStatus.Cancelled;
-
-    private string? RerunUnavailable => IsPast ? PastUnavailable
-        : Starting || InProgress ? "Unavailable while a Pass is in progress."
-        : Execution is null ? "Unavailable: the Job has not been executed yet."
-        : !Execution.Scripts.Any(IsRerunnable) ? "Unavailable: no Script of the most recent Execution failed or was cancelled."
-        : null;
-
-    public string ResumeTip => RerunUnavailable ??
+    public string ResumeTip => Actions.Resume ??
         "Run the Failed and Cancelled Scripts again in a new Pass, with the script list, Connection, database and settings that this " +
         "Execution recorded. Succeeded Scripts do not run again.";
 
-    private List<string> RerunPaths => SelectedScripts.Where(s => IsRerunnable(s.Script)).Select(s => s.Script.Path).ToList();
+    private bool CanRerunSelected() => Actions.RerunSelected is null;
 
-    private bool CanRerunSelected() => CanRerun() && RerunPaths.Count > 0;
-
-    public string RerunSelectedTip => RerunUnavailable ?? (RerunPaths.Count is var n && n == 0
-        ? "Unavailable: select one or more Failed or Cancelled Scripts. Use Ctrl or Shift to select more than one."
-        : $"Run the {n} selected Failed or Cancelled {HistoryItem.Plural(n, "Script")} again in a new Pass, with the values that this Execution recorded.");
+    public string RerunSelectedTip
+    {
+        get
+        {
+            var actions = Actions;
+            var n = actions.RerunPaths.Count;
+            return actions.RerunSelected ??
+                $"Run the {n} selected Failed or Cancelled {HistoryItem.Plural(n, "Script")} again in a new Pass, with the values that this Execution recorded.";
+        }
+    }
 
     /// <summary>Asks about unsaved changes first (US-14), then resumes.</summary>
     [RelayCommand(CanExecute = nameof(CanRerun))]
@@ -590,7 +585,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     private async Task RerunSelected()
     {
         if (!await owner.ConfirmUnsavedAsync() || !CanRerunSelected()) return;
-        var (id, paths) = (Execution!.Id, RerunPaths);
+        var (id, paths) = (Execution!.Id, Actions.RerunPaths);
         await RunPassAsync(() => owner.Runner.RerunSelected(id, paths, this));
     }
 
@@ -682,8 +677,6 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
                 Scripts[i].LatestPass = latestPass;
                 Scripts[i].Script = execution.Scripts[i];
             }
-        OnPropertyChanged(nameof(RerunSelectedTip));
-        RerunSelectedCommand.NotifyCanExecuteChanged();
         (running, queued, succeeded, failed, cancelled) = (execution.Count(ScriptStatus.Running), execution.Count(ScriptStatus.Queued),
             execution.Count(ScriptStatus.Succeeded), execution.Count(ScriptStatus.Failed), execution.Count(ScriptStatus.Cancelled));
         StripVersion++;
