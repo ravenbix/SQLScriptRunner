@@ -44,6 +44,12 @@ public enum ScriptStatus { Queued, Running, Succeeded, Failed, Cancelled }
 
 public enum ExecutionResult { Succeeded, Failed, Cancelled }
 
+/// <summary>
+/// Why a Script failed: an error while it ran, a force stop by the user, or an app that closed unexpectedly while it ran. Its status
+/// stays Failed.
+/// </summary>
+public enum FailReason { Error, ForceStopped, Interrupted }
+
 /// <summary>What started a Pass.</summary>
 public enum PassKind { Start, Resume, RerunSelected }
 
@@ -56,6 +62,7 @@ public enum PassKind { Start, Resume, RerunSelected }
 /// <see cref="ScriptRunner.RunningMessages"/>.
 /// </param>
 /// <param name="EarlierAttempts">The Script's Attempts in earlier Passes, oldest first, without their messages.</param>
+/// <param name="Reason">Why the Script failed; null unless it is Failed. <see cref="Error"/> is the text for the reason.</param>
 public sealed record Script(
     string Path,
     ScriptStatus Status,
@@ -64,7 +71,8 @@ public sealed record Script(
     TimeSpan? Duration = null,
     int Pass = 1,
     string Messages = "",
-    IReadOnlyList<Script>? EarlierAttempts = null)
+    IReadOnlyList<Script>? EarlierAttempts = null,
+    FailReason? Reason = null)
 {
     public IReadOnlyList<Script> EarlierAttempts { get; init; } = EarlierAttempts ?? [];
 
@@ -73,6 +81,14 @@ public sealed record Script(
 
     /// <summary>The error of a Script that was running when the app closed unexpectedly. It may be partly applied.</summary>
     public const string Interrupted = "Interrupted";
+
+    /// <summary>The error the user reads for a Script that failed for the reason: the fixed text, else <paramref name="error"/>.</summary>
+    internal static string? ErrorText(FailReason reason, string? error) => reason switch
+    {
+        FailReason.ForceStopped => ForceStopped,
+        FailReason.Interrupted => Interrupted,
+        _ => error,
+    };
 }
 
 /// <summary>One Start, Resume or Rerun selected within an Execution, numbered from 1.</summary>
@@ -86,16 +102,17 @@ public sealed record Pass(
     ExecutionResult? Result = null);
 
 /// <summary>
-/// One start of a Job. Number counts the Job's Executions from 1. Settings, FilePattern and IncludeSubfolders are the values recorded
-/// when it started. Result is null while a Pass is in progress.
+/// One start of a Job. Number counts the Job's Executions from 1. Connection, Database, Folder, Settings, FilePattern and
+/// IncludeSubfolders are the values recorded when it started; Resume and Rerun selected use them. The recorded Connection has its id,
+/// name, server, sign-in, login and trust setting, but no default database and no Overrides. Result is null while a Pass is in progress.
 /// </summary>
 public sealed record Execution(
     long Id,
     long JobId,
     int Number,
-    string ConnectionName,
-    string Server,
+    Connection Connection,
     string Database,
+    string Folder,
     IReadOnlyList<Script> Scripts,
     IReadOnlyList<Pass> Passes,
     Settings Settings,

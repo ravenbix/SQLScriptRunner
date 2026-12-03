@@ -29,7 +29,7 @@ public sealed class SchemaTests : IDisposable
         while (reader.Read()) schema.Add(reader.GetString(0));
         Assert.Equal(
         [
-            "attempt.execution_id", "attempt.ordinal", "attempt.pass", "attempt.status", "attempt.error", "attempt.started_at",
+            "attempt.execution_id", "attempt.ordinal", "attempt.pass", "attempt.status", "attempt.error", "attempt.reason", "attempt.started_at",
             "attempt.duration_ticks", "attempt.messages",
             "connection.id", "connection.name", "connection.server", "connection.sign_in", "connection.login", "connection.default_database",
             "connection.protected_password", "connection.trust_server_certificate", "connection.threads", "connection.stop_on_failure",

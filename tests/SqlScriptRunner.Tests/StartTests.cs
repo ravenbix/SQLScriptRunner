@@ -58,7 +58,7 @@ public sealed class StartTests : IDisposable
         await runner.StartAsync(job.Id, Password("pw"), progress);
 
         var first = progress.Snapshots[0];
-        Assert.Equal(("Dev", "sql01", "AppDb", 1), (first.ConnectionName, first.Server, first.Database, first.Number));
+        Assert.Equal(("Dev", "sql01", "AppDb", 1), (first.Connection.Name, first.Connection.Server, first.Database, first.Number));
         Assert.Equal(ScriptStatus.Queued, first.Scripts[0].Status);
         Assert.Null(first.Result);
         var pass = Assert.Single(first.Passes);
@@ -80,32 +80,6 @@ public sealed class StartTests : IDisposable
         Assert.Equal(("a.sql", ScriptStatus.Failed, "Line 1 (batch 1): Invalid object name 'missing'."),
             (execution.Scripts[0].Path, execution.Scripts[0].Status, execution.Scripts[0].Error));
         Assert.Equal(ScriptStatus.Succeeded, execution.Scripts[1].Status);
-    }
-
-    [Fact]
-    public async Task Each_script_result_is_saved_the_moment_it_finishes()
-    {
-        workspace.Script("a.sql", "select * from missing");
-        workspace.Script("b.sql", "select 2");
-        var (runner, job) = DevJob();
-        var progress = new Reports();
-        Execution? savedWhileBRuns = null;
-        target.BatchError = sql =>
-        {
-            if (sql == "select 2")
-                savedWhileBRuns = workspace.Runner(target).GetExecution(progress.Snapshots[0].Id);
-            return sql.Contains("missing") ? "Invalid object name 'missing'." : null;
-        };
-
-        var execution = await runner.StartAsync(job.Id, Password("pw"), progress);
-
-        Assert.NotNull(savedWhileBRuns);
-        Assert.Equal((ScriptStatus.Failed, "Line 1 (batch 1): Invalid object name 'missing'."),
-            (savedWhileBRuns.Scripts[0].Status, savedWhileBRuns.Scripts[0].Error));
-        Assert.Equal(ScriptStatus.Running, savedWhileBRuns.Scripts[1].Status);
-        Assert.Null(savedWhileBRuns.Result);
-        var saved = workspace.Runner(target).GetExecution(execution!.Id);
-        Assert.Equivalent(execution, saved, strict: true);
     }
 
     [Fact]

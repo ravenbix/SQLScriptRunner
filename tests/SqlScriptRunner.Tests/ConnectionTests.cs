@@ -27,8 +27,8 @@ public sealed class ConnectionTests : IDisposable
         Assert.Equal([job], reopened.Jobs()); // the default database does not change the Job's database
         Assert.Equal(new Target("sql09", "AppDb", "admin", "pw", true), target.Executed.Last().Target);
         var recorded = reopened.GetExecution(before!.Id)!;
-        Assert.Equal(("Dev", "sql01", "AppDb"), (recorded.ConnectionName, recorded.Server, recorded.Database));
-        Assert.Equal(("Dev 2", "sql09", "AppDb"), (after!.ConnectionName, after.Server, after.Database));
+        Assert.Equal(("Dev", "sql01", "AppDb"), (recorded.Connection.Name, recorded.Connection.Server, recorded.Database));
+        Assert.Equal(("Dev 2", "sql09", "AppDb"), (after!.Connection.Name, after.Connection.Server, after.Database));
     }
 
     [Fact]
