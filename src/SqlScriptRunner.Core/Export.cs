@@ -69,6 +69,8 @@ public sealed partial class ScriptRunner
         if (file is not { Format: ExportFile.Marker, Connections: not null, Jobs: not null } ||
             file.Connections.Any(c => c is null || c.Name is null || c.Server is null || c.Login is null || c.DefaultDatabase is null ||
                 !Enum.IsDefined(c.SignIn) || !ValidOverrides(c.Overrides)) ||
+            file.Connections.DistinctBy(c => c.Id).Count() != file.Connections.Count ||
+            file.Jobs.DistinctBy(j => j?.Id).Count() != file.Jobs.Count ||
             file.Jobs.Any(j => j is null || j.Name is null || j.Database is null || j.Folder is null || j.FilePattern is null ||
                 j.Exclusions.Any(e => e is null) || !ValidOverrides(j.Overrides) || file.Connections.All(c => c.Id != j.ConnectionId)))
             throw new InvalidDataException(NotAnExport);
