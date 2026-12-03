@@ -43,7 +43,6 @@
             <Border DockPanel.Dock="Top" Classes="savebar" Classes.dirty="{Binding IsDirty}" Margin="0,0,0,12">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
                 <Ellipse Classes="dot" Tag="Dirty" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
-                <Ellipse Classes="dot" Tag="Succeeded" IsVisible="{Binding !IsDirty}" ToolTip.Tip="All changes saved" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                   <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
                   <TextBlock Classes="muted" Text="Validate and every Pass use only saved values." IsVisible="{Binding IsDirty}" />
