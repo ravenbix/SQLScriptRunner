@@ -11,6 +11,13 @@
   <Style Selector="ToolTip">
     <Setter Property="MaxWidth" Value="340" />
   </Style>
+  <!-- The text and the placeholder sit in the middle of each text box, not at the top. -->
+  <Style Selector="TextBox">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="NumericUpDown">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
 
   <!-- Type -->
   <Style Selector="TextBlock.h1">
