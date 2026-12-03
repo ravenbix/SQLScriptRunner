@@ -5,6 +5,9 @@ using SqlScriptRunner.Core;
 
 namespace SqlScriptRunner.App;
 
+/// <summary>The sections of the app header.</summary>
+public enum Section { Jobs, Connections, Settings }
+
 /// <summary>The main window: the app header sections and the Jobs tab.</summary>
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -148,7 +151,7 @@ public sealed partial class MainViewModel : ObservableObject
         TransferError = null;
         ReloadConnections();
         foreach (var job in added) Open(job); // the last added has the most recent activity, so it ends first, as in the store
-        if (added.Count > 0) Section = "jobs";
+        if (added.Count > 0) Section = Section.Jobs;
     }
 
     /// <summary>The crash-recovery warning in the band under the header, or null. It stays until the user dismisses it.</summary>
@@ -186,11 +189,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsJobs), nameof(IsConnections), nameof(IsSettings))]
-    public partial string Section { get; set; } = "jobs";
+    public partial Section Section { get; set; } = Section.Jobs;
 
-    public bool IsJobs => Section == "jobs";
-    public bool IsConnections => Section == "connections";
-    public bool IsSettings => Section == "settings";
+    public bool IsJobs => Section == Section.Jobs;
+    public bool IsConnections => Section == Section.Connections;
+    public bool IsSettings => Section == Section.Settings;
 
     private IEnumerable<IEditor> Editors => Jobs.Select(j => j.Editor).Concat(ConnectionItems.Select(c => c.Editor)).Append(SettingsTab.Editor);
 
@@ -270,7 +273,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task Go(string section)
+    private async Task Go(Section section)
     {
         if (section == Section || !await ConfirmUnsavedAsync()) return;
         Section = section;
@@ -346,7 +349,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task EditConnection(Connection? connection)
     {
-        await Go("connections");
+        await Go(Section.Connections);
         if (IsConnections && ConnectionItems.FirstOrDefault(c => c.Connection.Id == connection?.Id) is { } item) SelectedConnection = item;
     }
 

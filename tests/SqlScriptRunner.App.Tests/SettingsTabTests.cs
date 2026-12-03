@@ -86,10 +86,10 @@ public sealed class SettingsTabTests : IDisposable
     public async Task Leaving_the_settings_tab_with_unsaved_changes_asks()
     {
         var viewModel = ViewModel();
-        await viewModel.GoCommand.ExecuteAsync("settings");
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
         viewModel.SettingsTab.EditThreads = 2;
 
-        await viewModel.GoCommand.ExecuteAsync("jobs");
+        await viewModel.GoCommand.ExecuteAsync(Section.Jobs);
 
         Assert.Equal(["unsaved"], asked);
         Assert.True(viewModel.IsSettings);

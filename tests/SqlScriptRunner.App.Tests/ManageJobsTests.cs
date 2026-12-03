@@ -159,21 +159,20 @@ public sealed class ManageJobsTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task Delete_is_unavailable_while_a_pass_is_in_progress_and_says_why()
+    public async Task Delete_is_unavailable_while_a_pass_is_in_progress()
     {
         var viewModel = ViewModel();
         var job = viewModel.SelectedJob!;
-        Assert.Equal("Delete this Job and all of its Execution history, after you confirm.", job.DeleteTip);
-        (bool, string)? during = null;
+        bool? during = null;
         screens.Target.BatchError = _ =>
         {
-            during = Dispatcher.UIThread.Invoke(() => (job.DeleteCommand.CanExecute(null), job.DeleteTip));
+            during = Dispatcher.UIThread.Invoke(() => job.DeleteCommand.CanExecute(null));
             return null;
         };
 
         await job.StartCommand.ExecuteAsync(null);
 
-        Assert.Equal((false, "Unavailable while a Pass is in progress."), during);
+        Assert.False(during);
         Assert.True(job.DeleteCommand.CanExecute(null));
     }
 

@@ -11,14 +11,12 @@ public sealed partial class JobItem
     // The Job's most recent Execution. It is the one on show unless IsPast.
     private Execution? current;
 
-    public const string PastUnavailable = "Unavailable: this is a past Execution. Only the most recent Execution can be resumed or rerun.";
-
     /// <summary>True while the Execution tab shows a past Execution, opened from History.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PastText), nameof(ShowLatestText), nameof(ResumeTip), nameof(RerunSelectedTip), nameof(CancelTip),
-        nameof(ForceStopTip))]
-    [NotifyCanExecuteChangedFor(nameof(ResumeCommand), nameof(RerunSelectedCommand), nameof(CancelCommand), nameof(ForceStopCommand))]
+    [NotifyPropertyChangedFor(nameof(PastText), nameof(ShowLatestText))]
     public partial bool IsPast { get; private set; }
+
+    partial void OnIsPastChanged(bool value) => NotifyActions();
 
     public string PastText =>
         $"You are looking at Execution {Execution?.Number}, a past Execution. Only the most recent Execution can be resumed or rerun.";
@@ -40,18 +38,20 @@ public sealed partial class JobItem
 
     /// <summary>Every Execution of the Job, newest first.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HistoryHeader), nameof(HasHistory), nameof(DeleteAllTip))]
-    [NotifyCanExecuteChangedFor(nameof(DeleteAllExecutionsCommand))]
+    [NotifyPropertyChangedFor(nameof(HistoryHeader), nameof(HasHistory))]
     public partial IReadOnlyList<HistoryItem> History { get; private set; } = [];
+
+    partial void OnHistoryChanged(IReadOnlyList<HistoryItem> value) => NotifyActions();
 
     public string HistoryHeader => $"History ({History.Count})";
     public bool HasHistory => History.Count > 0;
 
     /// <summary>The Execution whose Passes the History tab shows.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OpenExecutionTip), nameof(DeleteExecutionTip))]
-    [NotifyCanExecuteChangedFor(nameof(OpenExecutionCommand), nameof(ExportCsvCommand), nameof(DeleteExecutionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportCsvCommand))]
     public partial HistoryItem? SelectedHistory { get; set; }
+
+    partial void OnSelectedHistoryChanged(HistoryItem? value) => NotifyActions();
 
     /// <summary>Why the last export or delete on the History tab failed; else null.</summary>
     [ObservableProperty] public partial string? HistoryError { get; private set; }
@@ -68,27 +68,15 @@ public sealed partial class JobItem
     {
         if (value is not null && (History.FirstOrDefault(e => e.Execution.Id == value.Id) is not { } item || item.Execution.Result != value.Result))
             LoadHistory();
-        NotifyHistory();
-    }
-
-    partial void OnPassChanged(ActivePass? value) => NotifyHistory();
-
-    private void NotifyHistory()
-    {
-        foreach (var name in new[] { nameof(OpenExecutionTip), nameof(DeleteExecutionTip), nameof(DeleteAllTip), nameof(PastText) }) OnPropertyChanged(name);
-        OpenExecutionCommand.NotifyCanExecuteChanged();
-        DeleteExecutionCommand.NotifyCanExecuteChanged();
-        DeleteAllExecutionsCommand.NotifyCanExecuteChanged();
+        NotifyActions();
     }
 
     private bool IsCurrent(HistoryItem item) => item.Execution.Id == current?.Id;
 
-    // A past Execution replaces the one on show, so it opens only while no Pass runs.
-    private bool CanOpenExecution() => SelectedHistory is { } item && (IsCurrent(item) || !Starting && !InProgress);
+    private bool CanOpenExecution() => Actions.OpenExecution is null;
 
-    public string OpenExecutionTip => SelectedHistory is null ? "Unavailable: select an Execution."
-        : CanOpenExecution() ? "Open this Execution on the Execution tab, with every Script, Attempt and message. A double-click also opens it."
-        : "Unavailable while a Pass is in progress.";
+    public string OpenExecutionTip =>
+        Actions.OpenExecution ?? "Open this Execution on the Execution tab, with every Script, Attempt and message. A double-click also opens it.";
 
     [RelayCommand(CanExecute = nameof(CanOpenExecution))]
     private void OpenExecution()
@@ -134,12 +122,9 @@ public sealed partial class JobItem
 
     private bool CanExportCsv() => SelectedHistory is not null;
 
-    // A Pass that is starting can resume the most recent Execution, so it is kept until the Pass has started.
-    private bool CanDeleteExecution() => SelectedHistory is { } item && item.Execution.Result is not null && !(Starting && IsCurrent(item));
+    private bool CanDeleteExecution() => Actions.DeleteExecution is null;
 
-    public string DeleteExecutionTip => SelectedHistory is null ? "Unavailable: select an Execution."
-        : !CanDeleteExecution() ? "Unavailable while the Execution is in progress."
-        : "Delete the history of this Execution, after you confirm. The target database does not change.";
+    public string DeleteExecutionTip => Actions.DeleteExecution ?? "Delete the history of this Execution, after you confirm. The target database does not change.";
 
     [RelayCommand(CanExecute = nameof(CanDeleteExecution))]
     private async Task DeleteExecution()
@@ -149,11 +134,9 @@ public sealed partial class JobItem
         Deleted(() => owner.Runner.DeleteExecution(item.Execution.Id));
     }
 
-    private bool CanDeleteAllExecutions() => History.Count > 0 && !Starting && !InProgress;
+    private bool CanDeleteAllExecutions() => Actions.DeleteAllExecutions is null;
 
-    public string DeleteAllTip => History.Count == 0 ? "Unavailable: this Job has no Execution history."
-        : Starting || InProgress ? "Unavailable while a Pass is in progress. Nothing is deleted."
-        : "Delete the history of every Execution of this Job, after you confirm. The Job stays.";
+    public string DeleteAllTip => Actions.DeleteAllExecutions ?? "Delete the history of every Execution of this Job, after you confirm. The Job stays.";
 
     [RelayCommand(CanExecute = nameof(CanDeleteAllExecutions))]
     private async Task DeleteAllExecutions()
@@ -191,6 +174,7 @@ public sealed partial class JobItem
         ShowNewMarks(); // the most recent Execution may be an older one now
         foreach (var name in new[] { nameof(ListStatus), nameof(ListKey), nameof(ListWhen), nameof(InProgress), nameof(ShowLatestText) })
             OnPropertyChanged(name);
+        NotifyActions();
     }
 }
 

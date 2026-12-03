@@ -33,9 +33,9 @@ public sealed class SetupScriptListTests : IDisposable
     {
         var job = Job();
 
-        Assert.Equal([$"10_tables{S}old{S}t.sql", $"10_tables{S}t.sql", $"2_views{S}v.sql"], Paths(job.VisibleSetupFiles));
+        Assert.Equal([$"10_tables{S}old{S}t.sql", $"10_tables{S}t.sql", $"2_views{S}v.sql"], Paths(job.SetupBar.Visible));
         Assert.All(job.SetupFiles, f => Assert.True(f.IsIncluded));
-        Assert.Equal(("3 Scripts in run order", "All 3", "Excluded 0"), (job.SetupCountText, job.AllFilterText, job.ExcludedFilterText));
+        Assert.Equal(("3 Scripts in run order", "All 3", "Excluded 0"), (job.SetupCountText, job.SetupBar.Chips[0].Text, job.SetupBar.Chips[2].Text));
         Assert.Null(job.SetupMessage);
         Assert.True(job.StartCommand.CanExecute(null));
     }
@@ -62,7 +62,7 @@ public sealed class SetupScriptListTests : IDisposable
         job.SetupFiles.Single(f => f.Path == $"10_tables{S}old{S}t.sql").IsIncluded = false;
 
         Assert.True(job.IsDirty);
-        Assert.Equal(("2 Scripts in run order", "All 3", "Excluded 1"), (job.SetupCountText, job.AllFilterText, job.ExcludedFilterText));
+        Assert.Equal(("2 Scripts in run order", "All 3", "Excluded 1"), (job.SetupCountText, job.SetupBar.Chips[0].Text, job.SetupBar.Chips[2].Text));
         Assert.True(File.Exists(Path.Combine(workspace.ScriptFolder, "10_tables", "old", "t.sql")));
         job.SaveCommand.Execute(null);
         Assert.Equal(["10_tables/old/t.sql"], runner.Jobs().Single().Exclusions);
@@ -75,12 +75,12 @@ public sealed class SetupScriptListTests : IDisposable
         var job = Job();
         job.SetupFiles[0].IsIncluded = false;
 
-        job.ShowSetupFilesCommand.Execute("Excluded");
+        job.SetupBar.Value = SetupFilter.Excluded;
 
-        Assert.Equal([$"10_tables{S}old{S}t.sql"], Paths(job.VisibleSetupFiles));
-        Assert.True(job.VisibleSetupFiles[0].IsExcluded);
-        job.ShowSetupFilesCommand.Execute("All");
-        Assert.Equal(3, job.VisibleSetupFiles.Count);
+        Assert.Equal([$"10_tables{S}old{S}t.sql"], Paths(job.SetupBar.Visible));
+        Assert.True(job.SetupBar.Visible[0].IsExcluded);
+        job.SetupBar.Value = SetupFilter.All;
+        Assert.Equal(3, job.SetupBar.Visible.Count);
     }
 
     [Fact]
@@ -125,19 +125,19 @@ public sealed class SetupScriptListTests : IDisposable
         workspace.Script("3_procs/p.sql", "");
         var before = Job();
         Assert.DoesNotContain(before.SetupFiles, f => f.IsNew);
-        Assert.Equal(("New 0", 0), (before.NewFilterText, before.SetupPatternNotices.Count));
+        Assert.Equal(("New 0", 0), (before.SetupBar.Chips[1].Text, before.SetupPatternNotices.Count));
         await runner.Start(runner.Jobs().Single().Id, new FakePassPrompts()).Completion;
         workspace.Script("4_more/m.sql", "");
 
         var job = Job();
-        job.ShowSetupFilesCommand.Execute("New");
+        job.SetupBar.Value = SetupFilter.New;
 
-        Assert.Equal([$"4_more{S}m.sql"], Paths(job.VisibleSetupFiles));
-        Assert.Equal("New 1", job.NewFilterText);
+        Assert.Equal([$"4_more{S}m.sql"], Paths(job.SetupBar.Visible));
+        Assert.Equal("New 1", job.SetupBar.Chips[1].Text);
         Assert.Empty(job.SetupPatternNotices);
         job.SetupFiles.Single(f => f.IsNew).IsIncluded = false; // an excluded file is not in the script list, so it is not New
-        Assert.Equal("New 0", job.NewFilterText);
-        Assert.Empty(job.VisibleSetupFiles);
+        Assert.Equal("New 0", job.SetupBar.Chips[1].Text);
+        Assert.Empty(job.SetupBar.Visible);
         job.SetupIncludeSubfolders = false;
         Assert.Equal(["Include subfolders changed since the last Execution (it was on)."], job.SetupPatternNotices);
     }

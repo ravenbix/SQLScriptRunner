@@ -31,16 +31,13 @@
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <TextBlock Classes="h2" Text="{Binding ValidationSummary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="When the latest Validation ran. It used the saved values of the Job." />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-              <Button Classes="chip" Classes.on="{Binding FilterValidationAll}" Command="{Binding ShowValidationCommand}" CommandParameter="All"
-                      Content="{Binding ValidationAllText}" ToolTip.Tip="Show every Script in run order" />
-              <Button Classes="chip" Classes.on="{Binding FilterValid}" Command="{Binding ShowValidationCommand}" CommandParameter="Valid"
-                      Content="{Binding ValidText}" ToolTip.Tip="Show only Valid Scripts" />
-              <Button Classes="chip" Classes.on="{Binding FilterInvalid}" Command="{Binding ShowValidationCommand}" CommandParameter="Invalid"
-                      Content="{Binding InvalidText}" ToolTip.Tip="Show only Invalid Scripts" />
-              <Button Classes="chip" Classes.on="{Binding FilterValidationNew}" Command="{Binding ShowValidationCommand}" CommandParameter="New"
-                      Content="{Binding ValidationNewText}" ToolTip.Tip="Show the Scripts that were not in the script list of the most recent Execution" />
-            </StackPanel>
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding ValidationBar.Chips}" ItemTemplate="{StaticResource FilterChip}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="4" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
           </Grid>
           <TextBlock Classes="label" TextWrapping="Wrap"
                      Text="Validation checks syntax only. A Valid Script can still fail when it runs, for example on a missing table or column." />
@@ -48,7 +45,7 @@
         </StackPanel>
         <Border Classes="rule" BorderThickness="0,1,0,0">
           <!-- Virtualized: only the visible rows exist, so 500 Scripts stay fast. -->
-          <ListBox Classes="dense plain" ItemsSource="{Binding VisibleValidationScripts}">
+          <ListBox Classes="dense plain" ItemsSource="{Binding ValidationBar.Visible}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="local:ValidationItem">
                 <Grid ColumnDefinitions="48,90,*,Auto" RowDefinitions="Auto,Auto">

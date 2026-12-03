@@ -481,7 +481,7 @@ public sealed class ScreenshotTests : IDisposable
         screens.Runner.AddConnection("Archive", "sql03.corp.local", "reader", "Archive");
         var viewModel = await FakeJobs();
         var window = screens.MainWindow(viewModel);
-        await viewModel.GoCommand.ExecuteAsync("connections");
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
         viewModel.SelectedConnection = viewModel.ConnectionItems.Single(c => c.Name == "SQL01 test");
         screens.Target.ConnectError = _ => "Login failed for user 'deploy_svc'.";
         await viewModel.SelectedConnection.TestCommand.ExecuteAsync(null);
@@ -496,7 +496,7 @@ public sealed class ScreenshotTests : IDisposable
         var window = screens.MainWindow(viewModel);
         // After the window, which sets the real dialog.
         viewModel.AskNewConnection = () => Task.FromResult<Core.Connection?>(screens.Runner.AddConnection("Archive", "sql03.corp.local", "reader", "Archive"));
-        await viewModel.GoCommand.ExecuteAsync("connections");
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
         await viewModel.NewConnectionCommand.ExecuteAsync(null);
         viewModel.SelectedConnection!.EditServer = "sql04.corp.local";
 
@@ -510,12 +510,12 @@ public sealed class ScreenshotTests : IDisposable
         var viewModel = await FakeJobs();
         viewModel.JobTab = MainViewModel.SetupTab;
         screens.MainWindow(viewModel);
-        await viewModel.GoCommand.ExecuteAsync("connections");
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
         viewModel.SelectedConnection = viewModel.ConnectionItems.Single(c => c.Name == "SQL01 test");
         viewModel.SelectedConnection.EditServer = "sql09.corp.local";
         viewModel.SelectedConnection.SaveCommand.Execute(null);
         Dispatcher.UIThread.RunJobs();
-        await viewModel.GoCommand.ExecuteAsync("jobs");
+        await viewModel.GoCommand.ExecuteAsync(Section.Jobs);
         Dispatcher.UIThread.RunJobs();
 
         var job = viewModel.SelectedJob!;
@@ -547,7 +547,7 @@ public sealed class ScreenshotTests : IDisposable
     {
         var viewModel = await FakeJobs();
         var window = screens.MainWindow(viewModel);
-        await viewModel.GoCommand.ExecuteAsync("connections");
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
         viewModel.SelectedConnection = viewModel.ConnectionItems.Single(c => c.Name == "SQL01 test");
         (viewModel.SelectedConnection.EditRememberPassword, viewModel.SelectedConnection.Password) = (true, "pw");
         viewModel.SelectedConnection.SaveCommand.Execute(null);
@@ -589,12 +589,12 @@ public sealed class ScreenshotTests : IDisposable
         job.SetupPattern = "*.sql;*.prc";
         job.SaveCommand.Execute(null);
 
-        Assert.Equal("New 2", job.NewFilterText);
+        Assert.Equal("New 2", job.SetupBar.Chips[1].Text);
         Assert.True(File.Exists(Screens.Png(window, "setup-new-marks")));
         viewModel.JobTab = MainViewModel.ValidateTab;
         await job.ValidateCommand.ExecuteAsync(null);
 
-        Assert.Equal("New 2", job.ValidationNewText);
+        Assert.Equal("New 2", job.ValidationBar.Chips[3].Text);
         Assert.Single(job.ValidatePatternNotices);
         Assert.True(File.Exists(Screens.Png(window, "validate-new-marks")));
     }
@@ -606,7 +606,7 @@ public sealed class ScreenshotTests : IDisposable
         var connection = screens.Runner.AddConnection("SQL02 integrated", "sql02.corp.local", "", "Sales", signIn: Core.SignIn.Windows);
         var viewModel = await FakeJobs();
         var window = screens.MainWindow(viewModel);
-        await viewModel.GoCommand.ExecuteAsync("connections");
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
         viewModel.SelectedConnection = viewModel.ConnectionItems.Single(c => c.Connection.Id == connection.Id);
 
         Assert.Equal("Windows sign-in", viewModel.SelectedConnection.SignInText);
@@ -619,7 +619,7 @@ public sealed class ScreenshotTests : IDisposable
         screens.Runner.SaveGlobalDefaults(new Core.Settings(6, false, true));
         var viewModel = await FakeJobs();
         var window = screens.MainWindow(viewModel);
-        await viewModel.GoCommand.ExecuteAsync("settings");
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
         var light = Screens.Png(window, "settings-tab");
 
         viewModel.SettingsTab.AppearanceIndex = 2; // applies at once through the window
@@ -635,7 +635,7 @@ public sealed class ScreenshotTests : IDisposable
         var viewModel = await FakeJobs();
         var window = screens.MainWindow(viewModel);
         window.Height = 1100; // the settings pane is below the sign-in
-        await viewModel.GoCommand.ExecuteAsync("connections");
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
         viewModel.SelectedConnection = viewModel.ConnectionItems.Single(c => c.Name == "SQL01 test");
         Dispatcher.UIThread.RunJobs();
         var threads = window.GetVisualDescendants().OfType<SettingRows>().Single(r => r.IsEffectivelyVisible)

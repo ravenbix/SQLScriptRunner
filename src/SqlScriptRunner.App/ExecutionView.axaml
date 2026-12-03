@@ -122,20 +122,18 @@
         <DockPanel>
           <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="14,10,10,8">
             <TextBlock Classes="h2" Text="Scripts" VerticalAlignment="Center" ToolTip.Tip="{Binding ThreadsTip}" />
-            <WrapPanel Grid.Column="1" HorizontalAlignment="Right">
-              <Button Classes="chip" Classes.on="{Binding FilterAll}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="All"
-                      Content="{Binding AllText}" ToolTip.Tip="Show every Script in run order" />
-              <Button Classes="chip" Classes.on="{Binding FilterRunning}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="Running"
-                      Content="{Binding RunningText}" ToolTip.Tip="Show only Running Scripts" />
-              <Button Classes="chip" Classes.on="{Binding FilterQueued}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="Queued"
-                      Content="{Binding QueuedText}" ToolTip.Tip="Show only Queued Scripts" />
-              <Button Classes="chip" Classes.on="{Binding FilterSucceeded}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="Succeeded"
-                      Content="{Binding SucceededText}" ToolTip.Tip="Show only Succeeded Scripts" />
-              <Button Classes="chip" Classes.on="{Binding FilterFailed}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="Failed"
-                      Content="{Binding FailedText}" ToolTip.Tip="Show only Failed Scripts" />
-              <Button Classes="chip" Classes.on="{Binding FilterCancelled}" Margin="4,0,0,0" Command="{Binding ShowScriptsCommand}" CommandParameter="Cancelled"
-                      Content="{Binding CancelledText}" ToolTip.Tip="Show only Cancelled Scripts" />
-            </WrapPanel>
+            <ItemsControl Grid.Column="1" HorizontalAlignment="Right" ItemsSource="{Binding ScriptBar.Chips}" ItemTemplate="{StaticResource FilterChip}">
+              <ItemsControl.Styles>
+                <Style Selector="Button.chip">
+                  <Setter Property="Margin" Value="4,0,0,0" />
+                </Style>
+              </ItemsControl.Styles>
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
           </Grid>
           <Border DockPanel.Dock="Top" Classes="band" BorderThickness="0,1">
             <Grid ColumnDefinitions="48,*,140,70,72" Margin="16,5">
@@ -147,7 +145,7 @@
             </Grid>
           </Border>
           <!-- Virtualized: only the visible rows exist, so 500 Scripts stay fast. Ctrl or Shift selects more than one, for Rerun selected. -->
-          <ListBox x:Name="ScriptsList" Classes="dense plain" ItemsSource="{Binding VisibleScripts}" SelectionMode="Multiple">
+          <ListBox x:Name="ScriptsList" Classes="dense plain" ItemsSource="{Binding ScriptBar.Visible}" SelectionMode="Multiple">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="local:ScriptItem">
                 <Grid ColumnDefinitions="48,*,140,70,72" RowDefinitions="Auto,Auto">

@@ -36,7 +36,7 @@ public sealed class SignInTests : IDisposable
                 return Task.FromResult<string?>("typed");
             },
         };
-        viewModel.GoCommand.Execute("connections");
+        viewModel.GoCommand.Execute(Section.Connections);
         return viewModel;
     }
 

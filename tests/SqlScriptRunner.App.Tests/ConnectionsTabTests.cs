@@ -40,7 +40,7 @@ public sealed class ConnectionsTabTests : IDisposable
                 return Task.FromResult(confirm);
             },
         };
-        viewModel.GoCommand.Execute("connections");
+        viewModel.GoCommand.Execute(Section.Connections);
         return viewModel;
     }
 
@@ -147,7 +147,7 @@ public sealed class ConnectionsTabTests : IDisposable
         var edited = viewModel.SelectedConnection!;
         edited.EditName = "Dev 2";
 
-        await viewModel.GoCommand.ExecuteAsync("jobs");
+        await viewModel.GoCommand.ExecuteAsync(Section.Jobs);
 
         Assert.Equal(["unsaved"], asked);
         Assert.True(viewModel.IsJobs);
@@ -231,7 +231,7 @@ public sealed class ConnectionsTabTests : IDisposable
         await viewModel.EditConnectionCommand.ExecuteAsync(viewModel.SelectedJob.SetupConnection);
         Assert.Equal((true, "Dev"), (viewModel.IsConnections, viewModel.SelectedConnection!.Name));
 
-        await viewModel.GoCommand.ExecuteAsync("jobs");
+        await viewModel.GoCommand.ExecuteAsync(Section.Jobs);
         await viewModel.EditConnectionCommand.ExecuteAsync(docker);
         Assert.Equal((true, "Docker"), (viewModel.IsConnections, viewModel.SelectedConnection!.Name));
     }
@@ -240,7 +240,7 @@ public sealed class ConnectionsTabTests : IDisposable
     public async Task Edit_connection_with_unsaved_job_edits_asks_first()
     {
         var viewModel = ViewModel(UnsavedChoice.Cancel);
-        await viewModel.GoCommand.ExecuteAsync("jobs");
+        await viewModel.GoCommand.ExecuteAsync(Section.Jobs);
         viewModel.SelectedJob!.SetupName = "Release 45";
 
         await viewModel.EditConnectionCommand.ExecuteAsync(docker);
