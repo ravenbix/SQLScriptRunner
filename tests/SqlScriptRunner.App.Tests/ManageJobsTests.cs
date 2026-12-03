@@ -44,12 +44,14 @@ public sealed class ManageJobsTests : IDisposable
         string[] Found() => viewModel.Jobs.Where(j => j.InSearch).Select(j => j.Name).ToArray();
         viewModel.JobSearch = "hotfix";
         Assert.Equal(["Hotfix 43.2"], Found());
+        Assert.Equal("1 of 3", viewModel.JobCountText);
         viewModel.JobSearch = "REPORTING";
         Assert.Equal(["Nightly maintenance"], Found());
         viewModel.JobSearch = "sql01 ";
         Assert.Equal(["Release 44", "Nightly maintenance"], Found());
         viewModel.JobSearch = "";
         Assert.Equal(["Release 44", "Hotfix 43.2", "Nightly maintenance"], Found());
+        Assert.Equal("3", viewModel.JobCountText);
     }
 
     [AvaloniaFact]

@@ -177,7 +177,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ObservableCollection<JobItem> Jobs { get; } = [];
 
-    public string JobCountText => $"{Jobs.Count}";
+    /// <summary>The number of Jobs; "3 of 4" while a search hides some of them.</summary>
+    public string JobCountText => JobSearch.Trim().Length == 0 ? $"{Jobs.Count}" : $"{Jobs.Count(j => j.InSearch)} of {Jobs.Count}";
 
     /// <summary>The job list search: name, database or Connection. The list hides each Job that is not <see cref="JobItem.InSearch"/>.</summary>
     [ObservableProperty] public partial string JobSearch { get; set; } = "";
@@ -185,6 +186,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnJobSearchChanged(string value)
     {
         foreach (var job in Jobs) job.SearchChanged();
+        OnPropertyChanged(nameof(JobCountText));
     }
 
     [ObservableProperty] public partial JobItem? SelectedJob { get; set; }
