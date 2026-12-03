@@ -97,12 +97,14 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task Export()
     {
+        var connections = Connections.Select(c => new Pick(c.Id, c.Name, $"{c.Server}, {JobItem.SignIn(c)}") { IsChosen = false }).ToList();
         var choice = new TransferChoice("Export",
             "Choose the Jobs and Connections to export. A Job brings its Connection. Login names are exported; passwords and Execution " +
             "history never are. Saved values are exported.",
             "Export…", "Choose where to save the file, then export",
-            Jobs.Select(j => new Pick(j.Job.Id, j.Name, $"{j.Job.Database} on {j.Connection.Name}") { IsChosen = j == SelectedJob }).ToList(),
-            Connections.Select(c => new Pick(c.Id, c.Name, $"{c.Server}, {JobItem.SignIn(c)}") { IsChosen = false }).ToList());
+            Jobs.Select(j => new Pick(j.Job.Id, j.Name, $"{j.Job.Database} on {j.Connection.Name}")
+                { IsChosen = j == SelectedJob, Brings = connections.Single(p => p.Id == j.Connection.Id) }).ToList(),
+            connections);
         if (!await AskTransfer(choice) || choice.ChosenJobs.Count + choice.ChosenConnections.Count == 0) return;
         if (await AskSaveExport() is not { } path) return;
         try

@@ -116,6 +116,18 @@ public sealed class TransferTests : IDisposable
         {
             Assert.Equal([true, false], choice.Jobs.Select(p => p.IsChosen));
             Assert.All(choice.Connections, p => Assert.False(p.IsChosen));
+            // Local Docker, SQL01 test: Release 44 brings SQL01 test, so it shows ticked, cannot be unticked and has the note.
+            Assert.Equal([false, true], choice.Connections.Select(p => p.IsIncluded));
+            Assert.Equal([false, true], choice.Connections.Select(p => p.IsTicked));
+            var changed = new List<string?>();
+            choice.Connections[0].PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+            choice.Jobs[1].IsChosen = true; // Hotfix 43.2 brings Local Docker
+            Assert.Equal([true, true], choice.Connections.Select(p => p.IsIncluded));
+            Assert.Contains(nameof(Pick.IsTicked), changed);
+            choice.Jobs[0].IsChosen = false;
+            Assert.Equal([true, false], choice.Connections.Select(p => p.IsTicked));
+            choice.Jobs[0].IsChosen = true;
+            choice.Jobs[1].IsChosen = false;
             return true;
         });
 
