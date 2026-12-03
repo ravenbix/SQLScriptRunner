@@ -114,7 +114,7 @@
           <ListBox x:Name="ScriptsList" Classes="dense plain" ItemsSource="{Binding ScriptBar.Visible}" SelectionMode="Multiple">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="local:ScriptItem">
-                <Grid ColumnDefinitions="48,*,140,70,72" RowDefinitions="Auto,Auto">
+                <Grid ColumnDefinitions="48,*,140,70,72">
                   <TextBlock Classes="muted" Text="{Binding Number}" VerticalAlignment="Center" FontSize="12" />
                   <TextBlock Grid.Column="1" Classes="code" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <Border Grid.Column="2" Classes="pill" Tag="{Binding StatusKey}" HorizontalAlignment="Left" ToolTip.Tip="{Binding StatusTip}">
@@ -122,8 +122,6 @@
                   </Border>
                   <TextBlock Grid.Column="3" Classes="muted" Text="{Binding AttemptsText}" VerticalAlignment="Center" FontSize="12" />
                   <TextBlock Grid.Column="4" Text="{Binding TimeText}" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" />
-                  <SelectableTextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Classes="code" Text="{Binding Error}" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource ErrInk}" IsVisible="{Binding HasError}" Margin="0,2,0,0" />
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>

@@ -381,6 +381,59 @@ public sealed class ExecutionTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task A_failed_script_row_is_one_line_high_like_a_succeeded_row()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        screens.Target.BatchError = sql => sql == "select 2" ? "Invalid object name 'missing'." : null;
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
+
+        var succeeded = list.ContainerFromItem(job.Scripts[0])!;
+        var failed = list.ContainerFromItem(job.Scripts[1])!;
+
+        Assert.Equal("Failed", job.Scripts[1].StatusLabel);
+        Assert.Equal(succeeded.Bounds.Height, failed.Bounds.Height);
+    }
+
+    [AvaloniaFact]
+    public async Task Selecting_a_failed_script_shows_its_full_error_in_the_selected_script_pane()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        screens.Target.BatchError = sql => sql == "select 2" ? "Invalid object name 'missing'." : null;
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
+
+        list.SelectedItem = job.Scripts[1];
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+        var shown = window.GetVisualDescendants().OfType<SelectableTextBlock>()
+            .Where(t => t.IsEffectivelyVisible && t.Text == "Line 1 (batch 1): Invalid object name 'missing'.").ToList();
+        Assert.Single(shown); // in the pane only, not in the row
+        Assert.Empty(shown[0].GetVisualAncestors().OfType<ListBox>());
+    }
+
+    [AvaloniaFact]
+    public async Task The_status_tooltip_of_a_failed_script_shows_its_error()
+    {
+        var viewModel = ViewModel(scripts: 2, threads: 1);
+        screens.Target.BatchError = sql => sql == "select 2" ? "Fails on purpose: THROW." : null;
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(["The status of the latest Attempt", "Line 1 (batch 1): Fails on purpose: THROW."], job.Scripts.Select(s => s.StatusTip));
+    }
+
+    [AvaloniaFact]
     public async Task The_messages_of_a_selected_running_script_show_while_it_runs()
     {
         var viewModel = ViewModel(scripts: 1, threads: 1);
