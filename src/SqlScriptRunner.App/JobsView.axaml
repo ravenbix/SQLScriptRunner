@@ -93,7 +93,7 @@
                       </Grid>
                       <StackPanel Orientation="Horizontal" Spacing="6">
                         <Button Content="Copy Job" Command="{Binding CopyCommand}" ToolTip.Tip="{Binding CopyTip}" />
-                        <Button Content="Delete Job…" Command="{Binding DeleteCommand}" ToolTip.Tip="{Binding Actions.DeleteTip}" />
+                        <Button Classes="danger" Content="Delete Job…" Command="{Binding DeleteCommand}" ToolTip.Tip="{Binding Actions.DeleteTip}" />
                       </StackPanel>
                     </StackPanel>
                   </Border>
