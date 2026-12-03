@@ -7,10 +7,11 @@
   <Window.DataTemplates>
     <DataTemplate x:DataType="local:Pick">
       <StackPanel Margin="0,2">
-        <CheckBox IsChecked="{Binding IsChosen}" ToolTip.Tip="Tick to include it">
+        <CheckBox IsChecked="{Binding IsTicked}" IsEnabled="{Binding !IsIncluded}" ToolTip.Tip="{Binding TickTip}">
           <StackPanel>
             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             <TextBlock Classes="label" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
+            <TextBlock Classes="label" Text="Included with a Job" IsVisible="{Binding IsIncluded}" />
           </StackPanel>
         </CheckBox>
         <CheckBox Margin="28,0,0,0" IsVisible="{Binding HasMatch}" IsChecked="{Binding Reuse}" Content="{Binding ReuseText}"

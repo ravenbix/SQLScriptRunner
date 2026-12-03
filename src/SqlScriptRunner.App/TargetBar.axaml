@@ -42,7 +42,7 @@
       <Border Classes="rule" BorderThickness="1,0,0,0" IsVisible="{Binding Shown.HasExecution}"
               ToolTip.Tip="@@SERVERNAME and DB_NAME() as the server reported them when the Pass connected">
         <StackPanel Classes="field">
-          <TextBlock Classes="label" Text="{Binding Shown.ExecutionTitle, StringFormat='Target of {0}, reported by the server'}" />
+          <TextBlock Classes="label" Text="{Binding Shown.ExecutionTitle, StringFormat='Target, {0}'}" />
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Ellipse Classes="dot" Tag="Running" IsVisible="{Binding Shown.InProgress}" ToolTip.Tip="A Pass is in progress" />
             <TextBlock Classes="value" Text="{Binding Shown.TargetText}" />

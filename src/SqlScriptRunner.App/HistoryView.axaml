@@ -62,7 +62,7 @@
             <Button Grid.Column="1" Classes="primary" Content="Show Scripts" VerticalAlignment="Top"
                     Command="{Binding OpenExecutionCommand}" ToolTip.Tip="{Binding Actions.OpenExecutionTip}" />
             <Button Grid.Column="2" Content="Export CSV…" VerticalAlignment="Top" Command="{Binding ExportCsvCommand}" ToolTip.Tip="{Binding Actions.ExportCsvTip}" />
-            <Button Grid.Column="3" Classes="danger" Content="Delete…" VerticalAlignment="Top"
+            <Button Grid.Column="3" Classes="danger" Content="Delete Execution…" VerticalAlignment="Top"
                     Command="{Binding DeleteExecutionCommand}" ToolTip.Tip="{Binding Actions.DeleteExecutionTip}" />
           </Grid>
           <Border Classes="rule" BorderThickness="0,1,0,0">

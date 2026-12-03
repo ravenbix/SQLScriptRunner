@@ -84,11 +84,41 @@ public sealed class AccessibilityTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task No_two_buttons_on_one_screen_have_the_same_accessible_name_even_with_every_band_shown()
+    {
+        screens.Target.BatchError = _ => "Invalid object name 'dbo.missing'."; // the Job gets an error to review
+        var viewModel = await OneJob();
+        viewModel.CrashWarning = "1 Script was interrupted and may be partly applied.";
+        viewModel.TransferError = "The export failed: the disk is full.";
+        var window = screens.MainWindow(viewModel);
+        Assert.True(viewModel.SelectedJob!.HasError);
+
+        void AssertDistinct(string screen)
+        {
+            Dispatcher.UIThread.RunJobs();
+            var names = window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.TemplatedParent is null)
+                .Select(AccessibleName).ToList();
+            var twice = names.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+            Assert.True(twice.Count == 0, $"{screen}: more than one button is named {string.Join(", ", twice)}");
+        }
+        foreach (var tab in new[] { MainViewModel.SetupTab, MainViewModel.ValidateTab, MainViewModel.ExecutionTab, HistoryTab })
+        {
+            viewModel.JobTab = tab;
+            AssertDistinct($"Jobs tab {tab}");
+        }
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
+        viewModel.SelectedConnection = viewModel.ConnectionItems.Single();
+        AssertDistinct("Connections");
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
+        AssertDistinct("Settings");
+    }
+
+    [AvaloniaFact]
     public async Task Every_field_in_each_dialog_has_an_accessible_name()
     {
         var viewModel = await OneJob();
-        AssertNamed(screens.Show(new AddJobDialog(screens.Runner)), "Add job");
-        AssertNamed(screens.Show(new ConnectionDialog(screens.Runner)), "New connection");
+        AssertNamed(screens.Show(new AddJobDialog(screens.Runner)), "Add Job");
+        AssertNamed(screens.Show(new ConnectionDialog(screens.Runner)), "New Connection");
         AssertNamed(screens.Show(new SignInDialog(screens.Runner.Connections().Single(), canRemember: true)), "Sign in");
 
         TransferChoice? export = null;

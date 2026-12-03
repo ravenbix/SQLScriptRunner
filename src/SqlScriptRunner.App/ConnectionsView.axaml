@@ -12,7 +12,7 @@
             <TextBlock Classes="h2" FontSize="17" Text="Connections" />
             <TextBlock Classes="muted" Text="{Binding ConnectionCountText}" VerticalAlignment="Center" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="primary" Content="New connection…" Command="{Binding NewConnectionCommand}"
+          <Button Grid.Column="1" Classes="primary" Content="New Connection…" Command="{Binding NewConnectionCommand}"
                   ToolTip.Tip="Add a Connection in its own dialog. The selected Connection does not change." />
         </Grid>
         <ListBox Classes="plain" ItemsSource="{Binding ConnectionItems}" SelectedItem="{Binding SelectedConnection}" Margin="6,0">
@@ -32,7 +32,7 @@
             IsVisible="{Binding SelectedConnection, Converter={x:Static ObjectConverters.IsNull}}">
       <StackPanel Spacing="4">
         <TextBlock Classes="h2" Text="No Connection yet" />
-        <TextBlock Classes="muted" Text="Select New connection to add the first Connection." />
+        <TextBlock Classes="muted" Text="Select New Connection to add the first Connection." />
       </StackPanel>
     </Border>
     <ScrollViewer Grid.Column="1" DataContext="{Binding SelectedConnection}" x:DataType="local:ConnectionItem"
@@ -67,7 +67,7 @@
             <Grid ColumnDefinitions="*,12,*">
               <StackPanel Classes="fld">
                 <TextBlock x:Name="ServerLabel" Classes="label" Text="Server" />
-                <TextBox Text="{Binding EditServer}" AutomationProperties.LabeledBy="{Binding #ServerLabel}" FontFamily="{StaticResource Code}" PlaceholderText="host, host\instance or host,port"
+                <TextBox Text="{Binding EditServer}" AutomationProperties.LabeledBy="{Binding #ServerLabel}" FontFamily="{StaticResource Code}" PlaceholderText="host\instance or host,port"
                          ToolTip.Tip="The server for every Job on this Connection. Recorded Executions keep their Target." />
               </StackPanel>
               <StackPanel Grid.Column="2" Classes="fld">
@@ -104,7 +104,7 @@
             <CheckBox Content="Trust server certificate" IsChecked="{Binding EditTrustServerCertificate}"
                       ToolTip.Tip="Accept a certificate that is not trusted, for example a self-signed one on local Docker. Off by default." />
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <Button Content="Test connection" Command="{Binding TestCommand}"
+              <Button Content="Test Connection" Command="{Binding TestCommand}"
                       ToolTip.Tip="Connect with the values on screen, including the password you typed. Nothing is saved." />
               <Ellipse Classes="dot" Tag="{Binding TestKey}" IsVisible="{Binding TestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                        ToolTip.Tip="The result of the last test" />
@@ -127,7 +127,7 @@
               <TextBlock Classes="h2" Text="Jobs that use this Connection" />
               <TextBlock Classes="muted" Text="{Binding JobsText}" TextWrapping="Wrap" />
             </StackPanel>
-            <Button Grid.Column="1" Classes="danger" Content="Delete…" Command="{Binding DeleteCommand}" VerticalAlignment="Top"
+            <Button Grid.Column="1" Classes="danger" Content="Delete Connection…" Command="{Binding DeleteCommand}" VerticalAlignment="Top"
                     ToolTip.Tip="{Binding DeleteTip}" />
           </Grid>
         </Border>

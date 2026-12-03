@@ -145,7 +145,7 @@ public sealed class ExecutionTests : IDisposable
         var release = new TaskCompletionSource();
         screens.Target.WhileRunning = _ => release.Task;
         var answers = new Queue<bool>([false, true]);
-        var asked = new List<string>();
+        var asked = new List<Confirmation>();
         viewModel.AskConfirm = question =>
         {
             asked.Add(question);
@@ -164,6 +164,7 @@ public sealed class ExecutionTests : IDisposable
         await WaitUntil(() => job.Shown.Cancelled == 2);
 
         Assert.Equal([JobItem.CancelQuestion, JobItem.CancelQuestion], asked);
+        Assert.Equal(("Cancel the Pass", "Keep running"), (asked[0].Act, asked[0].Keep));
         Assert.Equal(("Cancelling…", "Cancelled"), (job.Shown.StoppingText, job.Shown.StoppingKey));
         Assert.Equal((2, 0), (job.Shown.Running, job.Shown.Queued));
         Assert.False(job.CancelCommand.CanExecute(null));
@@ -218,7 +219,7 @@ public sealed class ExecutionTests : IDisposable
     {
         var viewModel = ViewModel(scripts: 4, threads: 2);
         screens.Target.WhileRunning = _ => Task.Delay(TimeSpan.FromSeconds(30)); // hangs until cancelled on the server
-        var asked = new List<string>();
+        var asked = new List<Confirmation>();
         viewModel.AskConfirm = question =>
         {
             asked.Add(question);
@@ -235,7 +236,8 @@ public sealed class ExecutionTests : IDisposable
         await start.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Equal([JobItem.ForceStopQuestion], asked);
-        Assert.Contains("may be partly applied", asked[0]);
+        Assert.Contains("may be partly applied", asked[0].Question);
+        Assert.Equal(("Force stop", "Keep running"), (asked[0].Act, asked[0].Keep));
         Assert.Equal(("Force stopping…", "Failed"), notices[0]);
         Assert.False(job.Shown.IsStopping);
 
@@ -253,7 +255,7 @@ public sealed class ExecutionTests : IDisposable
         var window = screens.MainWindow(viewModel);
         viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
         var answers = new Queue<bool>([false, true]);
-        var asked = new List<string>();
+        var asked = new List<Confirmation>();
         viewModel.AskConfirm = question =>
         {
             asked.Add(question);
@@ -272,6 +274,7 @@ public sealed class ExecutionTests : IDisposable
         await WaitUntil(() => !window.IsVisible);
 
         Assert.Equal([MainViewModel.ClosePassQuestion, MainViewModel.ClosePassQuestion], asked);
+        Assert.Equal(("Close and force stop", "Keep open"), (asked[0].Act, asked[0].Keep));
         Assert.True(start.IsCompleted);
         var execution = screens.Runner.LastExecution(job.Job.Id)!;
         Assert.Equal([(ScriptStatus.Failed, Script.ForceStopped), (ScriptStatus.Cancelled, null)], execution.Scripts.Select(s => (s.Status, s.Error)));
@@ -485,7 +488,7 @@ public sealed class ExecutionTests : IDisposable
         var release = new TaskCompletionSource();
         screens.Target.WhileRunning = _ => release.Task;
         var answers = new Queue<bool>([false, true]);
-        var asked = new List<string>();
+        var asked = new List<Confirmation>();
         viewModel.AskConfirm = question =>
         {
             asked.Add(question);
@@ -498,8 +501,8 @@ public sealed class ExecutionTests : IDisposable
         Assert.True(hotfix.StartCommand.CanExecute(null));
 
         await hotfix.StartCommand.ExecuteAsync(null); // No
-        Assert.Equal(["The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Scripts of both Jobs can change " +
-            "the database at the same time. Continue this Pass?"], asked);
+        Assert.Equal([new Confirmation("The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Scripts of both Jobs " +
+            "can change the database at the same time. Continue this Pass?", "Continue this Pass", "Do not run")], asked);
         Assert.Equal("Not executed yet", hotfix.ListStatus);
 
         var second = hotfix.StartCommand.ExecuteAsync(null); // Yes

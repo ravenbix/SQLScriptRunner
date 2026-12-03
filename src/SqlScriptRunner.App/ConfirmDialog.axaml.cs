@@ -3,15 +3,23 @@ using Avalonia.Interactivity;
 
 namespace SqlScriptRunner.App;
 
-/// <summary>Asks a question with Yes and No. Closes with true for Yes; closing the window is No.</summary>
+/// <summary>A question for the confirm dialog. <paramref name="Act"/> names the action; <paramref name="Keep"/> says what stays.</summary>
+public sealed record Confirmation(string Question, string Act, string Keep);
+
+/// <summary>Asks a question with a button that acts and a safe default button. Closes with true to act; closing the window keeps.</summary>
 public sealed partial class ConfirmDialog : Window
 {
     // For the XAML previewer.
     public ConfirmDialog() => InitializeComponent();
 
-    public ConfirmDialog(string question) : this() => Question.Text = question;
+    public ConfirmDialog(Confirmation confirmation) : this()
+    {
+        Question.Text = confirmation.Question;
+        ActButton.Content = confirmation.Act;
+        KeepButton.Content = confirmation.Keep;
+    }
 
-    private void Yes(object? sender, RoutedEventArgs e) => Close(true);
+    private void Act(object? sender, RoutedEventArgs e) => Close(true);
 
-    private void No(object? sender, RoutedEventArgs e) => Close(false);
+    private void Keep(object? sender, RoutedEventArgs e) => Close(false);
 }

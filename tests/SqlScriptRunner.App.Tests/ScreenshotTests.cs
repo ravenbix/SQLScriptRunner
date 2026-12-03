@@ -165,7 +165,7 @@ public sealed class ScreenshotTests : IDisposable
     [AvaloniaFact]
     public void Delete_job_dialog()
     {
-        var dialog = screens.Show(new ConfirmDialog("Delete the Job Release 44 and all of its Execution history? This cannot be undone."));
+        var dialog = screens.Show(new ConfirmDialog(new("Delete the Job 'Release 44' and all of its Execution history? This cannot be undone.", "Delete", "Keep")));
 
         Assert.True(File.Exists(Screens.Png(dialog, "dialog-delete-job")));
     }
@@ -390,7 +390,7 @@ public sealed class ScreenshotTests : IDisposable
         var viewModel = new MainViewModel(screens.Runner);
         var window = screens.MainWindow(viewModel);
         viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
-        string? question = null;
+        Confirmation? question = null;
         viewModel.AskConfirm = q => Task.FromResult((question = q) is not null);
         var (release, hotfix) = (viewModel.Jobs.Single(j => j.Name == "Release 45"), viewModel.Jobs.Single(j => j.Name == "Hotfix 45.1"));
 
@@ -537,7 +537,7 @@ public sealed class ScreenshotTests : IDisposable
     [AvaloniaFact]
     public void Confirm_dialog()
     {
-        var dialog = screens.Show(new ConfirmDialog("Delete the Connection Archive?"));
+        var dialog = screens.Show(new ConfirmDialog(new("Delete the Connection 'Archive'?", "Delete", "Keep")));
 
         Assert.True(File.Exists(Screens.Png(dialog, "dialog-confirm")));
     }
@@ -654,7 +654,7 @@ public sealed class ScreenshotTests : IDisposable
 
         threads.Value = 8; // as the user types it
 
-        Assert.Equal(("Overridden", "Use global default (4)"),
+        Assert.Equal(("Overridden", "Use Global default (4)"),
             (viewModel.SelectedConnection.EditSettings.Threads.Source, viewModel.SelectedConnection.EditSettings.Threads.FallbackText));
         Assert.True(File.Exists(Screens.Png(window, "connections-settings")));
         viewModel.SelectedConnection.DiscardCommand.Execute(null); // so the window closes without the question
