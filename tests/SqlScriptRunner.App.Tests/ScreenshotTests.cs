@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -483,6 +484,20 @@ public sealed class ScreenshotTests : IDisposable
 
         Assert.False(dialog.Get<CheckBox>("TrustServerCertificate").IsChecked);
         Assert.True(File.Exists(Screens.Png(dialog, "dialog-new-connection")));
+    }
+
+    [AvaloniaFact]
+    public async Task New_connection_dialog_with_a_failed_test_and_an_error()
+    {
+        var dialog = screens.Show(new ConnectionDialog(screens.Runner));
+        dialog.Get<TextBox>("Server").Text = "sql01.corp.local";
+        screens.Target.ConnectError = _ => "Login failed for user ''.";
+        dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Test Connection").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(50);
+        dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Add Connection").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        Assert.Equal("Failed", dialog.Get<Avalonia.Controls.Shapes.Ellipse>("TestDot").Tag);
+        Assert.True(File.Exists(Screens.Png(dialog, "dialog-new-connection-tested")));
     }
 
     [AvaloniaFact]
