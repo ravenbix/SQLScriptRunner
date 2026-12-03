@@ -75,7 +75,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Shows the New connection dialog. Returns the added Connection, or null when cancelled. Set by the window.</summary>
     public Func<Task<Connection?>> AskNewConnection { get; set; } = () => Task.FromResult<Connection?>(null);
 
-    /// <summary>Asks the question with Yes and No. True for Yes. Set by the window.</summary>
+    /// <summary>Asks the question with its Act and Keep buttons. True for Act. Set by the window.</summary>
     public Func<Confirmation, Task<bool>> AskConfirm { get; set; } = _ => Task.FromResult(false);
 
     /// <summary>Shows the open file picker for an export file. Returns the chosen path, or null when cancelled. Set by the window.</summary>
