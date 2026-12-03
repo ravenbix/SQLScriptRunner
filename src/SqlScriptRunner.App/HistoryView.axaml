@@ -39,6 +39,9 @@
         </DockPanel>
       </Border>
       <Border Grid.Column="2" Classes="pane">
+        <Panel>
+          <TextBlock Classes="muted" Margin="16,12" Text="Select an Execution to see its Passes."
+                     IsVisible="{Binding SelectedHistory, Converter={x:Static ObjectConverters.IsNull}}" />
         <DockPanel IsVisible="{Binding SelectedHistory, Converter={x:Static ObjectConverters.IsNotNull}}">
           <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="16,12,12,10">
             <StackPanel Spacing="3" DataContext="{Binding SelectedHistory}" x:DataType="local:HistoryItem">
@@ -88,6 +91,7 @@
             </ScrollViewer>
           </Border>
         </DockPanel>
+        </Panel>
       </Border>
     </Grid>
   </DockPanel>

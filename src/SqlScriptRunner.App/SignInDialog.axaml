@@ -9,12 +9,14 @@
       <Run x:Name="Server" />
       <Run Text="to start the Pass." />
     </TextBlock>
-    <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="8">
-      <TextBlock x:Name="LoginLabel" Text="Login" VerticalAlignment="Center" />
-      <TextBox Grid.Column="1" x:Name="Login" AutomationProperties.LabeledBy="{Binding #LoginLabel}" IsReadOnly="True" ToolTip.Tip="The login comes from the Connection" />
-      <TextBlock Grid.Row="1" x:Name="PasswordLabel" Text="Password" VerticalAlignment="Center" />
-      <TextBox Grid.Row="1" Grid.Column="1" x:Name="Password" AutomationProperties.LabeledBy="{Binding #PasswordLabel}" PasswordChar="•" />
-    </Grid>
+    <StackPanel Classes="fld">
+      <TextBlock x:Name="LoginLabel" Classes="label" Text="Login" />
+      <TextBox x:Name="Login" AutomationProperties.LabeledBy="{Binding #LoginLabel}" IsReadOnly="True" ToolTip.Tip="The login comes from the Connection" />
+    </StackPanel>
+    <StackPanel Classes="fld">
+      <TextBlock x:Name="PasswordLabel" Classes="label" Text="Password" />
+      <TextBox x:Name="Password" AutomationProperties.LabeledBy="{Binding #PasswordLabel}" PasswordChar="•" />
+    </StackPanel>
     <CheckBox x:Name="Remember" Content="Remember password" />
     <TextBlock x:Name="Note" Classes="label" TextWrapping="Wrap" Text="The password is not saved. You are asked for it each time a Pass starts." />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
