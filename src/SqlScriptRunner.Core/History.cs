@@ -35,7 +35,6 @@ public sealed partial class ScriptRunner
     public string ExportCsv(long executionId)
     {
         var execution = store.GetExecution(executionId, messages: false) ?? throw new InvalidOperationException("The Execution is not found.");
-        var (connection, _, filePattern) = store.Recorded(executionId);
         var job = store.Jobs(execution.JobId).Single().Name;
         var csv = new StringBuilder();
         Row("Job", "Server", "Server name (@@SERVERNAME)", "Database (DB_NAME())", "File pattern", "Pass", "OS user", "Server login",
@@ -45,7 +44,7 @@ public sealed partial class ScriptRunner
             foreach (var (attempt, number) in script.EarlierAttempts.Append(script).Select((a, i) => (a, i + 1)))
             {
                 var pass = execution.Passes.Single(p => p.Number == attempt.Pass);
-                Row(job, connection.Server, pass.ServerName, pass.DatabaseName, filePattern, $"{pass.Number}", pass.OsUser, pass.ServerLogin,
+                Row(job, execution.Connection.Server, pass.ServerName, pass.DatabaseName, execution.FilePattern, $"{pass.Number}", pass.OsUser, pass.ServerLogin,
                     script.Path, $"{number}", $"{attempt.Status}",
                     attempt.StartedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "",
                     attempt.Duration?.TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture) ?? "", attempt.Error ?? "");

@@ -12,6 +12,9 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     public string DatabaseFile { get; } = databasePath;
     private readonly TimeProvider time = time ?? TimeProvider.System;
 
+    // The only writer of Script state, Pass ends and the Job's error.
+    private ExecutionLedger Ledger => field ??= new(store, this.time);
+
     /// <summary>The data folder in the user's local application data folder.</summary>
     public static string DefaultDataFolder { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
@@ -111,7 +114,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     /// <summary>The error of the Job's last Pass that failed to start or ended with an error, kept until it is dismissed; else null.</summary>
     public string? LastError(long jobId) => store.LastError(jobId);
 
-    public void DismissError(long jobId) => store.SetLastError(jobId, null);
+    public void DismissError(long jobId) => Ledger.DismissError(jobId);
 
     /// <summary>The Execution with each Script's latest Attempt and every Pass, or null when it is not found.</summary>
     public Execution? GetExecution(long id) => store.GetExecution(id);
@@ -191,7 +194,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             var connection = store.Connections(job.ConnectionId).Single();
             var settings = job.Overrides.Over(connection.Overrides.Over(store.GlobalDefaults()));
             return RunPassAsync(jobId, connection, job.Database, job.Folder, PassKind.Start, askPassword, confirmSameTarget, progress,
-                settings.ValidateBeforeRunning ? paths : null, pass => store.AddExecution(job, connection, paths, settings, pass), cancellationToken);
+                settings.ValidateBeforeRunning ? paths : null, pass => Ledger.Begin(job, connection, paths, settings, pass, progress), cancellationToken);
         });
 
     /// <summary>
@@ -233,19 +236,9 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
             var ordinals = execution.Scripts.Select((s, i) => (s, i))
                 .Where(x => x.s.Status is ScriptStatus.Failed or ScriptStatus.Cancelled && chosen(x.s)).Select(x => x.i).ToList();
             if (ordinals.Count == 0) throw new InvalidOperationException("No Failed or Cancelled Script is chosen.");
-            var (connection, folder, _) = store.Recorded(executionId);
             var validate = execution.Settings.ValidateBeforeRunning ? ordinals.Select(i => execution.Scripts[i].Path).ToList() : null;
-            return RunPassAsync(execution.JobId, connection, connection.DefaultDatabase, folder, kind, askPassword, confirmSameTarget, progress,
-                validate, pass =>
-            {
-                pass = pass with { Number = execution.Passes.Count + 1 };
-                store.AddPass(executionId, pass, ordinals);
-                var scripts = execution.Scripts.ToArray();
-                foreach (var i in ordinals)
-                    scripts[i] = new Script(scripts[i].Path, ScriptStatus.Queued, Pass: pass.Number,
-                        EarlierAttempts: [.. scripts[i].EarlierAttempts, scripts[i] with { EarlierAttempts = [], Messages = "" }]);
-                return execution with { Scripts = scripts, Passes = [.. execution.Passes, pass], Result = null };
-            }, cancellationToken);
+            return RunPassAsync(execution.JobId, execution.Connection, execution.Database, execution.Folder, kind, askPassword, confirmSameTarget,
+                progress, validate, pass => Ledger.Begin(execution, ordinals, pass, progress), cancellationToken);
         });
     }
 
@@ -257,78 +250,28 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     {
         // In this process only: one instance runs for each data folder. Not kept as the Job's error, which belongs to the running Pass.
         if (!busyJobs.TryAdd(jobId, null)) throw new InvalidOperationException("The Job has a Pass in progress.");
-        Execution? execution;
         try
         {
-            execution = await run();
+            return await run();
         }
         catch (Exception ex)
         {
-            store.SetLastError(jobId, ex switch
-            {
-                TargetConnectionException => $"Nothing ran: the connection failed. {ex.Message}",
-                InvalidOperationException or IOException => $"Nothing ran. {ex.Message}",
-                _ => $"The Pass stopped on an unexpected error. {ex.Message}",
-            });
+            Ledger.KeepError(jobId, ex);
             throw;
         }
         finally
         {
             busyJobs.TryRemove(jobId, out _);
         }
-        if (execution is not null) SetPassError(execution);
-        return execution;
     }
-
-    /// <summary>Keeps the error of the Execution's latest Pass on its Job when a Script of that Pass failed, except by a force stop.</summary>
-    private void SetPassError(Execution execution)
-    {
-        if (execution.LatestPassScripts.Where(s => s.Status == ScriptStatus.Failed && s.Error != Script.ForceStopped).ToList() is [var first, ..] failed)
-            store.SetLastError(execution.JobId, $"Pass {execution.LatestPass.Number} of Execution {execution.Number} failed: " +
-                $"{Scripts(failed.Count)} failed. First: {first.Path}");
-    }
-
-    private static string Scripts(int count) => $"{count} Script{(count == 1 ? "" : "s")}";
 
     /// <summary>
     /// Crash recovery: ends every Pass that the app left in progress when it closed unexpectedly. Its Running Scripts become Failed with
-    /// <see cref="Script.Interrupted"/> and its Queued Scripts become Cancelled, so Resume reruns them. Call it once at startup, before the main
+    /// <see cref="FailReason.Interrupted"/> and its Queued Scripts become Cancelled, so Resume reruns them. Call it once at startup, before the main
     /// window opens and before any Pass starts, and only while this instance holds the data folder. Returns the warning for the user,
     /// or null when no Pass was in progress.
     /// </summary>
-    public string? RecoverInterrupted()
-    {
-        var lines = new List<string>();
-        var interrupted = 0;
-        foreach (var id in store.InProgressExecutionIds())
-        {
-            var execution = store.GetExecution(id)!;
-            var pass = execution.LatestPass;
-            var scripts = execution.Scripts.Select(s => s.Status switch
-            {
-                ScriptStatus.Running => s with { Status = ScriptStatus.Failed, Error = Script.Interrupted },
-                ScriptStatus.Queued => s with { Status = ScriptStatus.Cancelled },
-                _ => s,
-            }).ToArray();
-            var changed = scripts.Select((s, i) => (Ordinal: i, Script: s)).Where(c => c.Script != execution.Scripts[c.Ordinal]).ToList();
-            var ended = execution with { Scripts = scripts };
-            store.UpdateScripts(id, changed);
-            store.FinishPass(id, pass.Number, Result(ended.LatestPassScripts.ToList()), Result(scripts));
-            var (failed, cancelled) = (changed.Count(c => c.Script.Status == ScriptStatus.Failed), changed.Count(c => c.Script.Status == ScriptStatus.Cancelled));
-            // Each Job that recovery changed keeps an error (US-7), also when no Script failed.
-            if (failed > 0) SetPassError(ended);
-            else if (cancelled > 0)
-                store.SetLastError(execution.JobId, $"Pass {pass.Number} of Execution {execution.Number} was interrupted: " +
-                    $"{Scripts(cancelled)} {(cancelled == 1 ? "was" : "were")} marked Cancelled.");
-            interrupted += failed;
-            lines.Add($"In {store.Jobs(execution.JobId).Single().Name} on {pass.ServerName}, " +
-                $"{Scripts(failed)} {(failed == 1 ? "was" : "were")} marked Failed (Interrupted) and " +
-                $"{Scripts(cancelled)} {(cancelled == 1 ? "was" : "were")} marked Cancelled.");
-        }
-        if (lines.Count == 0) return null;
-        return string.Join(" ", ["SQL Script Runner closed unexpectedly last time.", .. lines,
-            .. interrupted > 0 ? ["The interrupted Scripts may be partly applied."] : Array.Empty<string>()]);
-    }
+    public string? RecoverInterrupted() => Ledger.EndInterrupted();
 
     /// <summary>
     /// The Target with the remembered password, or the one the user enters; Windows sign-in needs none. Null when the user cancels the
@@ -348,14 +291,14 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
 
     /// <summary>
     /// Signs in, connects once and validates the <paramref name="validate"/> Scripts, if any, then records the Pass with
-    /// <paramref name="record"/>, which returns the Execution with the Pass's Scripts Queued, and runs them. Returns null when the user
+    /// <paramref name="record"/>, which returns its record with the Pass's Scripts Queued, and runs them. Returns null when the user
     /// cancels the password prompt or the same-Target warning, or <paramref name="cancellationToken"/> stops it before the Pass is recorded.
     /// After that, the token cancels the Pass like <see cref="Cancel"/>. The Pass always ends, also on an unexpected error.
     /// </summary>
     /// <exception cref="ValidationFailedException">A Script to validate is Invalid; nothing is recorded.</exception>
     private async Task<Execution?> RunPassAsync(long jobId, Connection connection, string database, string folder, PassKind kind,
         Func<Connection, Task<string?>> askPassword, Func<string, Task<bool>>? confirmSameTarget, IProgress<Execution>? progress,
-        IReadOnlyList<string>? validate, Func<Pass, Execution> record, CancellationToken cancellationToken)
+        IReadOnlyList<string>? validate, Func<Pass, ExecutionLedger.PassRecord> record, CancellationToken cancellationToken)
     {
         Target target;
         SessionIdentity identity;
@@ -384,26 +327,13 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         {
             return null; // stopped before the Pass was recorded, whatever the stop interrupted: nothing ran
         }
-        var execution = record(new Pass(1, kind, time.GetUtcNow(), Environment.UserName, identity.Login, identity.ServerName, identity.Database));
-        var pass = execution.Passes[^1];
-        var settings = execution.Settings;
-        var scripts = execution.Scripts.ToArray();
-        void Update(Func<int, Script, Script> change)
-        {
-            // Serialized, so snapshots and saved rows change together, in order.
-            lock (scripts)
-            {
-                var changed = scripts.Select((s, i) => (Ordinal: i, Script: change(i, s))).Where(c => c.Script != scripts[c.Ordinal]).ToList();
-                foreach (var (i, script) in changed) scripts[i] = script;
-                store.UpdateScripts(execution.Id, changed);
-                progress?.Report(execution with { Scripts = scripts.ToArray() });
-            }
-        }
-        var active = new ActivePass(() => Update((_, s) => s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Cancelled } : s));
+        var ledger = record(new Pass(1, kind, time.GetUtcNow(), Environment.UserName, identity.Login, identity.ServerName, identity.Database));
+        var execution = ledger.Execution;
+        var active = new ActivePass(ledger.CancelQueued);
         activePasses[execution.Id] = active;
         // Before the first report: a stop that came after the check above cancels every Script before one starts.
         using var stopping = cancellationToken.Register(active.CancelQueued);
-        var (passResult, result) = (ExecutionResult.Failed, ExecutionResult.Failed);
+        Exception? unexpected = null;
         try
         {
             progress?.Report(execution);
@@ -411,57 +341,38 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
         }
         catch (Exception ex)
         {
-            // Ends the Scripts that an unexpected error left Queued or Running, without a report: the report can be what failed.
-            lock (scripts)
-            {
-                var unfinished = scripts.Select((s, i) => (Ordinal: i, Script: s.Status switch
-                {
-                    ScriptStatus.Queued => s with { Status = ScriptStatus.Cancelled },
-                    ScriptStatus.Running => s with { Status = ScriptStatus.Failed, Error = ex.Message },
-                    _ => s,
-                })).Where(c => c.Script != scripts[c.Ordinal]).ToList();
-                foreach (var (i, script) in unfinished) scripts[i] = script;
-                store.UpdateScripts(execution.Id, unfinished);
-            }
+            unexpected = ex;
             throw;
         }
         finally
         {
             activePasses.TryRemove(execution.Id, out _);
-            (passResult, result) = (Result((execution with { Scripts = scripts }).LatestPassScripts.ToList()), Result(scripts));
-            store.FinishPass(execution.Id, pass.Number, passResult, result);
+            execution = ledger.End(unexpected);
         }
-        return execution with { Scripts = scripts, Passes = [.. execution.Passes.SkipLast(1), pass with { Result = passResult }], Result = result };
+        return execution;
 
         // The Pass's Scripts start in run order, each when a thread is free. After a failure with Stop on first failure, or after Cancel
         // or Force stop, the queued ones are Cancelled and none starts.
         async Task RunScriptsAsync()
         {
-            using var threads = new SemaphoreSlim(settings.Threads);
+            using var threads = new SemaphoreSlim(execution.Settings.Threads);
             var running = new List<Task>();
             try
             {
-                foreach (var index in Enumerable.Range(0, scripts.Length).Where(i => scripts[i].Pass == pass.Number).ToList())
+                var pass = execution.LatestPass.Number;
+                foreach (var index in Enumerable.Range(0, execution.Scripts.Count).Where(i => execution.Scripts[i].Pass == pass).ToList())
                 {
                     await threads.WaitAsync();
-                    Update((j, s) => j == index && s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Running, StartedAt = time.GetUtcNow() } : s);
-                    if (scripts[index].Status != ScriptStatus.Running) break;
+                    if (!ledger.Start(index)) break;
                     running.Add(Task.Run(async () =>
                     {
                         var messages = new MessageLog();
-                        var key = (execution.Id, scripts[index].Path);
+                        var key = (execution.Id, execution.Scripts[index].Path);
                         runningMessages[key] = messages;
                         try
                         {
-                            var error = await RunScriptAsync(target, Path.Combine(folder, scripts[index].Path), messages.Add, active.ForceStop.Token);
-                            var stop = error is not null && settings.StopOnFailure;
-                            Update((j, s) => j == index ? s with
-                            {
-                                Status = error is null ? ScriptStatus.Succeeded : ScriptStatus.Failed,
-                                Error = error,
-                                Duration = time.GetUtcNow() - s.StartedAt,
-                                Messages = messages.ToString(),
-                            } : stop && s.Status == ScriptStatus.Queued ? s with { Status = ScriptStatus.Cancelled } : s);
+                            var failure = await RunScriptAsync(target, Path.Combine(folder, key.Path), messages.Add, active.ForceStop.Token);
+                            ledger.Finish(index, messages.ToString(), failure);
                         }
                         finally
                         {
@@ -506,7 +417,7 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
 
     /// <summary>
     /// Force stops the Execution's Active pass: queued Scripts become Cancelled, and every running command is cancelled on the server.
-    /// Each stopped Script rolls back its open transaction, closes its session and becomes Failed with <see cref="Script.ForceStopped"/>.
+    /// Each stopped Script rolls back its open transaction, closes its session and becomes Failed with <see cref="FailReason.ForceStopped"/>.
     /// The caller warns the user that running Scripts may be partly applied, and asks to confirm. Does nothing when no Pass is in progress.
     /// </summary>
     public void ForceStop(long executionId)
@@ -517,52 +428,44 @@ public sealed partial class ScriptRunner(string databasePath, ITargetDatabase ta
     }
 
     /// <summary>
-    /// The result of an Execution or a Pass, from each Script's latest Attempt: Failed if any Script failed for a reason other than a
-    /// force stop, else Cancelled if any Script is Cancelled or was force stopped, else Succeeded.
-    /// </summary>
-    private static ExecutionResult Result(IReadOnlyCollection<Script> scripts) =>
-        scripts.Any(s => s is { Status: ScriptStatus.Failed } && s.Error != Script.ForceStopped) ? ExecutionResult.Failed
-        : scripts.Any(s => s.Status == ScriptStatus.Cancelled || s.Error == Script.ForceStopped) ? ExecutionResult.Cancelled
-        : ExecutionResult.Succeeded;
-
-    /// <summary>
     /// Reads one Script from disk and runs its batches in its own session, with no transaction around them, so finished batches stay
     /// committed. The first batch error stops the Script. A transaction that the Script leaves open is rolled back before the session
     /// closes; a Script that otherwise succeeded then fails. A force stop cancels the running batch on the server, and the Script fails
-    /// with <see cref="Script.ForceStopped"/>. Returns the error message, or null on success.
+    /// with <see cref="FailReason.ForceStopped"/>. Returns why it failed, or null on success.
     /// </summary>
-    private async Task<string?> RunScriptAsync(Target target, string path, Action<string> onMessage, CancellationToken forceStop)
+    private async Task<(FailReason Reason, string? Error)?> RunScriptAsync(Target target, string path, Action<string> onMessage, CancellationToken forceStop)
     {
         try
         {
             var batches = ScriptFile.Split(await ScriptFile.ReadAsync(path));
             await using var session = await targetDatabase.ConnectAsync(target, forceStop);
-            var error = await RunBatchesAsync();
-            return await session.RollbackAsync() && error is null ? "Script left a transaction open; rolled back" : error;
+            var failure = await RunBatchesAsync();
+            return await session.RollbackAsync() && failure is null ? (FailReason.Error, "Script left a transaction open; rolled back") : failure;
 
-            async Task<string?> RunBatchesAsync()
+            async Task<(FailReason, string?)?> RunBatchesAsync()
             {
                 try
                 {
                     foreach (var batch in batches)
                         for (var run = 0; run < batch.Count; run++)
-                            if (await session.ExecuteBatchAsync(batch.Sql, onMessage, forceStop) is { } failure) return batch.ErrorText(failure);
+                            if (await session.ExecuteBatchAsync(batch.Sql, onMessage, forceStop) is { } failure)
+                                return (FailReason.Error, batch.ErrorText(failure));
                     return null;
                 }
                 catch (OperationCanceledException) when (forceStop.IsCancellationRequested)
                 {
-                    return Script.ForceStopped;
+                    return (FailReason.ForceStopped, null);
                 }
             }
         }
         catch (OperationCanceledException) when (forceStop.IsCancellationRequested)
         {
-            return Script.ForceStopped; // while it connected
+            return (FailReason.ForceStopped, null); // while it connected
         }
         // Any other error too, for example a broken connection while it rolls back: the Script fails with it and the Pass goes on.
         catch (Exception ex)
         {
-            return ScriptError(ex, path);
+            return (FailReason.Error, ScriptError(ex, path));
         }
     }
 

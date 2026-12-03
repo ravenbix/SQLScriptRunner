@@ -58,7 +58,7 @@ public sealed class StartTests : IDisposable
         await runner.StartAsync(job.Id, Password("pw"), progress);
 
         var first = progress.Snapshots[0];
-        Assert.Equal(("Dev", "sql01", "AppDb", 1), (first.ConnectionName, first.Server, first.Database, first.Number));
+        Assert.Equal(("Dev", "sql01", "AppDb", 1), (first.Connection.Name, first.Connection.Server, first.Database, first.Number));
         Assert.Equal(ScriptStatus.Queued, first.Scripts[0].Status);
         Assert.Null(first.Result);
         var pass = Assert.Single(first.Passes);

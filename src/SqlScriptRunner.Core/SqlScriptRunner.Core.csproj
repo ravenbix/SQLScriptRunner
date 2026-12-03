@@ -2,4 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SqlScriptRunner.Tests" />
+  </ItemGroup>
 </Project>

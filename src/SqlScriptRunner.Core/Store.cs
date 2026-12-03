@@ -103,12 +103,14 @@ internal sealed class Store
             primary key (execution_id, number));
 
         -- One try at a Script within a Pass. A Script's status is its latest Attempt's. messages holds at most 1 MB.
+        -- reason is why a Failed Attempt failed: Error, ForceStopped or Interrupted; null unless it failed.
         create table attempt (
             execution_id integer not null,
             ordinal integer not null,
             pass integer not null,
             status text not null,
             error text,
+            reason text,
             started_at text,
             duration_ticks integer,
             messages text not null default '',
@@ -389,7 +391,7 @@ internal sealed class Store
             Command(db, "insert into script (execution_id, ordinal, path) values ($0, $1, $2)", id, i, paths[i]).ExecuteNonQuery();
         InsertPass(db, id, pass, Enumerable.Range(0, paths.Count));
         tx.Commit();
-        return new Execution(id, job.Id, (int)number, connection.Name, connection.Server, job.Database,
+        return new Execution(id, job.Id, (int)number, Recorded(connection), job.Database, job.Folder,
             paths.Select(path => new Script(path, ScriptStatus.Queued, Pass: pass.Number)).ToList(), [pass], settings, null,
             job.FilePattern, job.IncludeSubfolders);
     }
@@ -423,21 +425,9 @@ internal sealed class Store
                 executionId, ordinal, pass.Number, nameof(ScriptStatus.Queued)).ExecuteNonQuery();
     }
 
-    /// <summary>
-    /// The Connection, folder and file pattern that the Execution recorded when it started. The Connection's default database is the
-    /// database.
-    /// </summary>
-    public (Connection Connection, string Folder, string FilePattern) Recorded(long executionId)
-    {
-        using var db = Open();
-        using var reader = Command(db, """
-            select connection_id, connection_name, server, login, database, trust_server_certificate, sign_in, folder, file_pattern
-            from execution where id = $0
-            """, executionId).ExecuteReader();
-        reader.Read();
-        return (new Connection(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
-            reader.GetBoolean(5), Enum.Parse<SignIn>(reader.GetString(6))), reader.GetString(7), reader.GetString(8));
-    }
+    /// <summary>The Connection as an Execution records it: no default database, remembered password or Overrides.</summary>
+    private static Connection Recorded(Connection connection) =>
+        new(connection.Id, connection.Name, connection.Server, connection.Login, "", connection.TrustServerCertificate, connection.SignIn);
 
     public Settings GlobalDefaults()
     {
@@ -473,11 +463,11 @@ internal sealed class Store
         using var tx = db.BeginTransaction();
         foreach (var (ordinal, script) in scripts)
             Command(db, """
-                update attempt set status = $3, error = $4, started_at = $5, duration_ticks = $6, messages = $7
+                update attempt set status = $3, error = $4, started_at = $5, duration_ticks = $6, messages = $7, reason = $8
                 where execution_id = $0 and ordinal = $1 and pass = $2
                 """,
                 executionId, ordinal, script.Pass, script.Status.ToString(), script.Error, script.StartedAt?.ToString("O"), script.Duration?.Ticks,
-                script.Messages)
+                script.Messages, script.Reason?.ToString())
                 .ExecuteNonQuery();
         tx.Commit();
     }
@@ -526,15 +516,17 @@ internal sealed class Store
         using var db = Open();
         Execution execution;
         using (var reader = Command(db, """
-            select job_id, number, connection_name, server, database, result, threads, stop_on_failure, validate_before_running,
-                file_pattern, include_subfolders
+            select job_id, number, connection_id, connection_name, server, login, trust_server_certificate, sign_in, database, folder,
+                result, threads, stop_on_failure, validate_before_running, file_pattern, include_subfolders
             from execution where id = $0
             """, id).ExecuteReader())
         {
             if (!reader.Read()) return null;
-            execution = new Execution(id, reader.GetInt64(0), reader.GetInt32(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
-                [], [], new Settings(reader.GetInt32(6), reader.GetBoolean(7), reader.GetBoolean(8)), Result(reader, 5),
-                reader.GetString(9), reader.GetBoolean(10));
+            var connection = new Connection(reader.GetInt64(2), reader.GetString(3), reader.GetString(4), reader.GetString(5), "",
+                reader.GetBoolean(6), Enum.Parse<SignIn>(reader.GetString(7)));
+            execution = new Execution(id, reader.GetInt64(0), reader.GetInt32(1), connection, reader.GetString(8), reader.GetString(9),
+                [], [], new Settings(reader.GetInt32(11), reader.GetBoolean(12), reader.GetBoolean(13)), Result(reader, 10),
+                reader.GetString(14), reader.GetBoolean(15));
         }
         var passes = new List<Pass>();
         using (var reader = Command(db, """
@@ -551,7 +543,7 @@ internal sealed class Store
         var earlier = new List<Script>();
         using (var reader = Command(db, """
             select s.ordinal, s.path, a.status, a.error, a.started_at, a.duration_ticks, a.pass,
-                case when $1 and a.pass = max(a.pass) over (partition by a.ordinal) then a.messages else '' end
+                case when $1 and a.pass = max(a.pass) over (partition by a.ordinal) then a.messages else '' end, a.reason
             from script s join attempt a on a.execution_id = s.execution_id and a.ordinal = s.ordinal
             where s.execution_id = $0
             order by s.ordinal, a.pass
@@ -566,7 +558,8 @@ internal sealed class Store
                     reader.IsDBNull(3) ? null : reader.GetString(3),
                     reader.IsDBNull(4) ? null : Time(reader.GetString(4)),
                     reader.IsDBNull(5) ? null : TimeSpan.FromTicks(reader.GetInt64(5)),
-                    reader.GetInt32(6), reader.GetString(7), [.. earlier]);
+                    reader.GetInt32(6), reader.GetString(7), [.. earlier],
+                    reader.IsDBNull(8) ? null : Enum.Parse<FailReason>(reader.GetString(8)));
                 if (again) scripts[^1] = attempt;
                 else scripts.Add(attempt);
             }
