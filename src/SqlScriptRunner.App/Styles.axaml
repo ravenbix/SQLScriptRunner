@@ -19,7 +19,8 @@
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
-  <!-- Type -->
+  <!-- Type: five sizes only, 12 (labels, pills, marks, column heads, code), 14 (body), 15 (h2, tabs, nav), 18 (times, counters), 24 (h1, percentage).
+       Numbers that change use tnum, so their digits do not move sideways. -->
   <Style Selector="TextBlock.h1">
     <Setter Property="FontSize" Value="24" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -30,13 +31,28 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="AutomationProperties.HeadingLevel" Value="2" />
   </Style>
-  <Style Selector="TextBlock.big">
-    <Setter Property="FontSize" Value="26" />
+  <Style Selector="TextBlock.brand">
+    <Setter Property="FontSize" Value="18" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="TextBlock.num">
-    <Setter Property="FontSize" Value="16" />
+  <Style Selector="TextBlock.big">
+    <Setter Property="FontSize" Value="24" />
     <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontFeatures" Value="+tnum" />
+  </Style>
+  <Style Selector="TextBlock.num">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontFeatures" Value="+tnum" />
+  </Style>
+  <Style Selector="TextBlock.time">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontFeatures" Value="+tnum" />
+  </Style>
+  <!-- A number in a list row: the number column, the Attempts and the time -->
+  <Style Selector="TextBlock.cellnum">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontFeatures" Value="+tnum" />
   </Style>
   <Style Selector="TextBlock.label">
     <Setter Property="Foreground" Value="{DynamicResource Muted}" />
@@ -111,7 +127,7 @@
     <Setter Property="Padding" Value="6,1" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.mark > TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="Border.mark > TextBlock"><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
   <Style Selector="Border.mark.new"><Setter Property="Background" Value="{DynamicResource NewBg}" /></Style>
   <Style Selector="Border.mark.new > TextBlock"><Setter Property="Foreground" Value="{DynamicResource NewInk}" /></Style>
   <Style Selector="Border.mark.plain"><Setter Property="Background" Value="{DynamicResource QueuedBg}" /></Style>
@@ -129,7 +145,7 @@
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.pill > TextBlock"><Setter Property="FontSize" Value="11.5" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="Border.pill > TextBlock"><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
   <Style Selector="Border.pill[Tag=Queued], Border.pill[Tag=Never]"><Setter Property="Background" Value="{DynamicResource QueuedBg}" /></Style>
   <Style Selector="Border.pill[Tag=Queued] > TextBlock, Border.pill[Tag=Never] > TextBlock"><Setter Property="Foreground" Value="{DynamicResource QueuedInk}" /></Style>
   <Style Selector="Border.pill[Tag=Running]"><Setter Property="Background" Value="{DynamicResource RunningBg}" /></Style>
@@ -187,7 +203,7 @@
   <Style Selector="Button.chip">
     <Setter Property="CornerRadius" Value="12" />
     <Setter Property="Padding" Value="8,1" />
-    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontSize" Value="12" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
     <Setter Property="Background" Value="{DynamicResource Surface}" />

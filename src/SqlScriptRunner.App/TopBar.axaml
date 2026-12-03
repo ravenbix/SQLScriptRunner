@@ -14,7 +14,7 @@
               <Path Stroke="{StaticResource HeaderInk}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="{x:Static local:Logo.Geometry}" />
             </Canvas>
           </Viewbox>
-          <TextBlock Text="SQL Script Runner" FontSize="18" FontWeight="SemiBold"
+          <TextBlock Classes="brand" Text="SQL Script Runner"
                      Foreground="{StaticResource HeaderInk}" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal">
