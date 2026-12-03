@@ -10,26 +10,27 @@ namespace SqlScriptRunner.App;
 /// </summary>
 /// <param name="globalDefaults">The saved Global defaults.</param>
 /// <param name="connection">The Connection's Overrides under a Job; <see cref="Overrides.None"/> on a Connection.</param>
-/// <param name="level">"Job" or "Connection", for the tooltips.</param>
+/// <param name="level">Whose Overrides these are, for the tooltips.</param>
 public sealed partial class OverridesForm : ObservableObject
 {
     private readonly Func<Settings> globalDefaults;
     private readonly Func<Overrides> connection;
 
-    public OverridesForm(Func<Settings> globalDefaults, Func<Overrides> connection, string level)
+    public OverridesForm(Func<Settings> globalDefaults, Func<Overrides> connection, OverrideLevel level)
     {
         (this.globalDefaults, this.connection) = (globalDefaults, connection);
-        Threads = new(() => Below.Threads, () => connection().Threads is not null, level, Changed);
-        StopOnFailure = new(() => Below.StopOnFailure, () => connection().StopOnFailure is not null, level, Changed);
-        ValidateBeforeRunning = new(() => Below.ValidateBeforeRunning, () => connection().ValidateBeforeRunning is not null, level, Changed);
+        Threads = new(() => Below(Setting.Threads), level, Changed);
+        StopOnFailure = new(() => Below(Setting.StopOnFailure), level, Changed);
+        ValidateBeforeRunning = new(() => Below(Setting.ValidateBeforeRunning), level, Changed);
     }
 
     public SettingRow<decimal> Threads { get; }
     public SettingRow<bool> StopOnFailure { get; }
     public SettingRow<bool> ValidateBeforeRunning { get; }
 
-    // What applies without these Overrides.
-    private Settings Below => connection().Over(globalDefaults());
+    // What applies without these Overrides, and where it comes from.
+    private (T, OverrideLevel?) Below<T>(Setting<T> setting) where T : struct, IComparable<T> =>
+        setting.Resolve(Overrides.None, connection(), globalDefaults());
 
     public Overrides Value
     {
@@ -38,7 +39,7 @@ public sealed partial class OverridesForm : ObservableObject
     }
 
     /// <summary>The settings in effect, for example "6 threads, stop on first failure off, validate before running on".</summary>
-    public string Summary => SettingsTab.Summary(Value.Over(Below));
+    public string Summary => SettingsTab.Summary(Setting.ResolveAll(Value, connection(), globalDefaults()));
 
     public bool HasOverrides => Value.Count > 0;
 
@@ -67,13 +68,14 @@ public sealed partial class OverridesForm : ObservableObject
 }
 
 /// <summary>One setting on an <see cref="OverridesForm"/>: the value in effect, its source, and the Override, null when there is none.</summary>
-public sealed partial class SettingRow<T>(Func<T> below, Func<bool> fromConnection, string level, Action changed) : ObservableObject
+/// <param name="below">The value without this Override and where it comes from; null is the Global default.</param>
+public sealed partial class SettingRow<T>(Func<(T Value, OverrideLevel? From)> below, OverrideLevel level, Action changed) : ObservableObject
     where T : struct
 {
     /// <summary>Setting the value makes an Override, even when it equals the value below.</summary>
     public T Value
     {
-        get => Override ?? below();
+        get => Override ?? below().Value;
         set => Override = value;
     }
 
@@ -91,14 +93,16 @@ public sealed partial class SettingRow<T>(Func<T> below, Func<bool> fromConnecti
 
     public bool Overridden => Override is not null;
 
-    public string Source => Overridden ? "Overridden" : fromConnection() ? "From connection" : "Global default";
+    private bool FromConnection => below().From == OverrideLevel.Connection;
+
+    public string Source => Overridden ? "Overridden" : FromConnection ? "From connection" : "Global default";
 
     /// <summary>The link that removes the Override, with the value it goes back to: "Use connection (8)" or "Use global default (4)".</summary>
-    public string FallbackText => $"{(fromConnection() ? "Use connection" : "Use global default")} ({Text(below())})";
+    public string FallbackText => $"{(FromConnection ? "Use connection" : "Use global default")} ({Text(below().Value)})";
 
     public string ResetTip => $"Remove the override on this {level}";
 
-    public string SourceTip => $"Where the value comes from: this {level} (Overridden){(level == "Job" ? ", its Connection" : "")}, or the Global default";
+    public string SourceTip => $"Where the value comes from: this {level} (Overridden){(level == OverrideLevel.Job ? ", its Connection" : "")}, or the Global default";
 
     [RelayCommand]
     private void Reset() => Override = null;

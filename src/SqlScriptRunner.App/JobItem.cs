@@ -24,7 +24,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     public JobItem(Job job, Connection connection, Execution? execution, MainViewModel owner)
     {
         (Job, Connection, this.owner) = (job, connection, owner);
-        SetupSettings = new(() => owner.GlobalDefaults, () => SetupConnection?.Overrides ?? Overrides.None, "Job");
+        SetupSettings = new(() => owner.GlobalDefaults, () => SetupConnection?.Overrides ?? Overrides.None, OverrideLevel.Job);
         SetupSettings.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(OverridesForm.Value)) OnPropertyChanged(nameof(SetupSettings));
