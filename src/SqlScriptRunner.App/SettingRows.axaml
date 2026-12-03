@@ -7,10 +7,10 @@
   <StackPanel>
     <Grid Classes="setting" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
       <StackPanel>
-        <TextBlock Text="Threads" />
+        <TextBlock x:Name="ThreadsLabel" Text="Threads" />
         <TextBlock Classes="label" Text="Scripts that run at the same time, 1 to 32" />
       </StackPanel>
-      <NumericUpDown Grid.Column="1" Minimum="1" Maximum="{x:Static local:SettingsTab.MaxThreads}" FormatString="0" Value="{Binding Threads.Value}" Width="110"
+      <NumericUpDown Grid.Column="1" Minimum="1" Maximum="{x:Static local:SettingsTab.MaxThreads}" FormatString="0" Value="{Binding Threads.Value}" Width="110" AutomationProperties.LabeledBy="{Binding #ThreadsLabel}"
                      ToolTip.Tip="Changing the value overrides the level below" />
       <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
         <Border Classes="mark plain" Classes.over="{Binding Threads.Overridden}" ToolTip.Tip="{Binding Threads.SourceTip}">
@@ -26,7 +26,7 @@
         <TextBlock Text="Stop on first failure" />
         <TextBlock Classes="label" Text="Running Scripts finish. No new Script starts." />
       </StackPanel>
-      <ToggleSwitch Grid.Column="1" IsChecked="{Binding StopOnFailure.Value}" OnContent="" OffContent="" MinWidth="0"
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding StopOnFailure.Value}" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Stop on first failure"
                     ToolTip.Tip="Changing the value overrides the level below" />
       <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
         <Border Classes="mark plain" Classes.over="{Binding StopOnFailure.Overridden}" ToolTip.Tip="{Binding StopOnFailure.SourceTip}">
@@ -42,7 +42,7 @@
         <TextBlock Text="Validate before running" />
         <TextBlock Classes="label" Text="A Pass starts only if its Scripts are valid" />
       </StackPanel>
-      <ToggleSwitch Grid.Column="1" IsChecked="{Binding ValidateBeforeRunning.Value}" OnContent="" OffContent="" MinWidth="0"
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding ValidateBeforeRunning.Value}" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Validate before running"
                     ToolTip.Tip="Changing the value overrides the level below" />
       <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
         <Border Classes="mark plain" Classes.over="{Binding ValidateBeforeRunning.Overridden}" ToolTip.Tip="{Binding ValidateBeforeRunning.SourceTip}">

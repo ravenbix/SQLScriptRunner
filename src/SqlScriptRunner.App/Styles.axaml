@@ -24,11 +24,13 @@
     <Setter Property="FontFamily" Value="{StaticResource Display}" />
     <Setter Property="FontSize" Value="24" />
     <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="AutomationProperties.HeadingLevel" Value="1" />
   </Style>
   <Style Selector="TextBlock.h2">
     <Setter Property="FontFamily" Value="{StaticResource Display}" />
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="AutomationProperties.HeadingLevel" Value="2" />
   </Style>
   <Style Selector="TextBlock.big">
     <Setter Property="FontFamily" Value="{StaticResource Display}" />

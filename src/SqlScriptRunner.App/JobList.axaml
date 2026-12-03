@@ -14,7 +14,7 @@
         <Button Grid.Column="1" Classes="primary" Content="Add job…" Command="{Binding AddJobCommand}"
                 ToolTip.Tip="Add a Job in its own dialog. The selected Job does not change." />
       </Grid>
-      <TextBox Text="{Binding JobSearch}" PlaceholderText="Search name, database or Connection"
+      <TextBox Text="{Binding JobSearch}" PlaceholderText="Search name, database or Connection" AutomationProperties.Name="Search jobs"
                ToolTip.Tip="Show only the Jobs whose name, database or Connection contains this text. Case is ignored." />
       <TextBlock Classes="label" Text="Most recent activity first" />
     </StackPanel>

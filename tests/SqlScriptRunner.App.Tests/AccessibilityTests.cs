@@ -1,0 +1,175 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using SqlScriptRunner.Tests.Fakes;
+
+namespace SqlScriptRunner.App.Tests;
+
+/// <summary>A screen reader can name every field and hears errors and progress.</summary>
+public sealed class AccessibilityTests : IDisposable
+{
+    private const int HistoryTab = 3;
+    private readonly Screens screens = new();
+
+    public void Dispose() => screens.Dispose();
+
+    /// <summary>One Job with Scripts and an Execution, selected, and a second Connection.</summary>
+    private async Task<MainViewModel> OneJob()
+    {
+        var runner = screens.Runner;
+        var test = runner.AddConnection("SQL01 test", "sql01.corp.local", "deploy_svc", "Sales");
+        var job = runner.AddJob("Release 44", test.Id, "Sales", screens.Folder("release-44",
+            ("01_tables.sql", "create table dbo.customers (id int)"), ("02_views.sql", "create view dbo.v as select 1")));
+        await runner.Start(job.Id, new FakePassPrompts()).Completion;
+        var viewModel = new MainViewModel(runner);
+        viewModel.SelectedJob = viewModel.Jobs.Single();
+        return viewModel;
+    }
+
+    /// <summary>The name from AutomationProperties.Name, the LabeledBy label or the content.</summary>
+    private static string? AccessibleName(Control control)
+    {
+        if (AutomationProperties.GetName(control) is { Length: > 0 } name) return name;
+        if (AutomationProperties.GetLabeledBy(control) is TextBlock { Text.Length: > 0 } label) return label.Text;
+        return (control as ContentControl)?.Content switch
+        {
+            string text => text,
+            Control content => content.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).FirstOrDefault(t => !string.IsNullOrEmpty(t)),
+            _ => null,
+        };
+    }
+
+    /// <summary>The fields of the window, without the parts of control templates such as the TextBox in a NumericUpDown.</summary>
+    private static IEnumerable<Control> Fields(Window window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        return window.GetVisualDescendants().OfType<Control>()
+            .Where(c => c is TextBox or ComboBox or NumericUpDown or ToggleSwitch or CheckBox && c.TemplatedParent is null);
+    }
+
+    private static void AssertNamed(Window window, string screen)
+    {
+        var fields = Fields(window).ToList();
+        Assert.NotEmpty(fields);
+        var unnamed = fields.Where(f => string.IsNullOrWhiteSpace(AccessibleName(f))).Select(f => $"{f.GetType().Name} {f.Name}").ToList();
+        Assert.True(unnamed.Count == 0, $"{screen}: no accessible name for {string.Join(", ", unnamed)}");
+    }
+
+    [AvaloniaFact]
+    public async Task Every_field_on_each_section_and_tab_has_an_accessible_name()
+    {
+        var viewModel = await OneJob();
+        var window = screens.MainWindow(viewModel);
+        foreach (var tab in new[] { MainViewModel.SetupTab, MainViewModel.ValidateTab, MainViewModel.ExecutionTab, HistoryTab })
+        {
+            viewModel.JobTab = tab;
+            Dispatcher.UIThread.RunJobs();
+            foreach (var expander in window.GetVisualDescendants().OfType<Expander>()) expander.IsExpanded = true;
+            AssertNamed(window, $"Jobs tab {tab}");
+        }
+        viewModel.JobTab = MainViewModel.SetupTab;
+        Assert.Contains(Fields(window), f => f is CheckBox && AccessibleName(f) == "Include 01_tables.sql");
+        Assert.Contains(Fields(window), f => f is ToggleSwitch && AccessibleName(f) == "Include subfolders");
+
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
+        viewModel.SelectedConnection = viewModel.ConnectionItems.Single();
+        AssertNamed(window, "Connections");
+
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
+        AssertNamed(window, "Settings");
+        Assert.Contains(Fields(window), f => f is ToggleSwitch && AccessibleName(f) == "Stop on first failure");
+        Assert.Contains(Fields(window), f => f is ToggleSwitch && AccessibleName(f) == "Validate before running");
+    }
+
+    [AvaloniaFact]
+    public async Task Every_field_in_each_dialog_has_an_accessible_name()
+    {
+        var viewModel = await OneJob();
+        AssertNamed(screens.Show(new AddJobDialog(screens.Runner)), "Add job");
+        AssertNamed(screens.Show(new ConnectionDialog(screens.Runner)), "New connection");
+        AssertNamed(screens.Show(new SignInDialog(screens.Runner.Connections().Single(), canRemember: true)), "Sign in");
+
+        TransferChoice? export = null;
+        viewModel.AskSaveExport = () => Task.FromResult<string?>(Path.Combine(screens.Folder("exports"), "export.json"));
+        viewModel.AskTransfer = choice =>
+        {
+            export = choice;
+            return Task.FromResult(false);
+        };
+        await viewModel.ExportCommand.ExecuteAsync(null);
+        AssertNamed(screens.Show(new TransferDialog(export!)), "Export");
+    }
+
+    [AvaloniaFact]
+    public async Task Error_and_warning_banners_are_assertive_and_progress_and_test_result_are_polite()
+    {
+        var viewModel = await OneJob();
+        var job = viewModel.SelectedJob!;
+        // The banners show only on failures that are slow to cause, so each gets a marker text.
+        foreach (var property in new[] { "LastError", "SaveError", "ValidationError", "HistoryError" })
+            typeof(JobItem).GetProperty(property)!.SetValue(job, $"banner {property}");
+        (viewModel.TransferError, viewModel.CrashWarning) = ("banner TransferError", "banner CrashWarning");
+        var window = screens.MainWindow(viewModel);
+        Dispatcher.UIThread.RunJobs();
+
+        var banners = new HashSet<Border>(); // JobsView LastError and SaveError, Validate, History, TopBar Transfer and Crash
+        foreach (var tab in new[] { MainViewModel.SetupTab, MainViewModel.ValidateTab, HistoryTab })
+        {
+            viewModel.JobTab = tab;
+            Dispatcher.UIThread.RunJobs();
+            banners.UnionWith(BannersWithMarker(window));
+        }
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
+        var connection = viewModel.SelectedConnection = viewModel.ConnectionItems.Single();
+        typeof(ConnectionItem).GetProperty("SaveError")!.SetValue(connection, "banner SaveError");
+        screens.Target.ConnectError = _ => "Login failed for user 'deploy_svc'.";
+        await connection.TestCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        banners.UnionWith(BannersWithMarker(window)); // and the Connection's SaveError
+
+        Assert.Equal(7, banners.Count);
+        Assert.All(banners, b => Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(b)));
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(TextBlockWith(window, connection.TestResult!)));
+        await viewModel.GoCommand.ExecuteAsync(Section.Jobs);
+        viewModel.JobTab = MainViewModel.ExecutionTab;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(TextBlockWith(window, job.Shown.ProgressPercentText)));
+    }
+
+    private static List<Border> BannersWithMarker(Window window) => window.GetVisualDescendants().OfType<TextBlock>()
+        .Where(t => t.Text?.StartsWith("banner ") == true)
+        .Select(t => t.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("notice")))
+        .Distinct().ToList();
+
+    private static TextBlock TextBlockWith(Window window, string text) =>
+        window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == text && t.IsEffectivelyVisible);
+
+    [AvaloniaFact]
+    public async Task Every_h1_and_h2_is_a_heading()
+    {
+        var viewModel = await OneJob();
+        var window = screens.MainWindow(viewModel);
+        var headings = new HashSet<TextBlock>();
+        foreach (var tab in new[] { MainViewModel.SetupTab, MainViewModel.ValidateTab, MainViewModel.ExecutionTab, HistoryTab })
+        {
+            viewModel.JobTab = tab;
+            Dispatcher.UIThread.RunJobs();
+            headings.UnionWith(Headings(window));
+        }
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
+        viewModel.SelectedConnection = viewModel.ConnectionItems.Single();
+        Dispatcher.UIThread.RunJobs();
+        headings.UnionWith(Headings(window));
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
+        Dispatcher.UIThread.RunJobs();
+        headings.UnionWith(Headings(window));
+
+        Assert.Contains(headings, t => t.Classes.Contains("h1"));
+        Assert.All(headings, t => Assert.Equal(t.Classes.Contains("h1") ? 1 : 2, AutomationProperties.GetHeadingLevel(t)));
+    }
+
+    private static IEnumerable<TextBlock> Headings(Window window) =>
+        window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("h1") || t.Classes.Contains("h2"));
+}
