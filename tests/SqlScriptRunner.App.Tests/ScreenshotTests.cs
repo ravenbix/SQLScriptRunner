@@ -251,6 +251,20 @@ public sealed class ScreenshotTests : IDisposable
         Assert.True(File.Exists(Screens.Png(window, "main-window-tall")));
     }
 
+    [AvaloniaTheory]
+    [InlineData(MainViewModel.ExecutionTab, "small-execution")]
+    [InlineData(MainViewModel.SetupTab, "small-setup")]
+    [InlineData(3, "small-history")] // History
+    public async Task Main_window_at_the_minimum_size_of_1280_by_600(int tab, string name)
+    {
+        var viewModel = await FakeJobs();
+        viewModel.JobTab = tab;
+        var window = screens.MainWindow(viewModel);
+        window.Height = 600;
+
+        Assert.True(File.Exists(Screens.Png(window, name)));
+    }
+
     [AvaloniaFact]
     public async Task Job_never_executed()
     {

@@ -4,7 +4,7 @@
         xmlns:local="using:SqlScriptRunner.App"
         x:Class="SqlScriptRunner.App.MainWindow"
         x:DataType="local:MainViewModel"
-        Title="SQL Script Runner" Width="1280" Height="720" MinWidth="1280" MinHeight="720"
+        Title="SQL Script Runner" Width="1280" Height="720" MinWidth="1280" MinHeight="600"
         WindowStartupLocation="CenterScreen">
   <DockPanel>
     <local:TopBar DockPanel.Dock="Top" />

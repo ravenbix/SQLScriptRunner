@@ -7,6 +7,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SqlScriptRunner.Tests.Fakes;
 
 namespace SqlScriptRunner.App.Tests;
 
@@ -17,13 +18,57 @@ public sealed class WindowTests : IDisposable
     public void Dispose() => screens.Dispose();
 
     [AvaloniaFact]
-    public void The_window_opens_at_1280_by_720_in_the_centre_and_that_is_its_minimum_size_with_the_logo_as_its_icon()
+    public void The_window_opens_at_1280_by_720_in_the_centre_with_a_minimum_of_1280_by_600_and_the_logo_as_its_icon()
     {
         var window = screens.MainWindow();
 
-        Assert.Equal((1280, 720, 1280, 720), (window.Width, window.Height, window.MinWidth, window.MinHeight));
+        // 1280 x 600 fits a 1080p laptop at 150% scaling.
+        Assert.Equal((1280, 720, 1280, 600), (window.Width, window.Height, window.MinWidth, window.MinHeight));
         Assert.Equal(WindowStartupLocation.CenterScreen, window.WindowStartupLocation);
         Assert.NotNull(window.Icon);
+    }
+
+    private async Task<MainViewModel> ExecutedJob(int scripts)
+    {
+        var connection = screens.Runner.AddConnection("SQL01 test", "sql01", "deploy_svc", "Sales");
+        var job = screens.Runner.AddJob("Release 44", connection.Id, "Sales",
+            screens.Folder("release", Enumerable.Range(1, scripts).Select(i => ($"{i:000}.sql", $"select {i}")).ToArray()));
+        await screens.Runner.Start(job.Id, new FakePassPrompts()).Completion;
+        return new MainViewModel(screens.Runner);
+    }
+
+    [AvaloniaFact]
+    public async Task At_1280_by_600_the_execution_tab_shows_at_least_8_scripts()
+    {
+        var viewModel = await ExecutedJob(scripts: 30);
+        viewModel.JobTab = MainViewModel.ExecutionTab;
+        var window = screens.MainWindow(viewModel);
+        window.Height = 600;
+        Dispatcher.UIThread.RunJobs();
+
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
+        var row = list.ContainerFromIndex(0)!;
+        Assert.True(list.Bounds.Height / row.Bounds.Height >= 8, $"{list.Bounds.Height / row.Bounds.Height:0.0} rows");
+    }
+
+    [AvaloniaTheory]
+    [InlineData(MainViewModel.SetupTab)]
+    [InlineData(MainViewModel.ValidateTab)]
+    [InlineData(3)] // History
+    public async Task At_1280_by_600_every_control_on_the_tab_is_in_the_window_or_in_a_scroll_viewer(int tab)
+    {
+        var viewModel = await ExecutedJob(scripts: 30);
+        viewModel.JobTab = tab;
+        var window = screens.MainWindow(viewModel);
+        window.Height = 600;
+        Dispatcher.UIThread.RunJobs();
+
+        var outside = window.GetVisualDescendants().OfType<Avalonia.Input.InputElement>()
+            .Where(c => c is Button or TextBox or ComboBox or ToggleSwitch or CheckBox or ListBox or NumericUpDown && c.IsEffectivelyVisible)
+            .Where(c => !c.GetVisualAncestors().OfType<ScrollViewer>().Any())
+            .Where(c => c.TranslatePoint(new Point(0, c.Bounds.Height), window) is not { } bottom || bottom.Y > window.ClientSize.Height + 0.5)
+            .Select(c => $"{c.GetType().Name} {(c as ContentControl)?.Content}").ToList();
+        Assert.Empty(outside);
     }
 
     [AvaloniaFact]
