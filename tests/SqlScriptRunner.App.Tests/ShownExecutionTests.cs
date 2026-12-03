@@ -41,11 +41,11 @@ public sealed class ShownExecutionTests
 
         Assert.Equal((false, false, false), (shown.HasExecution, shown.IsPast, shown.InProgress));
         Assert.Equal(("Not executed yet", "Never", ""), (shown.ListStatus, shown.ListKey, shown.ListWhen));
-        Assert.Equal((0, "0%", "", ""), (shown.Progress, shown.ProgressPercentText, shown.PassTimeText, shown.SummaryText));
+        Assert.Equal(("0%", ""), (shown.ProgressPercentText, shown.PassTimeText));
     }
 
     [Fact]
-    public void A_report_while_scripts_run_shows_the_counters_the_latest_pass_the_settings_and_the_running_times()
+    public void A_report_while_scripts_run_shows_the_counters_the_latest_pass_and_its_running_time()
     {
         clock.Advance(TimeSpan.FromSeconds(75.25));
 
@@ -54,19 +54,17 @@ public sealed class ShownExecutionTests
         Assert.True(newList);
         Assert.Same(InProgress, shown.Execution);
         Assert.Equal((2, 3, 1, 0, 0), (shown.Running, shown.Queued, shown.Succeeded, shown.Failed, shown.Cancelled));
-        Assert.Equal(("17%", "1 of 6 Scripts finished", "In progress", "Running"),
-            (shown.ProgressPercentText, shown.ProgressText, shown.ResultText, shown.ResultKey));
+        Assert.Equal(("17%", "In progress", "Running"), (shown.ProgressPercentText, shown.ResultText, shown.ResultKey));
         Assert.Equal(("Execution 1", "SQL01, Sales"), (shown.ExecutionTitle, shown.TargetText));
         Assert.Equal("Pass 1: Start, started 11:00:00 by hank as deploy_svc", shown.PassText);
-        Assert.Equal("Recorded at start: 2 threads, stop on first failure on, validate before running on", shown.SettingsText);
         Assert.Equal("Scripts start in run order. With 2 threads, a later Script can start before an earlier one finishes.", shown.ThreadsTip);
-        Assert.Equal(("1:15.2", "1:15.2"), (shown.PassTimeText, shown.ExecutionTimeText));
+        Assert.Equal("1:15.2", shown.PassTimeText);
         Assert.Equal(("Pass 1, 17%", "Running", "Now", true), (shown.ListStatus, shown.ListKey, shown.ListWhen, shown.InProgress));
-        Assert.Equal(("", false, "", false), (shown.StoppingText, shown.IsStopping, shown.SummaryText, shown.HasSummary));
+        Assert.Equal(("", false), (shown.StoppingText, shown.IsStopping));
     }
 
     [Fact]
-    public void A_clock_tick_moves_the_running_times_and_nothing_else()
+    public void A_clock_tick_moves_the_running_time_and_nothing_else()
     {
         var (shown, _) = Empty.Report(InProgress);
         Assert.Equal(shown, shown.Tick()); // the clock stood still
@@ -75,12 +73,12 @@ public sealed class ShownExecutionTests
         var ticked = shown.Tick();
 
         Assert.NotEqual(shown, ticked);
-        Assert.Equal(("1:01:30", "1:01:30"), (ticked.PassTimeText, ticked.ExecutionTimeText));
-        Assert.Equal((shown.Execution, shown.ProgressText), (ticked.Execution, ticked.ProgressText));
+        Assert.Equal("1:01:30", ticked.PassTimeText);
+        Assert.Equal((shown.Execution, shown.ProgressPercentText), (ticked.Execution, ticked.ProgressPercentText));
     }
 
     [Fact]
-    public void A_finished_execution_shows_its_summary_and_the_time_to_the_end_of_its_last_script()
+    public void A_finished_execution_shows_its_result_and_the_time_to_the_end_of_its_last_script()
     {
         clock.Advance(TimeSpan.FromHours(3)); // later is not counted
         var failed = Execution(4, ExecutionResult.Failed, Done(1, ScriptStatus.Failed, 5), Queued(2) with { Status = ScriptStatus.Cancelled },
@@ -88,8 +86,8 @@ public sealed class ShownExecutionTests
 
         var (shown, _) = Empty.Report(failed);
 
-        Assert.Equal("Execution 4 Failed: 0 Succeeded, 1 Failed, 2 Cancelled. Total duration 0:05.0.", shown.SummaryText);
-        Assert.Equal((true, "Failed", "Failed", "100%"), (shown.HasSummary, shown.ResultText, shown.ResultKey, shown.ProgressPercentText));
+        Assert.Equal((0, 1, 2), (shown.Succeeded, shown.Failed, shown.Cancelled));
+        Assert.Equal(("Failed", "Failed", "100%"), (shown.ResultText, shown.ResultKey, shown.ProgressPercentText));
         Assert.Equal(("0:05.0", "Failed", "Failed", "11:00", false), (shown.PassTimeText, shown.ListStatus, shown.ListKey, shown.ListWhen, shown.InProgress));
     }
 

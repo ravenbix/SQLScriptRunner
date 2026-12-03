@@ -100,7 +100,7 @@ public sealed class ExecutionTests : IDisposable
         var start = job.StartCommand.ExecuteAsync(null);
         await WaitUntil(() => job.Shown.Running == 2 && job.Shown.Succeeded == 1);
 
-        Assert.Equal(("1 of 6 Scripts finished", "In progress"), (job.Shown.ProgressText, job.Shown.ResultText));
+        Assert.Equal(("17%", "In progress"), (job.Shown.ProgressPercentText, job.Shown.ResultText));
         Assert.Equal(["Succeeded", "Running", "Running", "Queued", "Queued", "Queued"], job.Scripts.Select(s => s.StatusKey));
         Assert.Equal(["1", "1", "1", "0", "0", "0"], job.Scripts.Select(s => s.AttemptsText));
         Assert.All(job.Scripts.Skip(1).Take(2), s => Assert.Matches(@"^0:\d\d\.\d$", s.TimeText));

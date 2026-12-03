@@ -97,9 +97,7 @@ public sealed record ShownExecution(TimeProvider Clock)
     private static double ProgressOf(Execution? execution) =>
         execution is null || execution.Scripts.Count == 0 ? 0 : 100.0 * FinishedOf(execution) / execution.Scripts.Count;
 
-    public double Progress => ProgressOf(Execution);
-    public string ProgressPercentText => $"{Progress:0}%";
-    public string ProgressText => $"{(Execution is null ? 0 : FinishedOf(Execution))} of {Execution?.Scripts.Count ?? 0} Scripts finished";
+    public string ProgressPercentText => $"{ProgressOf(Execution):0}%";
 
     /// <summary>
     /// The stopping notice while a Pass ends after Cancel, Force stop, or a failure with Stop on first failure; else empty.
@@ -127,27 +125,15 @@ public sealed record ShownExecution(TimeProvider Clock)
         ? $"Pass {pass.Number}: {PassItem.KindText(pass.Kind)}, started {Clock.Local(pass.StartedAt):HH:mm:ss} by {pass.OsUser} as {pass.ServerLogin}"
         : "";
 
-    public string SettingsText => Execution?.Settings is { } s ? $"Recorded at start: {SettingsTab.Summary(s)}" : "";
-
     public string ThreadsTip => $"Scripts start in run order. With {Execution?.Settings.Threads} threads, a later Script can start before an earlier one finishes.";
 
     /// <summary>How long the latest Pass has run, or how long it took.</summary>
     public string PassTimeText => Execution?.Passes is [.., var pass] ? ScriptItem.Format(End(Execution) - pass.StartedAt) : "";
 
-    /// <summary>Time from the start of the first Pass to now, or to the end of the latest Pass.</summary>
-    public string ExecutionTimeText => Execution?.Passes is [var first, ..] ? ScriptItem.Format(End(Execution) - first.StartedAt) : "";
-
     /// <summary>Now while the Pass runs; else when the last Script of the latest Pass finished.</summary>
     private DateTimeOffset End(Execution execution) => execution.Result is null
         ? Now
         : HistoryItem.End(execution.LatestPassScripts, execution.LatestPass.StartedAt);
-
-    /// <summary>The result, the counts per status and the total duration, once the Pass has ended; else empty.</summary>
-    public string SummaryText => Execution?.Result is { } result
-        ? $"{ExecutionTitle} {result}: {Succeeded} Succeeded, {Failed} Failed, {Cancelled} Cancelled. Total duration {ExecutionTimeText}."
-        : "";
-
-    public bool HasSummary => Execution?.Result is not null;
 
     // The job list line, from the most recent Execution. The Job puts the folder state first.
 
