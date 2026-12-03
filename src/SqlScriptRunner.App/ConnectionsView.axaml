@@ -4,11 +4,6 @@
              xmlns:local="using:SqlScriptRunner.App"
              x:Class="SqlScriptRunner.App.ConnectionsView"
              x:DataType="local:MainViewModel">
-  <UserControl.Styles>
-    <Style Selector="StackPanel.fld">
-      <Setter Property="Spacing" Value="4" />
-    </Style>
-  </UserControl.Styles>
   <Grid ColumnDefinitions="300,*">
     <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <DockPanel>
@@ -47,7 +42,7 @@
         <!-- Save bar -->
         <Border Classes="savebar" Classes.dirty="{Binding IsDirty}">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-            <Ellipse Classes="dot" Tag="Cancelled" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
+            <Ellipse Classes="dot" Tag="Dirty" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
             <Ellipse Classes="dot" Tag="Succeeded" IsVisible="{Binding !IsDirty}" ToolTip.Tip="All changes saved" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
               <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
