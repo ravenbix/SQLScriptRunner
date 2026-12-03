@@ -224,6 +224,20 @@ public sealed class ShortcutTests : IDisposable
         Assert.Equal("Start a new Execution with the saved values. It runs the Scripts in run order as they are on disk now. (F5)", tips[8]);
     }
 
+    /// <summary>The PNG for a person to check: the Start tooltip with its shortcut, open over the Execution tab.</summary>
+    [AvaloniaFact]
+    public void Screenshot_of_the_start_tooltip_with_its_shortcut()
+    {
+        var window = Window();
+        ViewModel(window).JobTab = MainViewModel.ExecutionTab;
+        Dispatcher.UIThread.RunJobs();
+        var start = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<Avalonia.Controls.Button>()
+            .Single(b => b.Content as string == "Start");
+        Avalonia.Controls.ToolTip.SetIsOpen(start, true);
+
+        Assert.True(File.Exists(Screens.Png(window, "shortcut-start-tooltip")));
+    }
+
     private static async Task WaitUntil(Func<bool> condition)
     {
         var timeout = System.Diagnostics.Stopwatch.StartNew();
