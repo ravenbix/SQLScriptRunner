@@ -215,6 +215,8 @@ public sealed class ExportTests : IDisposable
     [InlineData("""{"format":"SQL Script Runner export","connections":[{"id":1,"server":"s","login":"","defaultDatabase":"d"}],"jobs":[]}""")]
     [InlineData("""{"format":"SQL Script Runner export","connections":[{"id":1,"name":"n","server":"s","login":"","defaultDatabase":"d","overrides":{"threads":99}}],"jobs":[]}""")]
     [InlineData("""{"format":"SQL Script Runner export","connections":[],"jobs":[{"id":1,"name":"j","connectionId":5,"database":"d","folder":"f"}]}""")]
+    [InlineData("""{"format":"SQL Script Runner export","connections":[{"id":1,"name":"a","server":"s","login":"","defaultDatabase":"d"},{"id":1,"name":"b","server":"s","login":"","defaultDatabase":"d"}],"jobs":[]}""")]
+    [InlineData("""{"format":"SQL Script Runner export","connections":[{"id":1,"name":"n","server":"s","login":"","defaultDatabase":"d"}],"jobs":[{"id":1,"name":"a","connectionId":1,"database":"d","folder":"f"},{"id":1,"name":"b","connectionId":1,"database":"d","folder":"f"}]}""")]
     public void A_file_that_is_not_a_valid_export_is_refused(string json)
     {
         File.WriteAllText(ExportPath, json);

@@ -216,8 +216,9 @@ internal sealed class ExecutionLedger(Store store, TimeProvider time)
             lock (scripts)
             {
                 var changed = scripts.Select((s, i) => (Ordinal: i, Script: change(i, s))).Where(c => c.Script != scripts[c.Ordinal]).ToList();
-                foreach (var (i, script) in changed) scripts[i] = script;
+                // Saved first: a failed save leaves memory as the database has it, so the end of the Pass still fails a Running Script.
                 ledger.store.UpdateScripts(begun.Id, changed);
+                foreach (var (i, script) in changed) scripts[i] = script;
                 if (report) progress?.Report(Execution);
             }
         }

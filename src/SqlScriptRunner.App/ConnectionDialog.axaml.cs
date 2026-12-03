@@ -17,13 +17,9 @@ public sealed partial class ConnectionDialog : Window
         this.runner = runner;
         // Windows sign-in is offered only on Windows.
         SignInMethod.IsEnabled = OperatingSystem.IsWindows();
-        ToolTip.SetTip(SignInMethod, OperatingSystem.IsWindows()
-            ? "SQL login asks for a password. Windows sign-in uses the user who is signed in to Windows."
-            : $"Unavailable: {Connection.WindowsOnly}.");
+        ToolTip.SetTip(SignInMethod, OperatingSystem.IsWindows() ? ConnectionForm.SignInTip : ConnectionForm.SignInUnavailable);
         Remember.IsEnabled = runner.CanRememberPasswords;
-        ToolTip.SetTip(Remember, runner.CanRememberPasswords
-            ? "Off by default. A remembered password is encrypted, and the operating system holds the key. Otherwise you are asked each time a Pass starts."
-            : "Unavailable: this computer has no secret store, so you are asked for the password each time a Pass starts.");
+        ToolTip.SetTip(Remember, ConnectionForm.RememberTipFor(runner.CanRememberPasswords));
         Opened += (_, _) => ConnectionName.Focus();
     }
 
@@ -52,9 +48,7 @@ public sealed partial class ConnectionDialog : Window
     private void OnAdd(object? sender, RoutedEventArgs e)
     {
         var remember = SignIn == SignIn.SqlLogin && Remember.IsChecked == true;
-        var problem = Text(ConnectionName) == "" || Text(Server) == "" || (SignIn == SignIn.SqlLogin && LoginText == "")
-            ? "Enter a name, a server and a login."
-            : remember && string.IsNullOrEmpty(Password.Text) ? "Enter the password to remember it." : null;
+        var problem = ConnectionForm.Problem(Text(ConnectionName), Text(Server), SignIn, LoginText, remember, Password.Text);
         if (problem is not null)
         {
             ProblemText.Text = problem;

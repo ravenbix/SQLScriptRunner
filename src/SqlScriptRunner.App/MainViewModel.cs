@@ -359,12 +359,13 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Returns the password from the Sign in dialog. Ticking Remember password there takes effect at once. The window wraps
-    /// <see cref="AskPassword"/> with it.
+    /// Returns the password from the Sign in dialog. Ticking Remember password there takes effect at once, unless the Connection changed
+    /// after the Execution that the Pass resumes: then the password is not for the Connection. The window wraps <see cref="AskPassword"/>
+    /// with it.
     /// </summary>
     public string SignedIn(Connection connection, SignInAnswer answer)
     {
-        if (answer.Remember && Runner.CanRememberPasswords) Runner.RememberPassword(connection.Id, answer.Password);
+        if (answer.Remember && Runner.CanRememberPasswords && Runner.SignInUnchanged(connection)) Runner.RememberPassword(connection.Id, answer.Password);
         return answer.Password;
     }
 

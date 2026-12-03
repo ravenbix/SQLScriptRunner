@@ -129,6 +129,71 @@ public sealed class ResumeTests : IDisposable
     }
 
     [Fact]
+    public async Task When_the_connection_changed_after_the_execution_resume_asks_for_the_password_of_the_recorded_login()
+    {
+        var (runner, first, connection) = await FailedWithSecretStore();
+        runner.UpdateConnection(connection with { Server = "SQL02", Login = "sa", PasswordRemembered = true }, "b-pw");
+        target.Executed.Clear();
+        Connection? asked = null;
+
+        await runner.Resume(first.Id, new FakePassPrompts { OnAskPassword = c => { asked = c; return Task.FromResult<string?>("a-pw"); } }).Completion;
+
+        Assert.Equal(("sql01", "deployer"), (asked?.Server, asked?.Login));
+        Assert.Equal(new Target("sql01", "AppDb", "deployer", "a-pw"), Assert.Single(target.Executed).Target);
+    }
+
+    [Fact]
+    public async Task Resume_uses_the_remembered_password_when_the_connection_differs_only_in_case()
+    {
+        var (runner, first, connection) = await FailedWithSecretStore();
+        runner.UpdateConnection(connection with { Server = "SQL01", Login = "Deployer", PasswordRemembered = true }, "remembered");
+        target.Executed.Clear();
+
+        await runner.Resume(first.Id, new FakePassPrompts { OnAskPassword = _ => throw new InvalidOperationException("The password was asked for.") }).Completion;
+
+        Assert.Equal(new Target("sql01", "AppDb", "deployer", "remembered"), Assert.Single(target.Executed).Target);
+    }
+
+    [Fact]
+    public async Task A_script_whose_finish_fails_to_save_ends_failed_with_the_error_and_resume_runs_it_again()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        workspace.Script("b.sql", "select 'b'");
+        var (runner, job) = DevJob(threads: 2);
+        var prompts = new FakePassPrompts();
+        var (bRunning, locked) = (new TaskCompletionSource(), new TaskCompletionSource());
+        // The SQLite file is read-only from the end of a's batch until a's finish failed to save, while b runs.
+        target.WhileRunning = async sql =>
+        {
+            if (sql == "select 'a'")
+            {
+                await bRunning.Task;
+                File.SetAttributes(workspace.DatabasePath, FileAttributes.ReadOnly);
+                locked.SetResult();
+                return;
+            }
+            bRunning.SetResult();
+            await locked.Task;
+            while (prompts.Pass.Messages("a.sql") is not null) await Task.Delay(10);
+            File.SetAttributes(workspace.DatabasePath, FileAttributes.Normal);
+        };
+
+        await Assert.ThrowsAnyAsync<Exception>(() => prompts.Started(runner.Start(job.Id, prompts)).Completion);
+
+        var ended = runner.LastExecution(job.Id)!;
+        Assert.Equal([ScriptStatus.Failed, ScriptStatus.Succeeded], ended.Scripts.Select(s => s.Status));
+        Assert.Contains("readonly", ended.Scripts[0].Error);
+        Assert.Equal(ExecutionResult.Failed, ended.Result);
+
+        target.WhileRunning = _ => Task.CompletedTask;
+        target.Executed.Clear();
+        var resumed = await runner.Resume(ended.Id, new FakePassPrompts()).Completion;
+
+        Assert.Equal(["select 'a'"], target.Executed.Select(e => e.Sql));
+        Assert.Equal(ExecutionResult.Succeeded, resumed!.Result);
+    }
+
+    [Fact]
     public async Task Resume_is_refused_on_an_execution_that_is_not_the_most_recent_or_has_nothing_to_rerun()
     {
         workspace.Script("a.sql", "select 'a'");
@@ -144,6 +209,17 @@ public sealed class ResumeTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => runner.RerunSelected(latest!.Id, ["missing.sql"], new FakePassPrompts()).Completion);
         Assert.Single(runner.GetExecution(older!.Id)!.Passes);
         Assert.NotNull(await runner.Resume(latest!.Id, new FakePassPrompts()).Completion);
+    }
+
+    /// <summary>A failed Execution of a.sql, signed in with "a-pw", by a runner with a secret store; and its Connection.</summary>
+    private async Task<(ScriptRunner Runner, Execution Failed, Connection Connection)> FailedWithSecretStore()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        target.BatchError = _ => "Deploy check failed";
+        var (_, job) = DevJob();
+        var runner = workspace.Runner(target, secrets: new FakeSecretStore());
+        var failed = await runner.Start(job.Id, new FakePassPrompts("a-pw")).Completion;
+        return (runner, failed!, runner.Connections().Single());
     }
 
     private (ScriptRunner Runner, Job Job) DevJob(int threads = 1, bool stopOnFailure = true)
