@@ -10,6 +10,8 @@
       <FontFamily x:Key="Display">avares://SqlScriptRunner.App/Assets/Fonts#Barlow</FontFamily>
       <FontFamily x:Key="Body">avares://SqlScriptRunner.App/Assets/Fonts#Inter</FontFamily>
       <FontFamily x:Key="Code">Cascadia Mono, Consolas, Menlo, monospace</FontFamily>
+      <!-- The width of the Connection detail and the Settings section. It does not change with the content. -->
+      <x:Double x:Key="ContentWidth">860</x:Double>
       <Color x:Key="SystemAccentColor">#2F5FC4</Color>
       <!-- A pattern notice on Setup and Validate: the file pattern or Include subfolders changed since the last Execution (US-2). -->
       <DataTemplate x:Key="PatternNotice" x:DataType="x:String">

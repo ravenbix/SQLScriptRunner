@@ -8,7 +8,7 @@
     <Style Selector="Grid.setting"><Setter Property="Margin" Value="0,10" /></Style>
   </UserControl.Styles>
   <ScrollViewer>
-    <StackPanel Margin="28,20" Width="720" HorizontalAlignment="Left" Spacing="12">
+    <StackPanel Margin="28,20" Width="{StaticResource ContentWidth}" HorizontalAlignment="Left" Spacing="12">
       <TextBlock Classes="h1" Text="Settings" />
       <!-- Save bar -->
       <Border Classes="savebar" Classes.dirty="{Binding IsDirty}">
