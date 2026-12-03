@@ -129,6 +129,45 @@ public sealed class ResumeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_script_whose_finish_fails_to_save_ends_failed_with_the_error_and_resume_runs_it_again()
+    {
+        workspace.Script("a.sql", "select 'a'");
+        workspace.Script("b.sql", "select 'b'");
+        var (runner, job) = DevJob(threads: 2);
+        var prompts = new FakePassPrompts();
+        var (bRunning, locked) = (new TaskCompletionSource(), new TaskCompletionSource());
+        // The SQLite file is read-only from the end of a's batch until a's finish failed to save, while b runs.
+        target.WhileRunning = async sql =>
+        {
+            if (sql == "select 'a'")
+            {
+                await bRunning.Task;
+                File.SetAttributes(workspace.DatabasePath, FileAttributes.ReadOnly);
+                locked.SetResult();
+                return;
+            }
+            bRunning.SetResult();
+            await locked.Task;
+            while (prompts.Pass.Messages("a.sql") is not null) await Task.Delay(10);
+            File.SetAttributes(workspace.DatabasePath, FileAttributes.Normal);
+        };
+
+        await Assert.ThrowsAnyAsync<Exception>(() => prompts.Started(runner.Start(job.Id, prompts)).Completion);
+
+        var ended = runner.LastExecution(job.Id)!;
+        Assert.Equal([ScriptStatus.Failed, ScriptStatus.Succeeded], ended.Scripts.Select(s => s.Status));
+        Assert.Contains("readonly", ended.Scripts[0].Error);
+        Assert.Equal(ExecutionResult.Failed, ended.Result);
+
+        target.WhileRunning = _ => Task.CompletedTask;
+        target.Executed.Clear();
+        var resumed = await runner.Resume(ended.Id, new FakePassPrompts()).Completion;
+
+        Assert.Equal(["select 'a'"], target.Executed.Select(e => e.Sql));
+        Assert.Equal(ExecutionResult.Succeeded, resumed!.Result);
+    }
+
+    [Fact]
     public async Task Resume_is_refused_on_an_execution_that_is_not_the_most_recent_or_has_nothing_to_rerun()
     {
         workspace.Script("a.sql", "select 'a'");
