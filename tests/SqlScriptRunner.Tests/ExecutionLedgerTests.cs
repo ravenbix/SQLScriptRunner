@@ -268,6 +268,24 @@ public sealed class ExecutionLedgerTests : IDisposable
     }
 
     [Fact]
+    public void A_pass_cancelled_after_its_last_script_started_keeps_the_jobs_error_even_when_it_succeeds()
+    {
+        var first = Begin(null, null, "a.sql");
+        first.Start(0);
+        first.Finish(0, "", (FailReason.Error, "Deploy check failed"));
+        var execution = first.End();
+
+        var resume = Ledger().Begin(execution, [0], Pass(PassKind.Resume), null);
+        resume.Start(0);
+        resume.CancelQueued(); // nothing is left Queued: the Script finishes
+        resume.Finish(0, "", null);
+        var ended = resume.End();
+
+        Assert.Equal(ExecutionResult.Succeeded, ended.Result);
+        Assert.Equal("Pass 1 of Execution 1 failed: 1 Script failed. First: a.sql", store.LastError(job.Id));
+    }
+
+    [Fact]
     public void End_interrupted_fails_running_scripts_cancels_queued_ones_ends_the_pass_and_warns()
     {
         var record = Begin(null, null, "a.sql", "b.sql", "c.sql");
