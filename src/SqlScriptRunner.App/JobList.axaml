@@ -8,10 +8,10 @@
     <StackPanel DockPanel.Dock="Top" Margin="14,16,14,6" Spacing="10">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <TextBlock Classes="h2" FontSize="17" Text="Jobs" />
+          <TextBlock Classes="h2" Text="Jobs" />
           <TextBlock Classes="muted" Text="{Binding JobCountText}" VerticalAlignment="Center" />
         </StackPanel>
-        <Button Grid.Column="1" Classes="primary" Content="Add Job…" Command="{Binding AddJobCommand}"
+        <Button Grid.Column="1" Content="Add Job…" Command="{Binding AddJobCommand}"
                 ToolTip.Tip="{Binding Source='Add a Job in its own dialog. The selected Job does not change.', Converter={x:Static local:Shortcuts.Tip}, ConverterParameter=Ctrl+N}" />
       </Grid>
       <TextBox Text="{Binding JobSearch}" PlaceholderText="Search name, database, Connection" AutomationProperties.Name="Search Jobs"

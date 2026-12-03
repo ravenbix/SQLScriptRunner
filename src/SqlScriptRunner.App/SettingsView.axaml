@@ -11,7 +11,6 @@
       <Border Classes="savebar" Classes.dirty="{Binding IsDirty}">
         <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
           <Ellipse Classes="dot" Tag="Dirty" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
-          <Ellipse Classes="dot" Tag="Succeeded" IsVisible="{Binding !IsDirty}" ToolTip.Tip="All changes saved" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
             <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
             <TextBlock Classes="muted" Text="Every Job uses only saved values." IsVisible="{Binding IsDirty}" />

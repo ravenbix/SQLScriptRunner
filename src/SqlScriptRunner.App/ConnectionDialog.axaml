@@ -42,11 +42,12 @@
                   ToolTip.Tip="Accept a certificate that is not trusted, for example a self-signed one on local Docker. Off by default." />
         <StackPanel Orientation="Horizontal" Spacing="10">
           <Button Content="Test Connection" Click="OnTest" ToolTip.Tip="Connect with the values on screen, including the password" />
-          <TextBlock x:Name="TestResult" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="440" />
+          <Ellipse x:Name="TestDot" Classes="dot" IsVisible="False" ToolTip.Tip="The result of the last test" />
+          <TextBlock x:Name="TestResult" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="440" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
       </StackPanel>
     </Border>
-    <Border Classes="notice error" x:Name="Problem" IsVisible="False">
+    <Border Classes="notice error" x:Name="Problem" IsVisible="False" AutomationProperties.LiveSetting="Assertive">
       <TextBlock x:Name="ProblemText" TextWrapping="Wrap" />
     </Border>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">

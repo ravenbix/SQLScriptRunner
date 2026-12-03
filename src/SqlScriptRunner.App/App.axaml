@@ -68,7 +68,7 @@
           <SolidColorBrush x:Key="SucceededSig" Color="#2E8B57" />
           <SolidColorBrush x:Key="EarlierInk" Color="#2E6B4B" />
           <SolidColorBrush x:Key="EarlierBg" Color="#EFF6F2" />
-          <SolidColorBrush x:Key="EarlierSig" Color="#6A9A7E" />
+          <SolidColorBrush x:Key="EarlierSig" Color="#20653F" />
           <SolidColorBrush x:Key="FailedInk" Color="#A12A1A" />
           <SolidColorBrush x:Key="FailedBg" Color="#FBE6E2" />
           <SolidColorBrush x:Key="FailedSig" Color="#D1432F" />
@@ -113,7 +113,7 @@
           <SolidColorBrush x:Key="SucceededSig" Color="#3FA56B" />
           <SolidColorBrush x:Key="EarlierInk" Color="#8CC3A3" />
           <SolidColorBrush x:Key="EarlierBg" Color="#16271F" />
-          <SolidColorBrush x:Key="EarlierSig" Color="#567D66" />
+          <SolidColorBrush x:Key="EarlierSig" Color="#3B7C57" />
           <SolidColorBrush x:Key="FailedInk" Color="#F5B3A7" />
           <SolidColorBrush x:Key="FailedBg" Color="#3D1A15" />
           <SolidColorBrush x:Key="FailedSig" Color="#EC6A54" />
