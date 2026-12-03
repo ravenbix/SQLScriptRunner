@@ -11,7 +11,7 @@
           <!-- The window icon uses the same strokes (Logo.cs) -->
           <Viewbox Width="24" Height="24">
             <Canvas Width="24" Height="24">
-              <Path Stroke="White" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="{x:Static local:Logo.Geometry}" />
+              <Path Stroke="{StaticResource HeaderInk}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="{x:Static local:Logo.Geometry}" />
             </Canvas>
           </Viewbox>
           <TextBlock Text="SQL Script Runner" FontFamily="{StaticResource Display}" FontSize="18" FontWeight="SemiBold"

@@ -144,24 +144,7 @@
   <Style Selector="ListBoxItem:selected Border.pill[Tag=Failed], ListBoxItem:selected Border.pill[Tag=Invalid]"><Setter Property="BorderBrush" Value="{DynamicResource FailedInk}" /></Style>
   <Style Selector="ListBoxItem:selected Border.pill[Tag=Cancelled], ListBoxItem:selected Border.pill[Tag=Warning]"><Setter Property="BorderBrush" Value="{DynamicResource CancelledInk}" /></Style>
 
-  <!-- Signal: run-strip cells and dots -->
-  <Style Selector="Border.cell">
-    <Setter Property="Width" Value="10" />
-    <Setter Property="Height" Value="16" />
-    <Setter Property="Margin" Value="0,0,2,3" />
-    <Setter Property="CornerRadius" Value="2" />
-    <Setter Property="Cursor" Value="Hand" />
-  </Style>
-  <Style Selector="Border.cell.sel">
-    <Setter Property="BorderBrush" Value="{DynamicResource Ink}" />
-    <Setter Property="BorderThickness" Value="2" />
-  </Style>
-  <Style Selector="Border.cell[Tag=Queued]"><Setter Property="Background" Value="{DynamicResource QueuedSig}" /></Style>
-  <Style Selector="Border.cell[Tag=Running]"><Setter Property="Background" Value="{DynamicResource RunningSig}" /></Style>
-  <Style Selector="Border.cell[Tag=Succeeded]"><Setter Property="Background" Value="{DynamicResource SucceededSig}" /></Style>
-  <Style Selector="Border.cell[Tag=Earlier]"><Setter Property="Background" Value="{DynamicResource EarlierSig}" /></Style>
-  <Style Selector="Border.cell[Tag=Failed]"><Setter Property="Background" Value="{DynamicResource FailedSig}" /></Style>
-  <Style Selector="Border.cell[Tag=Cancelled]"><Setter Property="Background" Value="{DynamicResource CancelledSig}" /></Style>
+  <!-- Signal: dots -->
   <Style Selector="Ellipse.dot"><Setter Property="Width" Value="8" /><Setter Property="Height" Value="8" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
   <Style Selector="Ellipse.dot[Tag=Queued], Ellipse.dot[Tag=Never]"><Setter Property="Fill" Value="{DynamicResource QueuedSig}" /></Style>
   <Style Selector="Ellipse.dot[Tag=Running]"><Setter Property="Fill" Value="{DynamicResource RunningSig}" /></Style>
@@ -169,6 +152,11 @@
   <Style Selector="Ellipse.dot[Tag=Earlier]"><Setter Property="Fill" Value="{DynamicResource EarlierSig}" /></Style>
   <Style Selector="Ellipse.dot[Tag=Failed]"><Setter Property="Fill" Value="{DynamicResource FailedSig}" /></Style>
   <Style Selector="Ellipse.dot[Tag=Cancelled], Ellipse.dot[Tag=Warning]"><Setter Property="Fill" Value="{DynamicResource CancelledSig}" /></Style>
+  <Style Selector="Ellipse.dot[Tag=Dirty]"><Setter Property="Fill" Value="{DynamicResource Dirty}" /></Style>
+
+  <!-- Forms: a field (label over control) and a setting row -->
+  <Style Selector="StackPanel.fld"><Setter Property="Spacing" Value="4" /></Style>
+  <Style Selector="Grid.setting"><Setter Property="Margin" Value="0,10" /></Style>
 
   <!-- Buttons -->
   <Style Selector="Button.primary">
@@ -228,7 +216,7 @@
   </Style>
   <Style Selector="Button.nav.current">
     <Setter Property="Foreground" Value="{StaticResource HeaderInk}" />
-    <Setter Property="BorderBrush" Value="#8FB0F2" />
+    <Setter Property="BorderBrush" Value="{StaticResource HeaderAccent}" />
   </Style>
   <Style Selector="Button.onheader">
     <Setter Property="Background" Value="Transparent" />
@@ -238,7 +226,7 @@
   </Style>
   <Style Selector="Button.onheader:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="#6F8296" />
+    <Setter Property="Foreground" Value="{StaticResource HeaderMuted}" />
     <Setter Property="BorderBrush" Value="{StaticResource HeaderLine}" />
   </Style>
 

@@ -25,6 +25,8 @@
       <SolidColorBrush x:Key="HeaderInk" Color="#FFFFFF" />
       <SolidColorBrush x:Key="HeaderSoft" Color="#AFC0D2" />
       <SolidColorBrush x:Key="HeaderLine" Color="#33475C" />
+      <SolidColorBrush x:Key="HeaderAccent" Color="#8FB0F2" />
+      <SolidColorBrush x:Key="HeaderMuted" Color="#6F8296" />
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="Ground" Color="#F2F4F6" />
@@ -51,6 +53,8 @@
           <SolidColorBrush x:Key="InfoInk" Color="#1F3F82" />
           <SolidColorBrush x:Key="NewInk" Color="#6A3FC0" />
           <SolidColorBrush x:Key="NewBg" Color="#EFE8FB" />
+          <!-- The unsaved-changes dot: ink, not a status colour -->
+          <SolidColorBrush x:Key="Dirty" Color="#34404C" />
           <!-- Status: pill ink, pill ground, solid signal -->
           <SolidColorBrush x:Key="QueuedInk" Color="#4B5563" />
           <SolidColorBrush x:Key="QueuedBg" Color="#E7EBEF" />
@@ -96,6 +100,7 @@
           <SolidColorBrush x:Key="InfoInk" Color="#C3D3F5" />
           <SolidColorBrush x:Key="NewInk" Color="#C7B2F5" />
           <SolidColorBrush x:Key="NewBg" Color="#2D2346" />
+          <SolidColorBrush x:Key="Dirty" Color="#C8D0D9" />
           <SolidColorBrush x:Key="QueuedInk" Color="#C3CBD4" />
           <SolidColorBrush x:Key="QueuedBg" Color="#2A333E" />
           <SolidColorBrush x:Key="QueuedSig" Color="#6E7C8C" />
