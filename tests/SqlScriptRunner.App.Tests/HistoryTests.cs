@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using SqlScriptRunner.Core;
 using SqlScriptRunner.Tests.Fakes;
 
@@ -204,6 +205,26 @@ public sealed class HistoryTests : IDisposable
         Assert.Equal(1 + 5, lines.Length); // three Scripts, two of them in two Passes
         Assert.StartsWith("Job,Server,", lines[0]);
         Assert.Equal(screens.Runner.ExportCsv(job.History[2].Execution.Id), File.ReadAllText(file));
+    }
+
+    [AvaloniaFact]
+    public async Task The_export_csv_button_and_its_tooltip_follow_the_selected_execution()
+    {
+        var (viewModel, job) = await ExecutedThreeTimes();
+        viewModel.JobTab = 3;
+        var window = screens.MainWindow(viewModel);
+        var export = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Export CSV…");
+        (bool, string?) State()
+        {
+            Dispatcher.UIThread.RunJobs();
+            return (export.IsEffectivelyEnabled, ToolTip.GetTip(export) as string);
+        }
+
+        job.SelectedHistory = null;
+        Assert.Equal((false, "Unavailable: select an Execution."), State());
+
+        job.SelectedHistory = job.History[2];
+        Assert.Equal((true, "Export every Pass and Attempt of this Execution to a CSV file, to share it."), State());
     }
 
     [AvaloniaFact]

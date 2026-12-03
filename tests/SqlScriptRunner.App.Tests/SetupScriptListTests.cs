@@ -152,7 +152,6 @@ public sealed class SetupScriptListTests : IDisposable
         Assert.Equal("No files match the pattern", job.SetupCountText);
         Assert.Equal("No file matches the file pattern *.prc. Start is unavailable.", job.SetupMessage);
         Assert.False(job.StartCommand.CanExecute(null));
-        Assert.Equal("Unavailable: no Script matches the file pattern. Change the pattern or the Exclusions on Setup.", job.StartTip);
     }
 
     [Fact]

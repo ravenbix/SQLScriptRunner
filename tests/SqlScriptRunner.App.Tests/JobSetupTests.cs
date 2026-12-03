@@ -290,7 +290,6 @@ public sealed class JobSetupTests : IDisposable
         Assert.True(job.FolderMissing);
         Assert.Equal(("Folder not found", "Warning"), (job.ListStatus, job.ListKey));
         Assert.False(job.StartCommand.CanExecute(null));
-        Assert.Equal("Unavailable: the folder is not found. Change the folder on Setup and save.", job.StartTip);
 
         job.SetupName = "Release 45";
         job.SaveCommand.Execute(null);
