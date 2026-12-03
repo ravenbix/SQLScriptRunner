@@ -60,6 +60,14 @@ _Avoid_: Try, retry
 **Script status**:
 Queued, Running, Succeeded, Failed or Cancelled. Succeeded, Failed and Cancelled are final.
 
+**Succeeded earlier**:
+The mark on a **Script** that succeeded in an earlier **Pass** of the same **Execution** and did not run in this Pass. It is not a **Script status**: the Script's status stays Succeeded.
+_Avoid_: Skipped, Succeeded*
+
+**Error to review**:
+The mark on a **Job** whose most recent **Pass** error the user has not dismissed.
+_Avoid_: Unread error, alert
+
 **New**:
 The mark on a file that is in a **Job**'s script list now but was not in its most recent **Execution**'s script list.
 _Avoid_: Added
