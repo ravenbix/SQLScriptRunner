@@ -224,4 +224,26 @@ public sealed class ManageJobsTests : IDisposable
 
         Assert.Equal("Pass 1 of Execution 1 failed: 1 Script failed. First: 01_tables.sql", job.LastError);
     }
+
+    [AvaloniaFact]
+    public async Task A_later_pass_that_leaves_its_execution_succeeded_removes_the_error_banner_and_the_mark()
+    {
+        screens.Target.BatchError = _ => "Invalid object name 'missing'.";
+        var viewModel = ViewModel();
+        var window = screens.MainWindow(viewModel);
+        viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // the window set the Sign in dialog
+        var job = viewModel.SelectedJob!;
+        await job.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        Border[] Shown() => window.GetVisualDescendants().OfType<Border>()
+            .Where(b => b.IsEffectivelyVisible && (b.Classes.Contains("error") || b.Child is TextBlock { Text: "Error to review" })).ToArray();
+        Assert.Equal(2, Shown().Length);
+
+        screens.Target.BatchError = _ => null;
+        await job.StartCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Null(job.LastError);
+        Assert.Empty(Shown());
+    }
 }
