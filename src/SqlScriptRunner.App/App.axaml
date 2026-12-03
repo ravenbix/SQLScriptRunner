@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SqlScriptRunner.App"
              x:Class="SqlScriptRunner.App.App"
              RequestedThemeVariant="Default">
   <!-- Design tokens. Signal colours mean status only. The header stays slate navy in both themes. -->
@@ -15,6 +16,10 @@
         <Border Classes="notice info" Margin="0,0,0,4" ToolTip.Tip="New marks show the files that this change adds">
           <TextBlock TextWrapping="Wrap" Text="{Binding}" />
         </Border>
+      </DataTemplate>
+      <!-- A chip of a filter bar on Setup, Execution and Validate: the filter and how many items it shows. -->
+      <DataTemplate x:Key="FilterChip" x:DataType="local:FilterChip">
+        <Button Classes="chip" Classes.on="{Binding IsOn}" Content="{Binding Text}" Command="{Binding ShowCommand}" ToolTip.Tip="{Binding Tip}" />
       </DataTemplate>
       <SolidColorBrush x:Key="Header" Color="#1B2A3A" />
       <SolidColorBrush x:Key="HeaderInk" Color="#FFFFFF" />

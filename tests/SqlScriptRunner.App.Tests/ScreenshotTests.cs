@@ -589,12 +589,12 @@ public sealed class ScreenshotTests : IDisposable
         job.SetupPattern = "*.sql;*.prc";
         job.SaveCommand.Execute(null);
 
-        Assert.Equal("New 2", job.NewFilterText);
+        Assert.Equal("New 2", job.SetupBar.Chips[1].Text);
         Assert.True(File.Exists(Screens.Png(window, "setup-new-marks")));
         viewModel.JobTab = MainViewModel.ValidateTab;
         await job.ValidateCommand.ExecuteAsync(null);
 
-        Assert.Equal("New 2", job.ValidationNewText);
+        Assert.Equal("New 2", job.ValidationBar.Chips[3].Text);
         Assert.Single(job.ValidatePatternNotices);
         Assert.True(File.Exists(Screens.Png(window, "validate-new-marks")));
     }

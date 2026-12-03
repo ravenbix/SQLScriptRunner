@@ -24,6 +24,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     public JobItem(Job job, Connection connection, Execution? execution, MainViewModel owner)
     {
         (Job, Connection, this.owner) = (job, connection, owner);
+        SetupBar.Items = SetupFiles;
         SetupSettings = new(() => owner.GlobalDefaults, () => SetupConnection?.Overrides ?? Overrides.None, "Job");
         SetupSettings.PropertyChanged += (_, e) =>
         {
@@ -211,29 +212,14 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     /// <summary>Every file that matches the pattern on the form, Exclusions included.</summary>
     public ObservableCollection<SetupFileItem> SetupFiles { get; } = [];
 
-    /// <summary>The files the chosen filter shows.</summary>
-    public IReadOnlyList<SetupFileItem> VisibleSetupFiles => SetupFilter switch
-    {
-        "New" => SetupFiles.Where(f => f.IsNew).ToList(),
-        "Excluded" => SetupFiles.Where(f => f.IsExcluded).ToList(),
-        _ => SetupFiles,
-    };
-
-    /// <summary>All, New or Excluded.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleSetupFiles), nameof(FilterSetupAll), nameof(FilterSetupNew), nameof(FilterSetupExcluded))]
-    public partial string SetupFilter { get; private set; } = "All";
-
-    public bool FilterSetupAll => SetupFilter == "All";
-    public bool FilterSetupNew => SetupFilter == "New";
-    public bool FilterSetupExcluded => SetupFilter == "Excluded";
+    /// <summary>The filters over <see cref="SetupFiles"/>.</summary>
+    public FilterBar<SetupFileItem, SetupFilter> SetupBar { get; } = new((file, filter) => filter == SetupFilter.New ? file.IsNew : file.IsExcluded,
+        (SetupFilter.All, "Show every file that matches the pattern"),
+        (SetupFilter.New, "Show the Scripts that were not in the script list of the most recent Execution"),
+        (SetupFilter.Excluded, "Show the files that match the pattern but that this Job must not run"));
 
     public string SetupCountText => SetupFiles.Count == 0 ? "No files match the pattern"
         : SetupFiles.Count(f => f.IsIncluded) is var n && n == 1 ? "1 Script in run order" : $"{n} Scripts in run order";
-
-    public string AllFilterText => $"All {SetupFiles.Count}";
-    public string ExcludedFilterText => $"Excluded {SetupFiles.Count(f => f.IsExcluded)}";
-    public string NewFilterText => $"New {SetupFiles.Count(f => f.IsNew)}";
 
     /// <summary>How the pattern and Include subfolders on the form differ from what the most recent Execution used.</summary>
     public IReadOnlyList<string> SetupPatternNotices => ScriptRunner.PatternNotices(Draft(), current);
@@ -245,9 +231,6 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     public bool PatternNamesFolder => ScriptRunner.PatternNamesFolderWithoutSubfolders(Draft());
 
     private bool HasScripts => SetupFiles.Any(f => f.IsIncluded);
-
-    [RelayCommand]
-    private void ShowSetupFiles(string filter) => SetupFilter = filter;
 
     private void ShowFiles()
     {
@@ -286,9 +269,8 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         SetupMessage = error ?? (FolderMissing || HasScripts ? null
             : SetupFiles.Count == 0 ? $"No file matches the file pattern {SetupPattern.Trim()}. Start is unavailable."
             : "Every matching file is excluded. Start is unavailable.");
-        foreach (var name in new[] { nameof(VisibleSetupFiles), nameof(SetupCountText), nameof(AllFilterText), nameof(ExcludedFilterText),
-                     nameof(NewFilterText), nameof(SetupPatternNotices), nameof(PatternNamesFolder) })
-            OnPropertyChanged(name);
+        SetupBar.Refresh();
+        foreach (var name in new[] { nameof(SetupCountText), nameof(SetupPatternNotices), nameof(PatternNamesFolder) }) OnPropertyChanged(name);
         NotifyActions();
     }
 
@@ -306,8 +288,9 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     /// one pass; 500 single adds block the UI thread for seconds.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleScripts))]
     public partial IReadOnlyList<ScriptItem> Scripts { get; private set; } = [];
+
+    partial void OnScriptsChanged(IReadOnlyList<ScriptItem> value) => ScriptBar.Items = value;
 
     /// <summary>The Pass from Start, Resume or Rerun selected until it ends, including while the password is asked; else null.</summary>
     [ObservableProperty]
@@ -489,11 +472,14 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     /// <summary>Time from the start of the first Pass to now, or to the end of the latest Pass.</summary>
     public string ExecutionTimeText => Execution?.Passes is [var first, ..] ? ScriptItem.Format(End(Execution) - first.StartedAt) : "";
 
-    // Scripts pane filters.
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleScripts), nameof(FilterAll), nameof(FilterRunning), nameof(FilterQueued),
-        nameof(FilterSucceeded), nameof(FilterFailed), nameof(FilterCancelled))]
-    public partial string ScriptFilter { get; set; } = "All";
+    /// <summary>The Scripts pane filters over <see cref="Scripts"/>.</summary>
+    public FilterBar<ScriptItem, ScriptFilter> ScriptBar { get; } = new((script, filter) => script.Script.Status == (ScriptStatus)filter,
+        (ScriptFilter.All, "Show every Script in run order"),
+        (ScriptFilter.Running, "Show only Running Scripts"),
+        (ScriptFilter.Queued, "Show only Queued Scripts"),
+        (ScriptFilter.Succeeded, "Show only Succeeded Scripts"),
+        (ScriptFilter.Failed, "Show only Failed Scripts"),
+        (ScriptFilter.Cancelled, "Show only Cancelled Scripts"));
 
     /// <summary>
     /// The Script that the Selected Script pane shows. It stays selected when a filter hides it, for example when a Queued Script
@@ -512,7 +498,7 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
     /// <summary>Selects a Script from the Script strip. When the filter hides it, the filter goes back to All.</summary>
     public void SelectScript(ScriptItem script)
     {
-        if (!FilterAll && ScriptFilter != $"{script.Script.Status}") ScriptFilter = "All";
+        if (!ScriptBar.Shows(script)) ScriptBar.Value = ScriptFilter.All;
         SelectedScript = script;
     }
 
@@ -522,25 +508,6 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         if (SelectedScript is { Script.Status: ScriptStatus.Running } script && Pass?.Messages(script.Script.Path) is { } messages)
             script.Messages = messages;
     }
-
-    public IEnumerable<ScriptItem> VisibleScripts => ScriptFilter == "All" ? Scripts : Scripts.Where(s => $"{s.Script.Status}" == ScriptFilter).ToList();
-
-    public bool FilterAll => ScriptFilter == "All";
-    public bool FilterRunning => ScriptFilter == nameof(ScriptStatus.Running);
-    public bool FilterQueued => ScriptFilter == nameof(ScriptStatus.Queued);
-    public bool FilterSucceeded => ScriptFilter == nameof(ScriptStatus.Succeeded);
-    public bool FilterFailed => ScriptFilter == nameof(ScriptStatus.Failed);
-    public bool FilterCancelled => ScriptFilter == "Cancelled";
-
-    public string AllText => $"All {Scripts.Count}";
-    public string RunningText => $"Running {Running}";
-    public string QueuedText => $"Queued {Queued}";
-    public string SucceededText => $"Succeeded {Succeeded}";
-    public string FailedText => $"Failed {Failed}";
-    public string CancelledText => $"Cancelled {Cancelled}";
-
-    [RelayCommand]
-    private void ShowScripts(string status) => ScriptFilter = status;
 
     private bool CanStart() => Actions.Start is null;
 
@@ -682,11 +649,10 @@ public sealed partial class JobItem : SaveBarScreen<Job>, IPassPrompts
         StripVersion++;
         foreach (var name in (string[])[nameof(StripVersion), nameof(Running), nameof(Queued), nameof(Succeeded), nameof(Failed), nameof(Cancelled),
             nameof(Progress), nameof(ProgressPercentText), nameof(ProgressText), nameof(ResultText), nameof(ResultKey), nameof(ListStatus),
-            nameof(PassTimeText), nameof(ExecutionTimeText), nameof(AllText), nameof(RunningText), nameof(QueuedText),
-            nameof(SucceededText), nameof(FailedText), nameof(CancelledText), nameof(StoppingText), nameof(IsStopping), nameof(StoppingKey),
+            nameof(PassTimeText), nameof(ExecutionTimeText), nameof(StoppingText), nameof(IsStopping), nameof(StoppingKey),
             nameof(SummaryText), nameof(HasSummary)])
             OnPropertyChanged(name);
-        if (!FilterAll) OnPropertyChanged(nameof(VisibleScripts));
+        ScriptBar.Refresh();
     }
 
     /// <summary>Now while the Pass runs; else when the last Script of the latest Pass finished.</summary>

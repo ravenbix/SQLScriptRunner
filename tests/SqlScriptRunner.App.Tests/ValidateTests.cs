@@ -30,12 +30,11 @@ public sealed class ValidateTests : IDisposable
         await job.ValidateCommand.ExecuteAsync(null);
 
         Assert.Matches(@"^Validated at \d\d:\d\d:\d\d, with saved values: 2 Valid, 1 Invalid$", job.ValidationSummary);
-        Assert.Equal(["All 3", "Valid 2", "Invalid 1"], [job.ValidationAllText, job.ValidText, job.InvalidText]);
+        Assert.Equal(["All 3", "Valid 2", "Invalid 1"], job.ValidationBar.Chips.Take(3).Select(c => c.Text));
         Assert.Equal([(1, "Valid", null), (2, "Invalid", "Line 1 (batch 1): Incorrect syntax near '2'."), (3, "Valid", null)],
-            job.VisibleValidationScripts.Select(s => (s.Number, s.Status, s.Error)));
-        job.ShowValidationCommand.Execute("Invalid");
-        Assert.Equal([2], job.VisibleValidationScripts.Select(s => s.Number));
-        Assert.True(job.FilterInvalid);
+            job.ValidationBar.Visible.Select(s => (s.Number, s.Status, s.Error)));
+        job.ValidationBar.Value = ValidationFilter.Invalid;
+        Assert.Equal([2], job.ValidationBar.Visible.Select(s => s.Number));
         Assert.Empty(screens.Target.Executed);
         Assert.Null(job.Execution);
     }
@@ -93,7 +92,7 @@ public sealed class ValidateTests : IDisposable
         var job = ViewModel().SelectedJob!;
         screens.Target.ParseError = _ => null;
         await job.ValidateCommand.ExecuteAsync(null);
-        Assert.Equal("New 0", job.ValidationNewText); // nothing is New before the first Execution
+        Assert.Equal("New 0", job.ValidationBar.Chips[3].Text); // nothing is New before the first Execution
         await job.StartCommand.ExecuteAsync(null);
         File.WriteAllText(Path.Combine(job.Job.Folder, "4.sql"), "select 4");
         job.RefreshFolder();
@@ -101,18 +100,18 @@ public sealed class ValidateTests : IDisposable
         job.SaveCommand.Execute(null);
 
         await job.ValidateCommand.ExecuteAsync(null);
-        job.ShowValidationCommand.Execute("New");
+        job.ValidationBar.Value = ValidationFilter.New;
 
-        Assert.Equal(("New 1", true), (job.ValidationNewText, job.FilterValidationNew));
-        Assert.Equal([(4, true)], job.VisibleValidationScripts.Select(s => (s.Number, s.IsNew)));
+        Assert.Equal(("New 1", true), (job.ValidationBar.Chips[3].Text, job.ValidationBar.Chips[3].IsOn));
+        Assert.Equal([(4, true)], job.ValidationBar.Visible.Select(s => (s.Number, s.IsNew)));
         Assert.Equal(["Include subfolders changed since the last Execution (it was on)."], job.ValidatePatternNotices);
         Assert.Equal(["4.sql"], job.SetupFiles.Where(f => f.IsNew).Select(f => f.Path));
 
         await job.StartCommand.ExecuteAsync(null);
 
         Assert.Equal(2, job.Execution!.Number);
-        Assert.Equal("New 0", job.ValidationNewText);
-        Assert.Empty(job.VisibleValidationScripts);
+        Assert.Equal("New 0", job.ValidationBar.Chips[3].Text);
+        Assert.Empty(job.ValidationBar.Visible);
         Assert.Empty(job.ValidatePatternNotices);
         Assert.DoesNotContain(job.SetupFiles, f => f.IsNew);
     }
@@ -130,9 +129,9 @@ public sealed class ValidateTests : IDisposable
         await job.StartCommand.ExecuteAsync(null);
 
         Assert.Equal(1, job.Execution!.Number);
-        Assert.Equal("New 1", job.ValidationNewText);
-        Assert.True(job.ValidationScripts.Single(s => s.IsNew) is { Number: 4, Status: ValidationItem.Invalid });
-        Assert.Equal("New 1", job.NewFilterText);
+        Assert.Equal("New 1", job.ValidationBar.Chips[3].Text);
+        Assert.True(job.ValidationBar.Items.Single(s => s.IsNew) is { Number: 4, Status: ValidationItem.Invalid });
+        Assert.Equal("New 1", job.SetupBar.Chips[1].Text);
     }
 
     private static async Task WaitUntil(Func<bool> condition)

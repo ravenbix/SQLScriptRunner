@@ -48,9 +48,17 @@ public sealed partial class ExecutionView : UserControl
         // binding would not select it again when the Script shows again.
         DataContextChanged += (_, _) =>
         {
-            if (job is not null) job.PropertyChanged -= OnJobChanged;
+            if (job is not null)
+            {
+                job.PropertyChanged -= OnJobChanged;
+                job.ScriptBar.PropertyChanged -= OnJobChanged;
+            }
             job = DataContext as JobItem;
-            if (job is not null) job.PropertyChanged += OnJobChanged;
+            if (job is not null)
+            {
+                job.PropertyChanged += OnJobChanged;
+                job.ScriptBar.PropertyChanged += OnJobChanged;
+            }
             ShowSelection();
         };
         // The Selected Script pane shows the Script selected last; Rerun selected takes them all.
@@ -81,7 +89,7 @@ public sealed partial class ExecutionView : UserControl
 
     private void OnJobChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(JobItem.SelectedScript) or nameof(JobItem.VisibleScripts)) ShowSelection();
+        if (e.PropertyName is nameof(JobItem.SelectedScript) or nameof(JobItem.ScriptBar.Visible)) ShowSelection();
     }
 
     // After the list has its new items. A Script that the filter hides leaves the list without a selection. A Script that is already

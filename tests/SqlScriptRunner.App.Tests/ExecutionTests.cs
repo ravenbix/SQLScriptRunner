@@ -126,21 +126,20 @@ public sealed class ExecutionTests : IDisposable
         await job.StartCommand.ExecuteAsync(null);
 
         Assert.Equal(["All 3", "Running 0", "Queued 0", "Succeeded 1", "Failed 1", "Cancelled 1"],
-            new[] { job.AllText, job.RunningText, job.QueuedText, job.SucceededText, job.FailedText, job.CancelledText });
-        Assert.Equal(3, job.VisibleScripts.Count());
+            job.ScriptBar.Chips.Select(c => c.Text));
+        Assert.Equal(3, job.ScriptBar.Visible.Count());
 
-        job.ShowScriptsCommand.Execute("Failed");
+        job.ScriptBar.Value = ScriptFilter.Failed;
 
-        Assert.Equal(["002.sql"], job.VisibleScripts.Select(s => s.Path));
-        Assert.True(job.FilterFailed);
+        Assert.Equal(["002.sql"], job.ScriptBar.Visible.Select(s => s.Path));
 
-        job.ShowScriptsCommand.Execute("Cancelled");
+        job.ScriptBar.Value = ScriptFilter.Cancelled;
 
-        Assert.Equal(["003.sql"], job.VisibleScripts.Select(s => s.Path));
+        Assert.Equal(["003.sql"], job.ScriptBar.Visible.Select(s => s.Path));
 
-        job.ShowScriptsCommand.Execute("All");
+        job.ScriptBar.Value = ScriptFilter.All;
 
-        Assert.Equal(3, job.VisibleScripts.Count());
+        Assert.Equal(3, job.ScriptBar.Visible.Count());
     }
 
     [AvaloniaFact]
@@ -166,7 +165,7 @@ public sealed class ExecutionTests : IDisposable
         Assert.Equal("Stopping because 001.sql failed…", job.StoppingText);
         Assert.True(job.IsStopping);
         Assert.Equal((1, 0, 0, 1, 2), (job.Running, job.Queued, job.Succeeded, job.Failed, job.Cancelled));
-        Assert.Equal("Cancelled 2", job.CancelledText);
+        Assert.Equal("Cancelled 2", job.ScriptBar.Chips[5].Text);
         Assert.Equal(["Failed", "Running", "Cancelled", "Cancelled"], job.Scripts.Select(s => s.StatusKey));
 
         release.SetResult();
@@ -217,7 +216,7 @@ public sealed class ExecutionTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task The_action_buttons_and_their_tooltips_follow_the_pass()
+    public async Task The_action_buttons_their_tooltips_and_the_filter_chips_follow_the_pass()
     {
         var viewModel = ViewModel(scripts: 2, threads: 1);
         viewModel.JobTab = MainViewModel.ExecutionTab;
@@ -244,6 +243,11 @@ public sealed class ExecutionTests : IDisposable
         release.SetResult();
         await run;
         Assert.Equal((true, startTip, false, "Unavailable: no Pass is in progress."), State());
+        var chips = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("chip")).ToList();
+        Assert.Equal(["All 2", "Running 0", "Queued 0", "Succeeded 2", "Failed 0", "Cancelled 0"], chips.Select(c => c.Content as string));
+        chips[3].Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal([false, false, false, true, false, false], chips.Select(c => c.Classes.Contains("on")));
     }
 
     [AvaloniaFact]
@@ -453,7 +457,7 @@ public sealed class ExecutionTests : IDisposable
         viewModel.AskPassword = _ => Task.FromResult<string?>("pw"); // The window set the Sign in dialog.
         var job = viewModel.SelectedJob!;
         await job.StartCommand.ExecuteAsync(null);
-        job.ShowScriptsCommand.Execute("Failed");
+        job.ScriptBar.Value = ScriptFilter.Failed;
         Dispatcher.UIThread.RunJobs();
         var strip = window.GetVisualDescendants().OfType<ScriptStrip>().Single();
         var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
@@ -465,7 +469,7 @@ public sealed class ExecutionTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
 
-        Assert.True(job.FilterAll);
+        Assert.Equal(ScriptFilter.All, job.ScriptBar.Value);
         Assert.Same(job.Scripts[^1], job.SelectedScript);
         Assert.Same(job.Scripts[^1], list.SelectedItem);
         Assert.NotNull(list.ContainerFromItem(job.Scripts[^1])); // scrolled into view
@@ -482,7 +486,7 @@ public sealed class ExecutionTests : IDisposable
         var job = viewModel.SelectedJob!;
         var start = job.StartCommand.ExecuteAsync(null);
         await WaitUntil(() => job.Running == 1);
-        job.ShowScriptsCommand.Execute("Queued");
+        job.ScriptBar.Value = ScriptFilter.Queued;
         Dispatcher.UIThread.RunJobs();
         var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "ScriptsList");
         list.SelectedItem = job.Scripts[4];
@@ -492,7 +496,7 @@ public sealed class ExecutionTests : IDisposable
         Dispatcher.UIThread.RunJobs();
 
         Assert.Same(job.Scripts[4], job.SelectedScript);
-        job.ShowScriptsCommand.Execute("All");
+        job.ScriptBar.Value = ScriptFilter.All;
         Dispatcher.UIThread.RunJobs();
         Assert.Same(job.Scripts[4], list.SelectedItem);
         release.SetResult();
