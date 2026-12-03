@@ -11,10 +11,10 @@
           <TextBlock Classes="h2" FontSize="17" Text="Jobs" />
           <TextBlock Classes="muted" Text="{Binding JobCountText}" VerticalAlignment="Center" />
         </StackPanel>
-        <Button Grid.Column="1" Classes="primary" Content="Add job…" Command="{Binding AddJobCommand}"
+        <Button Grid.Column="1" Classes="primary" Content="Add Job…" Command="{Binding AddJobCommand}"
                 ToolTip.Tip="Add a Job in its own dialog. The selected Job does not change." />
       </Grid>
-      <TextBox Text="{Binding JobSearch}" PlaceholderText="Search name, database or Connection" AutomationProperties.Name="Search jobs"
+      <TextBox Text="{Binding JobSearch}" PlaceholderText="Search name, database, Connection" AutomationProperties.Name="Search jobs"
                ToolTip.Tip="Show only the Jobs whose name, database or Connection contains this text. Case is ignored." />
       <TextBlock Classes="label" Text="Most recent activity first" />
     </StackPanel>

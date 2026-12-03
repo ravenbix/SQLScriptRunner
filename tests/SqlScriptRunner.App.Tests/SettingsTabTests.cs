@@ -104,7 +104,7 @@ public sealed class SettingsTabTests : IDisposable
 
         threads.Value = 8;
 
-        Assert.Equal(("Overridden", true, "Use global default (4)"), (threads.Source, threads.Overridden, threads.FallbackText));
+        Assert.Equal(("Overridden", true, "Use Global default (4)"), (threads.Source, threads.Overridden, threads.FallbackText));
         Assert.True(connection.IsDirty);
         connection.SaveCommand.Execute(null);
         Assert.Equal(new Overrides(Threads: 8), runner.Connections().Single().Overrides);
@@ -122,7 +122,7 @@ public sealed class SettingsTabTests : IDisposable
         var job = ViewModel().SelectedJob!;
         var settings = job.SetupSettings;
 
-        Assert.Equal(("From connection", "Use connection (8)"), (settings.Threads.Source, settings.Threads.FallbackText));
+        Assert.Equal(("From connection", "Use Connection (8)"), (settings.Threads.Source, settings.Threads.FallbackText));
         Assert.Equal("Global default", settings.StopOnFailure.Source);
         Assert.Equal("8 threads, stop on first failure on, validate before running on", settings.Summary);
         Assert.False(settings.HasOverrides);
@@ -132,7 +132,7 @@ public sealed class SettingsTabTests : IDisposable
 
         Assert.Equal("2 threads, stop on first failure off, validate before running on", settings.Summary);
         Assert.Equal("2 overrides", settings.OverrideCountText);
-        Assert.Equal("Use global default (on)", settings.StopOnFailure.FallbackText);
+        Assert.Equal("Use Global default (on)", settings.StopOnFailure.FallbackText);
         Assert.True(job.IsDirty);
         settings.RemoveAllCommand.Execute(null);
 
@@ -151,7 +151,7 @@ public sealed class SettingsTabTests : IDisposable
         viewModel.SettingsTab.SaveCommand.Execute(null);
 
         Assert.Equal(12m, job.SetupSettings.Threads.Value);
-        Assert.Equal("Use global default (12)", viewModel.SelectedConnection!.EditSettings.Threads.FallbackText);
+        Assert.Equal("Use Global default (12)", viewModel.SelectedConnection!.EditSettings.Threads.FallbackText);
     }
 
     [Fact]

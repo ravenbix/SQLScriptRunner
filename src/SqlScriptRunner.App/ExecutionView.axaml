@@ -169,7 +169,7 @@
             <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="16,2,12,6">
               <TextBlock Classes="h2" Text="Messages" VerticalAlignment="Center"
                          ToolTip.Tip="PRINT output, informational messages and row counts, up to 1 MB for each Attempt. Result sets are discarded." />
-              <Button x:Name="CopyButton" Grid.Column="1" Content="Copy" IsEnabled="{Binding HasMessages}" ToolTip.Tip="{Binding CopyTip}" />
+              <Button x:Name="CopyButton" Grid.Column="1" Content="Copy messages" IsEnabled="{Binding HasMessages}" ToolTip.Tip="{Binding CopyTip}" />
             </Grid>
             <Border Grid.Row="3" Classes="band" BorderThickness="0,1,0,0" CornerRadius="0,0,6,6">
               <!-- shortcut: the whole log (up to 1 MB) is one text block, so a very large log lays out slowly; show it as a virtualized line list if users notice. -->

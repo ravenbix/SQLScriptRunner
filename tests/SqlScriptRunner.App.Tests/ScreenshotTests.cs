@@ -654,7 +654,7 @@ public sealed class ScreenshotTests : IDisposable
 
         threads.Value = 8; // as the user types it
 
-        Assert.Equal(("Overridden", "Use global default (4)"),
+        Assert.Equal(("Overridden", "Use Global default (4)"),
             (viewModel.SelectedConnection.EditSettings.Threads.Source, viewModel.SelectedConnection.EditSettings.Threads.FallbackText));
         Assert.True(File.Exists(Screens.Png(window, "connections-settings")));
         viewModel.SelectedConnection.DiscardCommand.Execute(null); // so the window closes without the question

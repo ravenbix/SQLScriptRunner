@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="SqlScriptRunner.App.ConnectionDialog"
-        Title="New connection" Width="640" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+        Title="New Connection" Width="640" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
   <StackPanel Margin="16" Spacing="12">
     <Border Classes="pane" Padding="16,14">
       <StackPanel Spacing="12">
@@ -13,7 +13,7 @@
         <Grid ColumnDefinitions="*,12,*">
           <StackPanel Classes="fld">
             <TextBlock x:Name="ServerLabel" Classes="label" Text="Server" />
-            <TextBox x:Name="Server" AutomationProperties.LabeledBy="{Binding #ServerLabel}" FontFamily="{StaticResource Code}" PlaceholderText="host, host\instance or host,port" />
+            <TextBox x:Name="Server" AutomationProperties.LabeledBy="{Binding #ServerLabel}" FontFamily="{StaticResource Code}" PlaceholderText="host\instance or host,port" />
           </StackPanel>
           <StackPanel Grid.Column="2" Classes="fld">
             <TextBlock x:Name="DefaultDatabaseLabel" Classes="label" Text="Default database" />
@@ -41,7 +41,7 @@
         <CheckBox x:Name="TrustServerCertificate" Content="Trust server certificate"
                   ToolTip.Tip="Accept a certificate that is not trusted, for example a self-signed one on local Docker. Off by default." />
         <StackPanel Orientation="Horizontal" Spacing="10">
-          <Button Content="Test connection" Click="OnTest" ToolTip.Tip="Connect with the values on screen, including the password" />
+          <Button Content="Test Connection" Click="OnTest" ToolTip.Tip="Connect with the values on screen, including the password" />
           <TextBlock x:Name="TestResult" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="440" />
         </StackPanel>
       </StackPanel>
@@ -50,7 +50,7 @@
       <TextBlock x:Name="ProblemText" TextWrapping="Wrap" />
     </Border>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Add connection" Classes="primary" IsDefault="True" Click="OnAdd"
+      <Button Content="Add Connection" Classes="primary" IsDefault="True" Click="OnAdd"
               ToolTip.Tip="Add the Connection. A name, a server and a login are required." />
       <Button Content="Cancel" IsCancel="True" Click="OnCancel" ToolTip.Tip="Close without adding a Connection" />
     </StackPanel>

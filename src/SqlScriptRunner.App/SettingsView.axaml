@@ -79,7 +79,7 @@
         <StackPanel Spacing="6">
           <TextBlock Classes="h2" Text="Set elsewhere" />
           <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Include subfolders is set on each Job. The sign-in is set on each Connection. Neither has a global default." />
+                     Text="Include subfolders is set on each Job. The sign-in is set on each Connection. Neither has a Global default." />
         </StackPanel>
       </Border>
 
@@ -87,7 +87,8 @@
         <StackPanel Spacing="6">
           <TextBlock Classes="h2" Text="Local data" />
           <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Jobs, Connections, settings and history are stored on this computer, for your user only. Start the app with --data-folder &lt;path&gt; to use another folder." />
+                     Text="Jobs, Connections, settings and history are stored on this computer, for your user only. To use another folder, start the app with:" />
+          <SelectableTextBlock Classes="code" Text="--data-folder &lt;path&gt;" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <Border Classes="band" BorderThickness="1" CornerRadius="4" Padding="10,6">
               <SelectableTextBlock Classes="code" Text="{Binding DatabaseFile}" TextWrapping="Wrap" />

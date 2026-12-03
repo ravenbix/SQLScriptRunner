@@ -97,8 +97,8 @@ public sealed partial class SettingRow<T>(Func<(T Value, OverrideLevel? From)> b
 
     public string Source => Overridden ? "Overridden" : FromConnection ? "From connection" : "Global default";
 
-    /// <summary>The link that removes the Override, with the value it goes back to: "Use connection (8)" or "Use global default (4)".</summary>
-    public string FallbackText => $"{(FromConnection ? "Use connection" : "Use global default")} ({Text(below().Value)})";
+    /// <summary>The link that removes the Override, with the value it goes back to: "Use Connection (8)" or "Use Global default (4)".</summary>
+    public string FallbackText => $"{(FromConnection ? "Use Connection" : "Use Global default")} ({Text(below().Value)})";
 
     public string ResetTip => $"Remove the override on this {level}";
 
