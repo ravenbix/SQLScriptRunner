@@ -2,43 +2,40 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="SqlScriptRunner.App.ConnectionDialog"
         Title="New connection" Width="640" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
-  <Window.Styles>
-    <Style Selector="StackPanel.fld"><Setter Property="Spacing" Value="4" /></Style>
-  </Window.Styles>
   <StackPanel Margin="16" Spacing="12">
     <Border Classes="pane" Padding="16,14">
       <StackPanel Spacing="12">
         <TextBlock Classes="h2" Text="Server and sign-in" />
         <StackPanel Classes="fld">
-          <TextBlock Classes="label" Text="Name" />
-          <TextBox x:Name="ConnectionName" PlaceholderText="For example: SQL01 production" />
+          <TextBlock x:Name="NameLabel" Classes="label" Text="Name" />
+          <TextBox x:Name="ConnectionName" AutomationProperties.LabeledBy="{Binding #NameLabel}" PlaceholderText="For example: SQL01 production" />
         </StackPanel>
         <Grid ColumnDefinitions="*,12,*">
           <StackPanel Classes="fld">
-            <TextBlock Classes="label" Text="Server" />
-            <TextBox x:Name="Server" FontFamily="{StaticResource Code}" PlaceholderText="host, host\instance or host,port" />
+            <TextBlock x:Name="ServerLabel" Classes="label" Text="Server" />
+            <TextBox x:Name="Server" AutomationProperties.LabeledBy="{Binding #ServerLabel}" FontFamily="{StaticResource Code}" PlaceholderText="host, host\instance or host,port" />
           </StackPanel>
           <StackPanel Grid.Column="2" Classes="fld">
-            <TextBlock Classes="label" Text="Default database" />
-            <TextBox x:Name="DefaultDatabase" ToolTip.Tip="Fills the Database of a new Job. Changing it does not change existing Jobs." />
+            <TextBlock x:Name="DefaultDatabaseLabel" Classes="label" Text="Default database" />
+            <TextBox x:Name="DefaultDatabase" AutomationProperties.LabeledBy="{Binding #DefaultDatabaseLabel}" ToolTip.Tip="Fills the Database of a new Job. Changing it does not change existing Jobs." />
           </StackPanel>
         </Grid>
         <Grid ColumnDefinitions="*,12,*">
           <StackPanel Classes="fld">
-            <TextBlock Classes="label" Text="Sign-in method" />
-            <ComboBox x:Name="SignInMethod" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnSignInChanged">
+            <TextBlock x:Name="SignInLabel" Classes="label" Text="Sign-in method" />
+            <ComboBox x:Name="SignInMethod" AutomationProperties.LabeledBy="{Binding #SignInLabel}" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnSignInChanged">
               <ComboBoxItem>SQL login</ComboBoxItem>
               <ComboBoxItem>Windows sign-in</ComboBoxItem>
             </ComboBox>
           </StackPanel>
           <StackPanel Grid.Column="2" Classes="fld" x:Name="LoginField">
-            <TextBlock Classes="label" Text="Login" />
-            <TextBox x:Name="Login" ToolTip.Tip="The SQL login for every Job on this Connection" />
+            <TextBlock x:Name="LoginLabel" Classes="label" Text="Login" />
+            <TextBox x:Name="Login" AutomationProperties.LabeledBy="{Binding #LoginLabel}" ToolTip.Tip="The SQL login for every Job on this Connection" />
           </StackPanel>
         </Grid>
         <StackPanel Classes="fld" x:Name="PasswordField">
-          <TextBlock Classes="label" Text="Password" />
-          <TextBox x:Name="Password" PasswordChar="•" ToolTip.Tip="Used to test the connection. It is saved only when Remember password is ticked." />
+          <TextBlock x:Name="PasswordLabel" Classes="label" Text="Password" />
+          <TextBox x:Name="Password" AutomationProperties.LabeledBy="{Binding #PasswordLabel}" PasswordChar="•" ToolTip.Tip="Used to test the connection. It is saved only when Remember password is ticked." />
           <CheckBox x:Name="Remember" Content="Remember password" />
         </StackPanel>
         <CheckBox x:Name="TrustServerCertificate" Content="Trust server certificate"

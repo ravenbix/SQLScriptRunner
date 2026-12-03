@@ -1,6 +1,12 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
+using Avalonia.Layout;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace SqlScriptRunner.App.Tests;
 
@@ -41,6 +47,58 @@ public sealed class WindowTests : IDisposable
             .GetLogicalDescendants().OfType<Button>().Single(b => b.Content as string == "Yes");
 
         Assert.DoesNotContain("undone", ToolTip.GetTip(yes) as string);
+    }
+
+    [AvaloniaFact]
+    public async Task Every_connection_detail_and_the_settings_section_have_the_same_width()
+    {
+        screens.Runner.AddConnection("Dev", "sql01", "deployer", "AppDb");
+        screens.Runner.AddConnection("SQL02 integrated with a long name", "sql02.corp.local", "", "Sales", signIn: Core.SignIn.Windows);
+        var viewModel = new MainViewModel(screens.Runner);
+        var window = screens.MainWindow(viewModel);
+        await viewModel.GoCommand.ExecuteAsync(Section.Connections);
+
+        double Width(Control view) => ((Control)view.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.IsEffectivelyVisible && s.Content is StackPanel).Content!).Bounds.Width;
+        var widths = new List<double>();
+        foreach (var connection in viewModel.ConnectionItems)
+        {
+            viewModel.SelectedConnection = connection;
+            Dispatcher.UIThread.RunJobs();
+            widths.Add(Width(window.GetVisualDescendants().OfType<ConnectionsView>().Single()));
+        }
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
+        Dispatcher.UIThread.RunJobs();
+        widths.Add(Width(window.GetVisualDescendants().OfType<SettingsView>().Single()));
+
+        Assert.Single(widths.Distinct());
+    }
+
+    [AvaloniaTheory]
+    [InlineData(FontWeight.Normal)]
+    [InlineData(FontWeight.SemiBold)]
+    public void Body_text_is_the_embedded_inter_in_each_weight_the_app_uses(FontWeight weight)
+    {
+        var body = (FontFamily)Application.Current!.FindResource("Body")!;
+
+        Assert.True(FontManager.Current.TryGetGlyphTypeface(new Typeface(body, FontStyle.Normal, weight), out var glyphs));
+        Assert.StartsWith("Inter", glyphs.FamilyName); // the SemiBold file names its family "Inter SemiBold"
+        Assert.Equal(weight, glyphs.Weight);
+    }
+
+    [AvaloniaFact]
+    public async Task The_text_in_each_text_box_and_number_box_is_centred_vertically()
+    {
+        var viewModel = new MainViewModel(screens.Runner);
+        var window = screens.MainWindow(viewModel);
+        await viewModel.GoCommand.ExecuteAsync(Section.Settings);
+        Dispatcher.UIThread.RunJobs();
+        var dialog = screens.Show(new ConnectionDialog(screens.Runner));
+
+        var boxes = window.GetVisualDescendants().Concat(dialog.GetVisualDescendants()).OfType<TemplatedControl>()
+            .Where(c => c is TextBox or NumericUpDown && c.IsEffectivelyVisible).ToList();
+
+        Assert.Contains(boxes, b => b is NumericUpDown);
+        Assert.All(boxes, b => Assert.Equal(VerticalAlignment.Center, b is TextBox t ? t.VerticalContentAlignment : ((NumericUpDown)b).VerticalContentAlignment));
     }
 
     // On the UI thread: disposing Screens touches the dispatcher, and from a test thread that runs before the first AvaloniaFact it

@@ -6,10 +6,12 @@
   <!-- Design tokens. Signal colours mean status only. The header stays slate navy in both themes. -->
   <Application.Resources>
     <ResourceDictionary>
-      <!-- Barlow is embedded (Assets/Fonts), so headings look the same on Windows, macOS and Linux. -->
+      <!-- Barlow and Inter are embedded (Assets/Fonts), so headings and body text look the same on Windows, macOS and Linux. -->
       <FontFamily x:Key="Display">avares://SqlScriptRunner.App/Assets/Fonts#Barlow</FontFamily>
-      <FontFamily x:Key="Body">Segoe UI Variable Text, Segoe UI, Inter, sans-serif</FontFamily>
+      <FontFamily x:Key="Body">avares://SqlScriptRunner.App/Assets/Fonts#Inter</FontFamily>
       <FontFamily x:Key="Code">Cascadia Mono, Consolas, Menlo, monospace</FontFamily>
+      <!-- The width of the Connection detail and the Settings section. It does not change with the content. -->
+      <x:Double x:Key="ContentWidth">860</x:Double>
       <Color x:Key="SystemAccentColor">#2F5FC4</Color>
       <!-- A pattern notice on Setup and Validate: the file pattern or Include subfolders changed since the last Execution (US-2). -->
       <DataTemplate x:Key="PatternNotice" x:DataType="x:String">
@@ -25,6 +27,8 @@
       <SolidColorBrush x:Key="HeaderInk" Color="#FFFFFF" />
       <SolidColorBrush x:Key="HeaderSoft" Color="#AFC0D2" />
       <SolidColorBrush x:Key="HeaderLine" Color="#33475C" />
+      <SolidColorBrush x:Key="HeaderAccent" Color="#8FB0F2" />
+      <SolidColorBrush x:Key="HeaderMuted" Color="#6F8296" />
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="Ground" Color="#F2F4F6" />
@@ -51,10 +55,12 @@
           <SolidColorBrush x:Key="InfoInk" Color="#1F3F82" />
           <SolidColorBrush x:Key="NewInk" Color="#6A3FC0" />
           <SolidColorBrush x:Key="NewBg" Color="#EFE8FB" />
+          <!-- The unsaved-changes dot: ink, not a status colour -->
+          <SolidColorBrush x:Key="Dirty" Color="#34404C" />
           <!-- Status: pill ink, pill ground, solid signal -->
           <SolidColorBrush x:Key="QueuedInk" Color="#4B5563" />
           <SolidColorBrush x:Key="QueuedBg" Color="#E7EBEF" />
-          <SolidColorBrush x:Key="QueuedSig" Color="#B4BDC7" />
+          <SolidColorBrush x:Key="QueuedSig" Color="#8792A0" />
           <SolidColorBrush x:Key="RunningInk" Color="#1D4FA8" />
           <SolidColorBrush x:Key="RunningBg" Color="#E3ECFB" />
           <SolidColorBrush x:Key="RunningSig" Color="#2F6FDB" />
@@ -63,13 +69,13 @@
           <SolidColorBrush x:Key="SucceededSig" Color="#2E8B57" />
           <SolidColorBrush x:Key="EarlierInk" Color="#2E6B4B" />
           <SolidColorBrush x:Key="EarlierBg" Color="#EFF6F2" />
-          <SolidColorBrush x:Key="EarlierSig" Color="#A6D2B8" />
+          <SolidColorBrush x:Key="EarlierSig" Color="#6A9A7E" />
           <SolidColorBrush x:Key="FailedInk" Color="#A12A1A" />
           <SolidColorBrush x:Key="FailedBg" Color="#FBE6E2" />
           <SolidColorBrush x:Key="FailedSig" Color="#D1432F" />
           <SolidColorBrush x:Key="CancelledInk" Color="#835800" />
           <SolidColorBrush x:Key="CancelledBg" Color="#FBF0D9" />
-          <SolidColorBrush x:Key="CancelledSig" Color="#D99A1E" />
+          <SolidColorBrush x:Key="CancelledSig" Color="#BA8215" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="Ground" Color="#141A21" />
@@ -96,9 +102,10 @@
           <SolidColorBrush x:Key="InfoInk" Color="#C3D3F5" />
           <SolidColorBrush x:Key="NewInk" Color="#C7B2F5" />
           <SolidColorBrush x:Key="NewBg" Color="#2D2346" />
+          <SolidColorBrush x:Key="Dirty" Color="#C8D0D9" />
           <SolidColorBrush x:Key="QueuedInk" Color="#C3CBD4" />
           <SolidColorBrush x:Key="QueuedBg" Color="#2A333E" />
-          <SolidColorBrush x:Key="QueuedSig" Color="#4A5664" />
+          <SolidColorBrush x:Key="QueuedSig" Color="#6E7C8C" />
           <SolidColorBrush x:Key="RunningInk" Color="#AFC6F7" />
           <SolidColorBrush x:Key="RunningBg" Color="#1F2D4A" />
           <SolidColorBrush x:Key="RunningSig" Color="#5B8DEB" />
@@ -107,7 +114,7 @@
           <SolidColorBrush x:Key="SucceededSig" Color="#3FA56B" />
           <SolidColorBrush x:Key="EarlierInk" Color="#8CC3A3" />
           <SolidColorBrush x:Key="EarlierBg" Color="#16271F" />
-          <SolidColorBrush x:Key="EarlierSig" Color="#2B5A40" />
+          <SolidColorBrush x:Key="EarlierSig" Color="#567D66" />
           <SolidColorBrush x:Key="FailedInk" Color="#F5B3A7" />
           <SolidColorBrush x:Key="FailedBg" Color="#3D1A15" />
           <SolidColorBrush x:Key="FailedSig" Color="#EC6A54" />

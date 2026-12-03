@@ -5,7 +5,7 @@
              x:Class="SqlScriptRunner.App.HistoryView"
              x:DataType="local:JobItem">
   <DockPanel>
-    <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding HistoryError, Converter={x:Static ObjectConverters.IsNotNull}}">
+    <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding HistoryError, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive">
       <TextBlock Text="{Binding HistoryError}" TextWrapping="Wrap" />
     </Border>
     <Border Classes="pane" Padding="20,18" VerticalAlignment="Top" IsVisible="{Binding !HasHistory}">

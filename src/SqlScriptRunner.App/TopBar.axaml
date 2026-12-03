@@ -11,7 +11,7 @@
           <!-- The window icon uses the same strokes (Logo.cs) -->
           <Viewbox Width="24" Height="24">
             <Canvas Width="24" Height="24">
-              <Path Stroke="White" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="{x:Static local:Logo.Geometry}" />
+              <Path Stroke="{StaticResource HeaderInk}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="{x:Static local:Logo.Geometry}" />
             </Canvas>
           </Viewbox>
           <TextBlock Text="SQL Script Runner" FontFamily="{StaticResource Display}" FontSize="18" FontWeight="SemiBold"
@@ -33,14 +33,14 @@
         </StackPanel>
       </Grid>
     </Border>
-    <Border x:Name="TransferBand" Classes="notice error" CornerRadius="0" BorderThickness="0,0,0,1" Padding="18,8"
+    <Border x:Name="TransferBand" Classes="notice error" AutomationProperties.LiveSetting="Assertive" CornerRadius="0" BorderThickness="0,0,0,1" Padding="18,8"
             IsVisible="{Binding TransferError, Converter={x:Static ObjectConverters.IsNotNull}}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <SelectableTextBlock Text="{Binding TransferError}" TextWrapping="Wrap" VerticalAlignment="Center" />
         <Button Grid.Column="1" Content="Dismiss" Command="{Binding DismissTransferErrorCommand}" ToolTip.Tip="Hide this message" />
       </Grid>
     </Border>
-    <Border x:Name="CrashBand" Classes="notice warn" CornerRadius="0" BorderThickness="0,0,0,1" Padding="18,8"
+    <Border x:Name="CrashBand" Classes="notice warn" AutomationProperties.LiveSetting="Assertive" CornerRadius="0" BorderThickness="0,0,0,1" Padding="18,8"
             IsVisible="{Binding CrashWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <!-- One line; Details shows the whole text -->

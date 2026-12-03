@@ -4,7 +4,8 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Barlow (SIL Open Font License 1.1, see OFL.txt): the DIN-style heading font, the same on every platform. -->
+    <!-- Barlow (SIL Open Font License 1.1, see OFL.txt): the DIN-style heading font, the same on every platform.
+         Inter (SIL Open Font License 1.1, see Inter-OFL.txt): the body font, the same on every platform. -->
     <AvaloniaResource Include="Assets\Fonts\*.ttf" />
   </ItemGroup>
   <ItemGroup>

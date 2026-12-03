@@ -5,11 +5,6 @@
              xmlns:core="using:SqlScriptRunner.Core"
              x:Class="SqlScriptRunner.App.JobsView"
              x:DataType="local:MainViewModel">
-  <UserControl.Styles>
-    <Style Selector="StackPanel.fld">
-      <Setter Property="Spacing" Value="4" />
-    </Style>
-  </UserControl.Styles>
   <Grid ColumnDefinitions="300,*">
     <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <local:JobList />
@@ -25,7 +20,7 @@
                IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
       <!-- Job header -->
       <StackPanel DockPanel.Dock="Top" Spacing="12">
-        <Border Classes="notice error" IsVisible="{Binding HasError}">
+        <Border Classes="notice error" IsVisible="{Binding HasError}" AutomationProperties.LiveSetting="Assertive">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <SelectableTextBlock Text="{Binding LastError}" TextWrapping="Wrap" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="Dismiss" Command="{Binding DismissErrorCommand}"
@@ -47,7 +42,7 @@
             <!-- Save bar -->
             <Border DockPanel.Dock="Top" Classes="savebar" Classes.dirty="{Binding IsDirty}" Margin="0,0,0,12">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-                <Ellipse Classes="dot" Tag="Cancelled" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
+                <Ellipse Classes="dot" Tag="Dirty" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" />
                 <Ellipse Classes="dot" Tag="Succeeded" IsVisible="{Binding !IsDirty}" ToolTip.Tip="All changes saved" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                   <TextBlock Text="{Binding SaveStateText}" FontWeight="SemiBold" />
@@ -57,7 +52,7 @@
                 <Button Grid.Column="3" Classes="primary" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="{Binding SaveTip}" />
               </Grid>
             </Border>
-            <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Border DockPanel.Dock="Top" Classes="notice error" Margin="0,0,0,12" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive">
               <TextBlock Text="{Binding SaveError}" TextWrapping="Wrap" />
             </Border>
             <Grid ColumnDefinitions="440,14,*">
@@ -67,13 +62,13 @@
                   <Border Classes="pane" Padding="16,14">
                     <StackPanel Spacing="12">
                       <StackPanel Classes="fld">
-                        <TextBlock Classes="label" Text="Name" />
-                        <TextBox Text="{Binding SetupName}" ToolTip.Tip="The name of the Job in the job list" />
+                        <TextBlock x:Name="NameLabel" Classes="label" Text="Name" />
+                        <TextBox Text="{Binding SetupName}" AutomationProperties.LabeledBy="{Binding #NameLabel}" ToolTip.Tip="The name of the Job in the job list" />
                       </StackPanel>
                       <Grid ColumnDefinitions="*,12,*">
                         <StackPanel Classes="fld">
-                          <TextBlock Classes="label" Text="Connection" />
-                          <ComboBox HorizontalAlignment="Stretch" SelectedItem="{Binding SetupConnection}"
+                          <TextBlock x:Name="ConnectionLabel" Classes="label" Text="Connection" />
+                          <ComboBox HorizontalAlignment="Stretch" SelectedItem="{Binding SetupConnection}" AutomationProperties.LabeledBy="{Binding #ConnectionLabel}"
                                     ItemsSource="{Binding $parent[local:JobsView].((local:MainViewModel)DataContext).Connections}"
                                     ToolTip.Tip="The server and sign-in. A Job cannot change the sign-in; use another Connection for another login.">
                             <ComboBox.ItemTemplate>
@@ -84,8 +79,8 @@
                           </ComboBox>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Classes="fld">
-                          <TextBlock Classes="label" Text="Database" />
-                          <TextBox Text="{Binding SetupDatabase}" ToolTip.Tip="Filled from the Connection's default database. You can change it." />
+                          <TextBlock x:Name="DatabaseLabel" Classes="label" Text="Database" />
+                          <TextBox Text="{Binding SetupDatabase}" AutomationProperties.LabeledBy="{Binding #DatabaseLabel}" ToolTip.Tip="Filled from the Connection's default database. You can change it." />
                         </StackPanel>
                       </Grid>
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -107,9 +102,9 @@
                   <Border Classes="pane" Padding="16,14">
                     <StackPanel Spacing="12">
                       <StackPanel Classes="fld">
-                        <TextBlock Classes="label" Text="Folder" />
+                        <TextBlock x:Name="FolderLabel" Classes="label" Text="Folder" />
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                          <TextBox Text="{Binding SetupFolder}" FontFamily="{StaticResource Code}"
+                          <TextBox Text="{Binding SetupFolder}" FontFamily="{StaticResource Code}" AutomationProperties.LabeledBy="{Binding #FolderLabel}"
                                    ToolTip.Tip="The folder with the Job's Scripts. It is stored exactly as you enter it." />
                           <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCommand}" ToolTip.Tip="Choose the folder that holds the Scripts" />
                           <Button Grid.Column="2" Content="Refresh" Command="{Binding RefreshFolderCommand}"
@@ -120,8 +115,8 @@
                         <TextBlock TextWrapping="Wrap" Text="Folder not found. Change the folder to make Start available. You can still edit and save this Job." />
                       </Border>
                       <StackPanel Classes="fld">
-                        <TextBlock Classes="label" Text="File pattern" />
-                        <TextBox Text="{Binding SetupPattern}" FontFamily="{StaticResource Code}"
+                        <TextBlock x:Name="PatternLabel" Classes="label" Text="File pattern" />
+                        <TextBox Text="{Binding SetupPattern}" FontFamily="{StaticResource Code}" AutomationProperties.LabeledBy="{Binding #PatternLabel}"
                                  ToolTip.Tip="Use * and ?, which match within one folder level. Separate patterns with ;. Case is ignored." />
                       </StackPanel>
                       <Border Classes="notice warn" IsVisible="{Binding PatternNamesFolder}">
@@ -132,7 +127,7 @@
                           <TextBlock Text="Include subfolders" />
                           <TextBlock Classes="label" Text="Set on this Job only" />
                         </StackPanel>
-                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding SetupIncludeSubfolders}" OnContent="" OffContent="" MinWidth="0"
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding SetupIncludeSubfolders}" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Include subfolders"
                                       ToolTip.Tip="Also run the matching Scripts in the subfolders of the folder" />
                       </Grid>
                     </StackPanel>
@@ -199,6 +194,7 @@
                               <TextBlock Text="Excluded" />
                             </Border>
                             <CheckBox Grid.Column="3" IsChecked="{Binding IsIncluded}" MinHeight="0" Height="20" Padding="0"
+                                      AutomationProperties.Name="{Binding Path, StringFormat='Include {0}'}"
                                       ToolTip.Tip="Clear to exclude this file from the Job without deleting it. Select to include it again." />
                           </Grid>
                         </DataTemplate>
