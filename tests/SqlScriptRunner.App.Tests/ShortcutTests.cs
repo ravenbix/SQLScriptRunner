@@ -1,12 +1,15 @@
+using System.Diagnostics;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace SqlScriptRunner.App.Tests;
 
-/// <summary>#54: keyboard shortcuts for the frequent actions, pressed on the headless window.</summary>
+/// <summary>Keyboard shortcuts for the frequent actions, pressed on the headless window.</summary>
 public sealed class ShortcutTests : IDisposable
 {
     private readonly Screens screens = new();
@@ -148,8 +151,8 @@ public sealed class ShortcutTests : IDisposable
 
         Press(window, PhysicalKey.F, Command);
 
-        var focused = Assert.IsType<Avalonia.Controls.TextBox>(window.FocusManager!.GetFocusedElement());
-        Assert.Equal("Search Jobs", Avalonia.Automation.AutomationProperties.GetName(focused));
+        var focused = Assert.IsType<TextBox>(window.FocusManager!.GetFocusedElement());
+        Assert.Equal("SearchBox", focused.Name);
     }
 
     [AvaloniaFact]
@@ -164,7 +167,7 @@ public sealed class ShortcutTests : IDisposable
             tabs.Add(ViewModel(window).JobTab);
         }
 
-        Assert.Equal([2, 1, 3, 0], tabs);
+        Assert.Equal([MainViewModel.ExecutionTab, MainViewModel.ValidateTab, MainViewModel.HistoryTab, MainViewModel.SetupTab], tabs);
     }
 
     [AvaloniaFact]
@@ -194,23 +197,23 @@ public sealed class ShortcutTests : IDisposable
         var window = Window();
         var viewModel = ViewModel(window);
         var mod = Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers == KeyModifiers.Meta ? "Cmd" : "Ctrl";
-        string Tip(Func<Avalonia.Controls.Control, bool> match)
+        string Tip(Func<Control, bool> match)
         {
             Dispatcher.UIThread.RunJobs();
-            var controls = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<Avalonia.Controls.Control>();
-            return Assert.IsType<string>(Avalonia.Controls.ToolTip.GetTip(controls.First(c => c.IsEffectivelyVisible && match(c))));
+            var controls = window.GetVisualDescendants().OfType<Control>();
+            return Assert.IsType<string>(ToolTip.GetTip(controls.First(c => c.IsEffectivelyVisible && match(c))));
         }
-        static Func<Avalonia.Controls.Control, bool> Named(string content) =>
-            c => c is Avalonia.Controls.ContentControl { Content: string s } && s == content;
+        static Func<Control, bool> Named(string content) =>
+            c => c is ContentControl { Content: string s } && s == content;
         var tips = new List<string>();
         foreach (var header in new[] { "Setup", "Validate", "Execution" })
-            tips.Add(Tip(c => c is Avalonia.Controls.TabItem { Header: string h } && h == header));
-        tips.Add(Tip(c => c is Avalonia.Controls.TabItem { Header: string h } && h.StartsWith("History", StringComparison.Ordinal)));
+            tips.Add(Tip(c => c is TabItem { Header: string h } && h == header));
+        tips.Add(Tip(c => c is TabItem { Header: string h } && h.StartsWith("History", StringComparison.Ordinal)));
         tips.Add(Tip(Named("Save")));
         tips.Add(Tip(Named("Add Job…")));
-        tips.Add(Tip(c => c is Avalonia.Controls.TextBox && Avalonia.Automation.AutomationProperties.GetName(c) == "Search Jobs"));
+        tips.Add(Tip(c => c is TextBox { Name: "SearchBox" }));
         viewModel.JobTab = MainViewModel.ValidateTab;
-        tips.Add(Tip(c => c is Avalonia.Controls.Button { Content: "Validate" }));
+        tips.Add(Tip(c => c is Button { Content: "Validate" }));
         viewModel.JobTab = MainViewModel.ExecutionTab;
         tips.Add(Tip(Named("Start")));
         viewModel.GoCommand.Execute(Section.Connections);
@@ -231,16 +234,16 @@ public sealed class ShortcutTests : IDisposable
         var window = Window();
         ViewModel(window).JobTab = MainViewModel.ExecutionTab;
         Dispatcher.UIThread.RunJobs();
-        var start = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<Avalonia.Controls.Button>()
+        var start = window.GetVisualDescendants().OfType<Button>()
             .Single(b => b.Content as string == "Start");
-        Avalonia.Controls.ToolTip.SetIsOpen(start, true);
+        ToolTip.SetIsOpen(start, true);
 
         Assert.True(File.Exists(Screens.Png(window, "shortcut-start-tooltip")));
     }
 
     private static async Task WaitUntil(Func<bool> condition)
     {
-        var timeout = System.Diagnostics.Stopwatch.StartNew();
+        var timeout = Stopwatch.StartNew();
         while (!condition())
         {
             Assert.True(timeout.Elapsed < TimeSpan.FromSeconds(10), "The condition did not come true within 10 seconds.");

@@ -19,7 +19,7 @@
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
-  <!-- Type: five sizes only, 12 (labels, pills, marks, column heads, code), 14 (body), 15 (h2, tabs, nav), 18 (times, counters), 24 (h1, percentage).
+  <!-- Type: five sizes only, 12 (labels, pills, marks, column heads, code), 14 (body), 15 (h2, tabs, nav, app title), 18 (times, counters), 24 (h1, percentage).
        Numbers that change use tnum, so their digits do not move sideways. -->
   <Style Selector="TextBlock.h1">
     <Setter Property="FontSize" Value="24" />
@@ -32,7 +32,7 @@
     <Setter Property="AutomationProperties.HeadingLevel" Value="2" />
   </Style>
   <Style Selector="TextBlock.brand">
-    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="TextBlock.big">

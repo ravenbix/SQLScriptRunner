@@ -37,10 +37,14 @@ public sealed class WindowTests : IDisposable
         return new MainViewModel(screens.Runner);
     }
 
-    [AvaloniaFact]
-    public async Task At_1280_by_600_the_execution_tab_shows_at_least_8_scripts()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task At_1280_by_600_the_execution_tab_shows_at_least_8_scripts(bool errorBanner)
     {
+        if (errorBanner) screens.Target.BatchError = sql => sql == "select 30" ? "Invalid object name 'missing'." : null;
         var viewModel = await ExecutedJob(scripts: 30);
+        Assert.Equal(errorBanner, viewModel.SelectedJob!.HasError);
         viewModel.JobTab = MainViewModel.ExecutionTab;
         var window = screens.MainWindow(viewModel);
         window.Height = 600;
@@ -54,7 +58,7 @@ public sealed class WindowTests : IDisposable
     [AvaloniaTheory]
     [InlineData(MainViewModel.SetupTab)]
     [InlineData(MainViewModel.ValidateTab)]
-    [InlineData(3)] // History
+    [InlineData(MainViewModel.HistoryTab)]
     public async Task At_1280_by_600_every_control_on_the_tab_is_in_the_window_or_in_a_scroll_viewer(int tab)
     {
         var viewModel = await ExecutedJob(scripts: 30);
@@ -94,6 +98,19 @@ public sealed class WindowTests : IDisposable
         Assert.Equal(["Continue this Pass", "Keep waiting"], buttons.Select(b => b.Content as string));
         Assert.Equal([false, true], buttons.Select(b => b.IsDefault));
         Assert.DoesNotContain("undone", ToolTip.GetTip(buttons[0]) as string); // the tooltip fits every question it asks
+    }
+
+    [AvaloniaFact]
+    public void Only_a_delete_or_force_stop_confirmation_has_a_danger_act_button()
+    {
+        bool Danger(Confirmation question) => new ConfirmDialog(question).GetLogicalDescendants().OfType<Button>().First().Classes.Contains("danger");
+
+        Assert.True(Danger(Confirmation.Delete("Delete the Job 'Release 44'?")));
+        Assert.True(Danger(JobItem.ForceStopQuestion));
+        Assert.True(Danger(MainViewModel.ClosePassQuestion));
+        Assert.False(Danger(JobItem.CancelQuestion));
+        Assert.False(Danger(new("The Job Release 44 has a Pass in progress on the same Target, sql01, Sales. Continue this Pass?",
+            "Continue this Pass", "Keep waiting")));
     }
 
     [AvaloniaFact]

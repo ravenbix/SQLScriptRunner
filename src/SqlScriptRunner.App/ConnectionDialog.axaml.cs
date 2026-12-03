@@ -35,19 +35,15 @@ public sealed partial class ConnectionDialog : Window
         LoginField.IsVisible = PasswordField.IsVisible = SignIn == SignIn.SqlLogin;
     }
 
-    // The brushes are in theme dictionaries, which FindResource without a theme variant does not search.
-    private Avalonia.Media.IBrush? Brush(string key) =>
-        this.TryFindResource(key, ActualThemeVariant, out var brush) ? brush as Avalonia.Media.IBrush : null;
-
     private async void OnTest(object? sender, RoutedEventArgs e)
     {
         TestResult.Text = "Connecting…";
-        TestResult.Foreground = Brush("Muted");
+        TestResult.Foreground = this.ThemeBrush("Muted");
         (TestDot.Tag, TestDot.IsVisible) = ("Running", true);
         var target = new Target(Text(Server), Text(DefaultDatabase), LoginText, Password.Text ?? "", TrustServerCertificate.IsChecked == true, SignIn);
         var reason = await runner.TestConnectionAsync(target);
         TestResult.Text = reason is null ? "Connected." : $"The connection failed. {reason}";
-        TestResult.Foreground = Brush(reason is null ? "SucceededInk" : "FailedInk");
+        TestResult.Foreground = this.ThemeBrush(reason is null ? "SucceededInk" : "FailedInk");
         TestDot.Tag = reason is null ? "Succeeded" : "Failed";
     }
 

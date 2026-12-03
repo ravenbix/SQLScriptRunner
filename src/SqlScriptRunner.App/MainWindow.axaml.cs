@@ -1,5 +1,4 @@
 using System.Windows.Input;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Avalonia.Input;
@@ -53,7 +52,7 @@ public sealed partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
     }
 
-    /// <summary>The keyboard shortcuts (#54). Each one runs an existing command, only when it can execute and no dialog is open.</summary>
+    /// <summary>The keyboard shortcuts for the frequent actions. Each one runs an existing command, only when it can execute and no dialog is open.</summary>
     private void OnShortcut(object? sender, KeyEventArgs e)
     {
         if (DataContext is not MainViewModel viewModel || OwnedWindows.Count > 0) return;
@@ -76,9 +75,9 @@ public sealed partial class MainWindow : Window
         {
             if (action.CanExecute(null)) action.Execute(null);
         }
-        else if (command && e.Key is >= Key.D1 and <= Key.D4 && job is not null) viewModel.JobTab = e.Key - Key.D1;
+        else if (command && e.Key >= Key.D1 && e.Key <= Key.D1 + MainViewModel.HistoryTab && job is not null) viewModel.JobTab = e.Key - Key.D1;
         else if (command && e.Key == Key.F && viewModel.IsJobs)
-            this.GetVisualDescendants().OfType<TextBox>().First(t => AutomationProperties.GetName(t) == "Search Jobs").Focus();
+            this.GetVisualDescendants().OfType<TextBox>().First(t => t.Name == "SearchBox").Focus();
         else return;
         e.Handled = true;
     }

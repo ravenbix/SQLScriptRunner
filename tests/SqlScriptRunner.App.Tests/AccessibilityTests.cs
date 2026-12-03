@@ -124,7 +124,7 @@ public sealed class AccessibilityTests : IDisposable
         AssertNamed(screens.Show(new ConnectionDialog(screens.Runner)), "New Connection", buttons: true);
         AssertNamed(screens.Show(new SignInDialog(screens.Runner.Connections().Single(), canRemember: true)), "Sign in", buttons: true);
         AssertNamed(screens.Show(new UnsavedDialog()), "Unsaved changes", buttons: true);
-        AssertNamed(screens.Show(new ConfirmDialog(new("Delete the Job 'Release 44'?", "Delete", "Keep"))), "Confirm", buttons: true);
+        AssertNamed(screens.Show(new ConfirmDialog(Confirmation.Delete("Delete the Job 'Release 44'?"))), "Confirm", buttons: true);
 
         TransferChoice? export = null, import = null;
         var path = Path.Combine(screens.Folder("exports"), "export.json");
@@ -163,7 +163,7 @@ public sealed class AccessibilityTests : IDisposable
         found.AddRange(Tips(screens.Show(new ConnectionDialog(screens.Runner)), "Cancel"));
         found.AddRange(Tips(screens.Show(new SignInDialog(screens.Runner.Connections().Single(), canRemember: true)), "Cancel"));
         found.AddRange(Tips(screens.Show(new UnsavedDialog()), "Save and continue", "Cancel"));
-        found.AddRange(Tips(screens.Show(new ConfirmDialog(new("Delete the Job 'Release 44'?", "Delete", "Keep"))), "Delete", "Keep"));
+        found.AddRange(Tips(screens.Show(new ConfirmDialog(Confirmation.Delete("Delete the Job 'Release 44'?"))), "Delete", "Keep"));
 
         Assert.Equal(11, found.Count);
         var repeated = found.Where(b => b.Tip is not null).Select(b => $"{b.Name}: {b.Tip}").ToList();
