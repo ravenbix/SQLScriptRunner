@@ -20,3 +20,4 @@ Use these terms exactly. Do not introduce synonyms.
 | Interrupted | Script state for work cut off by connection loss, crash or force stop. Distinct from failed. |
 | Resolved manually | Script state set by the user on a failed or Interrupted Script: the user did the work of the Script on the server by hand. Counts as done in its Run. |
 | Skipped | Script state set by the user on a pending, failed or Interrupted Script: the Script must not run in this Run. Counts as done in its Run. |
+| Run map | A strip of cells in the Run view, in Script order. Each cell shows the worst state of the Scripts it covers. Used in place of a progress bar. |
