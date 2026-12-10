@@ -8,7 +8,7 @@ Use these terms exactly. Do not introduce synonyms.
 | Connection | A saved target: server, database, auth mode, environment tag, default parallelism. Never contains a password. |
 | Job | A saved definition: a script folder, a connection, and settings. Can be run many times. |
 | Run | One execution of a job. Owns all "already ran" state. Locked to its target. |
-| Script | One `.sql` file, identified by relative path plus content hash. |
+| Script | One `.sql` file in a Job's script folder or its subfolders, identified by relative path plus content hash. |
 | Batch | One chunk of a script between `GO` separators. Sent to the server as one command. |
 | Splitter | The component that turns a script into batches. |
 | Executor | The component that sends batches to the server. Replaceable by a fake in tests. |
