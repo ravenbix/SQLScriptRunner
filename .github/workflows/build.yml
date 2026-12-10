@@ -1,7 +1,10 @@
 name: build
 
-# A PR merge to main is a push to main. Feature branch pushes do not build.
+# Build each PR to main before merge, and main after merge.
+# A push to a feature branch with no open PR does not build.
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
 

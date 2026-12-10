@@ -3,7 +3,7 @@
 .NET 10 + Avalonia desktop app. Develop in the devcontainer (`.devcontainer/`): it gives the .NET SDK and a SQL Server 2025 instance at `localhost,1433`.
 
 - Build: `dotnet build SQLScriptRunner.sln`
-- Work on feature branches. Merge to `main` through a PR. CI builds only on a push to `main`.
+- Work on feature branches. Merge to `main` through a PR. CI builds each PR to `main`, and the `build` check must pass before merge.
 
 ## Agent skills
 

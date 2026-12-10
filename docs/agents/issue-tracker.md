@@ -59,4 +59,4 @@ This repo closes work through pull requests. Do not close a ticket by hand when 
 
 A ticket with `in-progress` has work on a branch that is not pushed for review. A ticket with `in-review` has an open PR that is not merged.
 
-CI builds only on a push to `main`, which is the PR merge. A push to a feature branch does not start a build.
+CI builds each PR to `main` and each push to `main`. The `build` check must pass before a PR can merge. A push to a feature branch with no open PR does not start a build.
