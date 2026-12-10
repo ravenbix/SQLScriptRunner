@@ -1,0 +1,17 @@
+{
+  "name": "SQLScriptRunner",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/SQLScriptRunner",
+  "forwardPorts": [1433],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-dotnettools.csdevkit",
+        "AvaloniaTeam.vscode-avalonia",
+        "ms-mssql.mssql"
+      ]
+    }
+  },
+  "postCreateCommand": "dotnet restore SQLScriptRunner.sln"
+}

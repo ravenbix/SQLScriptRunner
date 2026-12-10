@@ -1,0 +1,24 @@
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/dotnet:1-10.0
+    volumes:
+      - ../..:/workspaces:cached
+    command: sleep infinity
+    # Share the db network so localhost,1433 reaches SQL Server.
+    network_mode: service:db
+
+  db:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    # shortcut: the image is amd64 only, Apple Silicon runs it under Rosetta emulation.
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      # Local dev only. Set MSSQL_SA_PASSWORD in your shell to override.
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-DevOnly_P@ssw0rd}
+    volumes:
+      - mssql-data:/var/opt/mssql
+
+volumes:
+  mssql-data:
