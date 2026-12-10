@@ -13,7 +13,7 @@ Use these terms exactly. Do not introduce synonyms.
 | Batch | One chunk of a script between `GO` separators. Sent to the server as one command. |
 | Splitter | The component that turns a script into batches. |
 | Executor | The component that sends batches to the server. Replaceable by a fake in tests. |
-| Validate | A dry run: parse, split, resolve variables and check limits, executing nothing. |
+| Validate | A dry run: parse, split and check limits, executing nothing. |
 | Stop | Let in-flight scripts finish, start nothing new. |
 | Force stop | Cancel in-flight scripts immediately. |
 | Resume | Continue an unfinished run, skipping scripts already done. |
