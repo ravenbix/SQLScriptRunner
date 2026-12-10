@@ -1,0 +1,20 @@
+# SQLScriptRunner
+
+.NET 10 + Avalonia desktop app. Develop in the devcontainer (`.devcontainer/`): it gives the .NET SDK and a SQL Server 2025 instance at `localhost,1433`.
+
+- Build: `dotnet build SQLScriptRunner.sln`
+- Work on feature branches. Merge to `main` through a PR. CI builds only on a push to `main`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for ravenbix/SQLScriptRunner. A PR merge closes the ticket. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage labels, plus `in-progress` and `in-review` work-state labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
