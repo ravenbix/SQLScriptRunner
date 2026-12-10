@@ -6,6 +6,7 @@ Use these terms exactly. Do not introduce synonyms.
 |---|---|
 | Workspace | One SQLite file. Holds connections, jobs and run history. A user may have many. |
 | Connection | A saved target: server, database, auth mode, environment tag, default parallelism. Never contains a password. |
+| Workspace setting | A value stored in the Workspace that applies to all its Jobs. |
 | Job | A saved definition: a script folder, a connection, and settings. Can be run many times. |
 | Folder-by-folder mode | A Job setting. The Run completes all Scripts in one folder before it starts the next folder. |
 | Run | One execution of a job. Owns all "already ran" state. Locked to its target. |
