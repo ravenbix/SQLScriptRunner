@@ -1,0 +1,19 @@
+# Glossary
+
+Use these terms exactly. Do not introduce synonyms.
+
+| Term | Meaning |
+|---|---|
+| Workspace | One SQLite file. Holds connections, jobs and run history. A user may have many. |
+| Connection | A saved target: server, database, auth mode, environment tag, default parallelism. Never contains a password. |
+| Job | A saved definition: a script folder, a connection, and settings. Can be run many times. |
+| Run | One execution of a job. Owns all "already ran" state. Locked to its target. |
+| Script | One `.sql` file, identified by relative path plus content hash. |
+| Batch | One chunk of a script between `GO` separators. Sent to the server as one command. |
+| Splitter | The component that turns a script into batches. |
+| Executor | The component that sends batches to the server. Replaceable by a fake in tests. |
+| Validate | A dry run: parse, split, resolve variables and check limits, executing nothing. |
+| Stop | Let in-flight scripts finish, start nothing new. |
+| Force stop | Cancel in-flight scripts immediately. |
+| Resume | Continue an unfinished run, skipping scripts already done. |
+| Interrupted | Script state for work cut off by connection loss, crash or force stop. Distinct from failed. |
