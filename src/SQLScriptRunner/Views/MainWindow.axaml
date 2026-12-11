@@ -445,19 +445,49 @@
                     </DockPanel>
 
                     <!-- Settings view: no left list and no band -->
-                    <Border Classes="card" Grid.Column="0" Grid.ColumnSpan="3" Margin="12,10,10,10" Padding="24"
-                            HorizontalAlignment="Left" VerticalAlignment="Top"
-                            IsVisible="{Binding #SettingsTab.IsChecked}">
-                        <StackPanel Spacing="10" Width="420">
-                            <TextBlock Text="Settings" FontSize="22" FontWeight="SemiBold" />
-                            <TextBlock Classes="quiet" Text="Theme" />
-                            <ComboBox Name="ThemeSelector" SelectedIndex="0" HorizontalAlignment="Stretch">
-                                <ComboBoxItem Content="Same as the system" />
-                                <ComboBoxItem Content="Light" />
-                                <ComboBoxItem Content="Dark" />
-                            </ComboBox>
-                        </StackPanel>
-                    </Border>
+                    <ScrollViewer Name="SettingsView" Grid.Column="0" Grid.ColumnSpan="3"
+                                  IsVisible="{Binding #SettingsTab.IsChecked}">
+                        <Border Classes="card" Margin="12,10,10,10" Padding="24,18" HorizontalAlignment="Left" VerticalAlignment="Top">
+                            <StackPanel Spacing="6" Width="520">
+                                <TextBlock Text="Settings" FontSize="22" FontWeight="SemiBold" />
+                                <TextBlock Classes="quiet" TextWrapping="Wrap"
+                                           Text="These settings are stored in the Workspace and apply to all its Jobs." />
+
+                                <TextBlock Classes="quiet" Text="Workspace file" Margin="0,6,0,0" />
+                                <TextBlock Classes="mono" Text="{Binding WorkspacePath}" TextWrapping="Wrap" />
+                                <!-- The storage probe ticket gives the result. -->
+                                <TextBlock Name="StorageProbeResult" Classes="quiet" FontSize="12" Text="Not checked" />
+
+                                <TextBlock Classes="quiet" Text="Default parallelism" Margin="0,6,0,0" />
+                                <TextBox Name="DefaultParallelism" Text="{Binding DefaultParallelismText}" Width="120" HorizontalAlignment="Left"
+                                         AutomationProperties.Name="Default parallelism" />
+                                <TextBlock Classes="quiet" FontSize="12" Text="A Connection or a Job can set its own value" />
+
+                                <TextBlock Classes="quiet" Text="Runs kept for each Job" Margin="0,6,0,0" />
+                                <TextBox Name="HistoryRunCount" Text="{Binding HistoryRunCountText}" Width="120" HorizontalAlignment="Left"
+                                         AutomationProperties.Name="Runs kept for each Job" />
+                                <TextBlock Classes="quiet" FontSize="12" Text="1 to 1,000. Older Runs are removed at the start of a new Run" />
+
+                                <TextBlock Name="SettingsError" TextWrapping="Wrap" Text="{Binding SettingsError}"
+                                           IsVisible="{Binding SettingsError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                                    <Button Name="SaveSettings" Classes="accent" Content="Save" Command="{Binding SaveSettingsCommand}" />
+                                    <Button Name="DiscardSettings" Content="Discard" Command="{Binding DiscardSettingsCommand}" />
+                                </StackPanel>
+
+                                <TextBlock Classes="quiet" Text="Theme" Margin="0,12,0,0" />
+                                <ComboBox Name="ThemeSelector" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" Width="200"
+                                          AutomationProperties.Name="Theme" />
+                                <TextBlock Classes="quiet" FontSize="12" Text="Stored on this computer" />
+
+                                <TextBlock Classes="quiet" Text="Workspace" Margin="0,12,0,0" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Name="OpenDifferentWorkspaceCommand" Content="Open a different Workspace" Click="OpenWorkspaceClick" />
+                                    <Button Name="NewWorkspaceFromSettingsCommand" Content="New Workspace" Click="NewWorkspaceClick" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </ScrollViewer>
                 </Grid>
             </Panel>
         </DockPanel>

@@ -11,6 +11,9 @@ public sealed class AppState
 
     public double LeftListWidth { get; set; } = 248;
 
+    /// <summary>System, Light or Dark. System follows the OS.</summary>
+    public string? Theme { get; set; }
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SQLScriptRunner", "state.json");
 

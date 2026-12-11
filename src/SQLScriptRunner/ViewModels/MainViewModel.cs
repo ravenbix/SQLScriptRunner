@@ -57,6 +57,10 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? WorkspaceFileName { get; private set; }
 
+    /// <summary>The full path of the open Workspace file.</summary>
+    [ObservableProperty]
+    public partial string? WorkspacePath { get; private set; }
+
     /// <summary>
     /// The content of the shared dialog host: a <see cref="MessageDialog"/> or a view model with a view. Null closes the dialog.
     /// </summary>
@@ -85,6 +89,11 @@ public partial class MainViewModel : ViewModelBase
 
     private void Open(string path, Func<string, Workspace> open, bool quietWhenLocked)
     {
+        // The open Workspace holds its own lock: a second open of the same file gives "in use".
+        // shortcut: an ordinal compare, so a different spelling of the same path gets the "in use" message.
+        if (Workspace is not null && Path.GetFullPath(path) == WorkspacePath)
+            return;
+
         Workspace workspace;
         try
         {
@@ -112,7 +121,7 @@ public partial class MainViewModel : ViewModelBase
         Workspace?.Dispose();
         Workspace = workspace;
         WorkspaceFileName = Path.GetFileName(path);
-        State.LastWorkspacePath = Path.GetFullPath(path);
+        WorkspacePath = State.LastWorkspacePath = Path.GetFullPath(path);
         State.Save(_appStatePath);
 
         if (workspace.UpgradeBackupPath is { } backup)

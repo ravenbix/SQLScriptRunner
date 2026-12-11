@@ -28,16 +28,12 @@ public partial class MainWindow : Window
         {
             if (DataContext is MainViewModel viewModel)
                 Body.ColumnDefinitions[0].Width = new GridLength(Math.Clamp(viewModel.State.LeftListWidth, 160, 520));
+            ApplyTheme();
         };
         Classes.Set("reduced-motion", ReducedMotion.OsAsks());
 
-        // The app state file will hold the selection (section 5.7 of the spec).
-        ThemeSelector.SelectionChanged += (_, _) => Application.Current!.RequestedThemeVariant = ThemeSelector.SelectedIndex switch
-        {
-            1 => ThemeVariant.Light,
-            2 => ThemeVariant.Dark,
-            _ => ThemeVariant.Default,
-        };
+        // The app state file holds the selection (section 5.7 of the spec). The view model stores it.
+        ThemeSelector.SelectionChanged += (_, _) => ApplyTheme();
 
         // Avalonia opens a tooltip for the pointer only. Open it for keyboard focus also, after the same delay.
         var focusTip = new DispatcherTimer();
@@ -93,6 +89,13 @@ public partial class MainWindow : Window
             }
         };
     }
+
+    private void ApplyTheme() => Application.Current!.RequestedThemeVariant = (DataContext as MainViewModel)?.Theme switch
+    {
+        "Light" => ThemeVariant.Light,
+        "Dark" => ThemeVariant.Dark,
+        _ => ThemeVariant.Default,
+    };
 
     protected override void OnClosed(EventArgs e)
     {

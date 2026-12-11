@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using SQLScriptRunner.Engine;
 using SQLScriptRunner.ViewModels;
@@ -45,6 +47,7 @@ internal sealed class TestFolder : IDisposable
     {
         foreach (var window in _windows)
             window.Close(); // releases the lock of its Workspace
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Default; // a Theme selection of this test must not go to the next test
         _folder.Delete(recursive: true);
     }
 }
