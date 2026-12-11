@@ -32,6 +32,7 @@ public partial class PreRunViewModel : ViewModelBase
         Order = JobsViewModel.OrderText(job);
         FailureMode = JobsViewModel.FailureModeText(job);
         DuplicateLine = duplicateLine;
+        ShowsConfirm = connection.DisplayWarning;
         _ = CountScriptsAsync(job.ScriptFolder);
         _ = SignInAsync();
     }
@@ -56,6 +57,14 @@ public partial class PreRunViewModel : ViewModelBase
 
     public string? DuplicateLine { get; }
 
+    /// <summary>Display warning: the user types the database name before Start Run.</summary>
+    public bool ShowsConfirm { get; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyPropertyChangedFor(nameof(StartTip))]
+    public partial string ConfirmText { get; set; } = "";
+
     /// <summary>The password prompt of a SQL Server login. Null: no prompt is necessary now.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsSigningIn))]
@@ -65,6 +74,7 @@ public partial class PreRunViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     [NotifyPropertyChangedFor(nameof(CanRetry))]
+    [NotifyPropertyChangedFor(nameof(StartTip))]
     public partial bool IsSignedIn { get; private set; }
 
     [ObservableProperty]
@@ -79,7 +89,15 @@ public partial class PreRunViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(CanRetry))]
     public partial string? SignInError { get; private set; }
 
-    [RelayCommand(CanExecute = nameof(IsSignedIn))]
+    public string StartTip =>
+        !IsSignedIn ? "Start the Run. Available after the sign-in works."
+        : ShowsConfirm && ConfirmText != Database ? "Type the database name to start"
+        : "Start the Run.";
+
+    // The typed name must be the same, case included: this is the check that the user knows the target.
+    private bool CanStart() => IsSignedIn && (!ShowsConfirm || ConfirmText == Database);
+
+    [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartAsync()
     {
         _main.Dialog = null;
