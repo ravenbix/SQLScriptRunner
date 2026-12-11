@@ -279,16 +279,45 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 [data-design=c] #scrim { background: rgba(16,20,32,.38); backdrop-filter: blur(6px); }
 [data-design=c] #modal { border: 0; border-radius: 16px; padding: 24px 26px; box-shadow: 0 0 0 1px var(--edge), 0 30px 80px rgba(0,0,0,.35); }
 [data-design=c] .box { border: 0; border-radius: 12px; }
+
+/* ---------- Round 2 (owner, 2026-12-11): top bar with logo and views, resizable list, Run map with one cell for each Script ---------- */
+#top { flex: none; height: 46px; display: flex; align-items: center; gap: 4px; padding: 0 16px; background: #15171c; color: #fff; border-bottom: 1px solid rgba(255,255,255,.08); }
+#top .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; margin-right: 22px; white-space: nowrap; }
+#top .ws { color: #aab2c2; }
+#top-nav { display: flex; gap: 2px; }
+.tab { position: relative; height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: #b9c0cf; font-weight: 500; cursor: pointer; transition: background .12s, color .12s; }
+.tab:hover { color: #fff; background: rgba(255,255,255,.07); }
+.tab.on { color: #fff; background: rgba(255,255,255,.14); }
+.tab .dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+#top :focus-visible { outline-color: #fff; }
+#side { width: var(--sidew, 248px); }
+#jobs { padding-top: 8px; }
+#grip { flex: none; width: 9px; margin: 0 -4px; z-index: 3; cursor: col-resize; position: relative; }
+#grip::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: transparent; transition: background .12s; }
+#grip:hover::after, #grip.drag::after { background: var(--action); width: 2px; left: 3px; }
+canvas#map { display: block; width: calc(100% - 40px); margin: 12px 20px 0; cursor: pointer; }
+[data-design=c] canvas#map { width: 100%; margin: 14px 0 0; border-radius: 6px; }
+[data-design=c] #win { gap: 0; }
+[data-design=c] #grip { width: 10px; margin: 0; }
+[data-design=c] #detail { margin-left: 10px; }
+[data-design=c] .page form { margin-left: 2px; }
+[data-design=c] .page.solo form { margin: 10px 0 0 12px; }
 </style>
 </head>
 <body>
+<header id="top">
+  <span class="brand"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <ellipse cx="14" cy="7" rx="10" ry="4"/><path d="M4 7v18M24 7v8M4 13a10 4 0 0 0 20 0M4 19a10 4 0 0 0 9 3.98M4 25a10 4 0 0 0 8 3.92"/>
+    <path d="M18 19v11l10-5.5z" fill="currentColor"/></svg>SQL Script Runner</span>
+  <nav id="top-nav" aria-label="Views"></nav><span class="gap"></span><span class="mono ws">releases-2026.ssrw</span>
+</header>
 <div id="band"></div>
 <div id="win">
-  <nav id="side" aria-label="Jobs">
-    <div class="side-head"><div class="caps">Workspace</div><div class="ws">releases-2026.ssrw</div></div>
+  <nav id="side" aria-label="List">
     <div id="jobs"></div>
-    <div class="side-foot"><button class="btn" data-a="page" data-v="conns">Connections</button><button class="btn" data-a="noop">New Job</button></div>
+    <div class="side-foot" id="side-foot"></div>
   </nav>
+  <div id="grip" role="separator" aria-orientation="vertical" title="Drag to change the width of the list"></div>
   <main id="main"></main>
   <aside id="detail" aria-label="Script detail"></aside>
 </div>
@@ -432,11 +461,17 @@ function startRun(j, kind) {
 // ---------- render ----------
 function renderBand() {
   const c = S.page === 'conns' ? CONNS[S.conn] : conn();
+  $('band').style.display = S.page === 'settings' ? 'none' : '';
   $('band').className = c.warn ? 'warn' : '';
   put($('band'), `${c.warn ? '<b>WARNING</b>' : ''}<span><span class="muted">Database</span> <b class="mono">${esc(c.db)}</b></span><span><span class="muted">Server</span> <span class="mono">${esc(c.server)}</span></span>`);
 }
 function renderSide() {
-  put($('jobs'), JOBS.map((j, i) => `<button class="job ${i === S.job && S.page !== 'conns' ? 'sel' : ''} ${CONNS[j.conn].warn ? 'warn' : ''}" data-a="job" data-v="${i}"${CONNS[j.conn].warn ? ' title="Display warning is on for the Connection of this Job"' : ''}>
+  const jobsView = S.page === 'jobs' || S.page === 'jobedit';
+  $('side').style.display = $('grip').style.display = S.page === 'settings' ? 'none' : '';
+  put($('top-nav'), [['jobs', 'Jobs'], ['conns', 'Connections'], ['settings', 'Settings']].map(([k, l]) => `<button class="tab ${(k === 'jobs' ? jobsView : S.page === k) ? 'on' : ''}" data-a="page" data-v="${k}">${l}${k === 'jobs' && !jobsView && JOBS.some(j => j.unseen) ? '<span class="dot" title="A Run ended while it was not in view"></span>' : ''}</button>`).join(''));
+  put($('side-foot'), `<button class="btn" data-a="noop">${jobsView ? 'New Job' : 'New Connection'}</button>`);
+  if (!jobsView) { put($('jobs'), CONNS.map((x, i) => `<button class="job ${i === S.conn ? 'sel' : ''} ${x.warn ? 'warn' : ''}" data-a="conn" data-v="${i}"><span class="n">${esc(x.name)}</span><span class="s mono">${esc(x.db)}</span></button>`).join('')); return; }
+  put($('jobs'), JOBS.map((j, i) => `<button class="job ${i === S.job ? 'sel' : ''} ${CONNS[j.conn].warn ? 'warn' : ''}" data-a="job" data-v="${i}"${CONNS[j.conn].warn ? ' title="Display warning is on for the Connection of this Job"' : ''}>
     <span class="n">${esc(j.name)}</span><span class="s">${j.runs[0] && j.runs[0].active ? '<span class="spin" aria-hidden="true">◠</span> ' : ''}<span id="sl${i}"></span></span>${j.unseen ? '<span class="dot" title="This Run ended while it was not in view"></span>' : ''}</button>`).join(''));
   JOBS.forEach((j, i) => txt($('sl' + i), stateLine(j)));
 }
@@ -449,8 +484,11 @@ function shell() { // the Run view: built one time, then updated in place
   $('main')._h = null; $('main').innerHTML = `<div id="bar"></div>
     <section id="status"><div id="counters">${CTR.map(([k, l, c]) => `<button class="ctr" data-a="filter" data-v="${k}"><span class="l"><span class="sw" style="background:var(--${c})"></span>${l}</span><span class="v" id="c-${k}">0</span></button>`).join('')}
       <button class="ctr" disabled><span class="l">Elapsed</span><span class="v" id="c-elapsed">00:00:00</span></button></div>
-    <div id="map" role="img" aria-label="Run map"></div><div id="mapfolders" class="mono"></div></section><section id="scripts"><div id="listhead"></div><div id="list"><div id="spacer"></div></div></section>`;
+    <canvas id="map" role="img" aria-label="Run map: one cell for each Script"></canvas></section><section id="scripts"><div id="listhead"></div><div id="list"><div id="spacer"></div></div></section>`;
   $('list').addEventListener('scroll', renderRows); rows = [];
+  const cv = $('map'), at = e => { const b = cv.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / M.s), i = Math.floor((e.clientY - b.top) / M.s) * M.cols + x; return x < M.cols && i < M.n ? i : null; };
+  cv.onmousemove = e => { const i = at(e), r = cur(); cv.title = i == null || !r ? '' : r.scripts[i].p + ': ' + TAG[r.scripts[i].st]; };
+  cv.onclick = e => { const i = at(e), r = cur(); if (i == null || !r) return; if (!inFilter(r.scripts[i], S.filter)) S.filter = null; S.sel = i; S.msg = ''; render(); $('list').scrollTop = Math.max(0, shown.indexOf(i) * ROW - 90); renderRows(); };
 }
 function renderRun() {
   shell();
@@ -471,19 +509,27 @@ function renderRun() {
   for (const [k] of CTR) { txt($('c-' + k), fmt(cv[k])); $('c-' + k).parentNode.classList.toggle('on', S.filter === k); }
   $('c-bad').parentNode.classList.toggle('hot', cv.bad > 0);
   txt($('c-elapsed'), clock(r ? r.elapsed : 0));
-  // Run map: each cell shows the worst state of the Scripts it covers
-  const n = r ? r.scripts.length : 0, cells = Math.min(160, n), rank = ['succeeded', 'marked', 'pending', 'running', 'interrupted', 'failed'];
-  let m = '';
-  for (let k = 0; k < cells; k++) { let w = 0; for (let i = Math.floor(k * n / cells); i < Math.floor((k + 1) * n / cells); i++) { const s = r.scripts[i].st; w = Math.max(w, rank.indexOf(MARK(s) ? 'marked' : s)); } m += `<i class="c-${rank[w]}"></i>`; }
-  put($('map'), m);
-  const fo = []; if (r) for (const x of r.scripts) { const f = x.p.split('/')[0]; fo.length && fo[fo.length - 1][0] === f ? fo[fo.length - 1][1]++ : fo.push([f, 1]); }
-  put($('mapfolders'), fo.map(([f, k]) => `<span style="flex:${k}">${esc(f)}</span>`).join('')); // folder marks, shown in design B
+  const n = r ? r.scripts.length : 0; drawMap(r);
   shown = r ? r.scripts.map((s, i) => i).filter(i => inFilter(r.scripts[i], S.filter)) : [];
   const fl = S.filter && CTR.find(x => x[0] === S.filter)[1];
   put($('listhead'), r ? `<b>${fl || 'All Scripts'}</b><span class="muted num">${fmt(shown.length)} of ${fmt(n)}</span>${S.filter ? '<button class="btn link" data-a="filter" data-v="">Show all Scripts</button>' : ''}` : '<span class="muted">This Job has no Runs. Select Run to start the first one.</span>');
   renderRows();
 }
-let rows = [], shown = [];
+let rows = [], shown = [], M = { s: 1, cols: 1, n: 0 };
+const MAPC = { succeeded: '--ok', running: '--run', failed: '--fail', interrupted: '--intr', pending: '--pend', resolved: '--mark', skipped: '--mark' };
+function drawMap(r) { // Run map: one cell for each Script, in Script order, wrapped in rows. The cell gets smaller when there are more Scripts.
+  const cv = $('map'), W = cv.clientWidth, n = r ? r.scripts.length : 0, h = document.documentElement;
+  let s = 10; while (s > 2 && Math.ceil(n / Math.floor(W / s)) * s > 90) s--;
+  const cols = Math.max(1, Math.floor(W / s)), H = Math.max(s, Math.ceil(n / cols) * s);
+  const key = [W, s, S.sel, h.dataset.design, h.dataset.theme, S.job, S.view, r ? r.scripts.map(x => x.st[0] + x.st[1]).join('') : ''].join('|');
+  if (cv._k === key) return; cv._k = key; M = { s, cols, n };
+  const d = devicePixelRatio || 1, g = cv.getContext('2d'), css = getComputedStyle(h), col = {};
+  cv.width = W * d; cv.height = H * d; cv.style.height = H + 'px'; g.scale(d, d);
+  for (const k in MAPC) col[k] = css.getPropertyValue(MAPC[k]);
+  const gap = s > 3 ? 1 : .5, rad = s > 5 ? 1.5 : 0;
+  for (let i = 0; i < n; i++) { g.fillStyle = col[r.scripts[i].st]; g.beginPath(); g.roundRect((i % cols) * s, Math.floor(i / cols) * s, s - gap, s - gap, rad); g.fill(); }
+  if (S.sel != null && S.sel < n) { g.strokeStyle = css.getPropertyValue('--ink'); g.lineWidth = 2; g.strokeRect((S.sel % cols) * s - .5, Math.floor(S.sel / cols) * s - .5, s, s); }
+}
 const ROW = 30;
 function renderRows() { // virtualised: a fixed pool of row elements, updated in place
   const L = $('list'); if (!L) return; const r = cur();
@@ -523,10 +569,7 @@ function renderDetail(forceIt) {
 const dis = ro => ro ? 'disabled' : '';
 function renderConns() {
   const c = CONNS[S.conn], user = JOBS.find(j => j.conn === S.conn && j.runs[0] && j.runs[0].active), ro = !!user;
-  put($('main'), `<div class="page"><div class="plist"><button class="btn back" data-a="page" data-v="jobs">← Jobs</button>
-      ${CONNS.map((x, i) => `<button class="job ${i === S.conn ? 'sel' : ''} ${x.warn ? 'warn' : ''}" data-a="conn" data-v="${i}"><span class="n">${esc(x.name)}</span><span class="s mono">${esc(x.db)}</span></button>`).join('')}
-      <div style="padding:12px"><button class="btn" data-a="noop">New Connection</button></div></div>
-    <form onsubmit="return false"><h1>${esc(c.name)}</h1>
+  put($('main'), `<div class="page"><form onsubmit="return false"><h1>${esc(c.name)}</h1>
       ${ro ? `<div class="ro">Read-only: used by an Active Run of ${esc(user.name)}</div>` : ''}
       <div class="f">
         <label class="k" for="cn">Name</label><input id="cn" type="text" value="${esc(c.name)}" ${dis(ro)}>
@@ -564,10 +607,20 @@ function renderJobEdit() {
       <div class="test"><span class="gap"></span><button class="btn" data-a="noop" ${dis(ro)} ${ro ? 'title="This Job has an Active Run"' : ''}>Delete</button></div></form></div>`);
 }
 const DZ = { a: 'A, soot and lime', b: 'B, drafting film', c: 'C, soft desktop' };
+function renderSettings() { // Workspace settings: "global" means the Workspace
+  put($('main'), `<div class="page solo"><form onsubmit="return false"><h1>Settings</h1><div class="muted">These settings are stored in the Workspace and apply to all its Jobs.</div>
+    <div class="f">
+      <span class="k muted">Workspace file</span><div><span class="mono">~/Deploy/releases-2026.ssrw</span><div class="muted">On local storage</div></div>
+      <label class="k" for="sp">Default parallelism</label><div><input id="sp" type="number" min="1" value="2" style="width:90px"> <span class="muted">A Connection or a Job can set its own value</span></div>
+      <label class="k" for="sh">Runs kept for each Job</label><div><input id="sh" type="number" min="1" max="1000" value="20" style="width:90px"> <span class="muted">1 to 1,000. Older Runs are removed at the start of a new Run</span></div>
+      <span class="k muted">Jobs and Connections</span><div class="stack" style="margin:0"><button class="btn" data-a="noop">Export to a file</button><button class="btn" data-a="noop">Import from a file</button></div>
+      <span class="k muted">Workspace</span><div class="stack" style="margin:0"><button class="btn" data-a="noop">Open a different Workspace</button><button class="btn" data-a="noop">New Workspace</button></div>
+    </div></form></div>`);
+}
 function render() {
   txt($('dz'), 'Design ' + DZ[document.documentElement.dataset.design] + ' (select for the next)');
   renderBand(); renderSide();
-  if (S.page === 'jobs') renderRun(); else { if ($('bar')) { $('main').innerHTML = ''; $('main')._h = null; } (S.page === 'conns' ? renderConns : renderJobEdit)(); }
+  if (S.page === 'jobs') renderRun(); else { if ($('bar')) { $('main').innerHTML = ''; $('main')._h = null; } ({ conns: renderConns, jobedit: renderJobEdit, settings: renderSettings })[S.page](); }
   renderDetail();
 }
 
@@ -660,7 +713,7 @@ const A = {
     const pick = (i, f) => { A.job(i); f && f(); };
     ({ running: () => pick(0), unfinished: () => pick(1, () => { S.sel = 1183; }), marks: () => pick(2, () => { S.filter = 'marked'; S.sel = 40; }),
        older: () => pick(1, () => { A.view(2); S.menu = true; }), resume: () => pick(1, () => openFlow('resume')), entra: () => pick(3, () => { CONNS[2].signedIn = false; openFlow('run'); }),
-       validate: () => pick(3, () => A.reopen()), conns: () => { S.page = 'conns'; S.conn = 0; }, jobedit: () => pick(0, () => { S.page = 'jobedit'; }), close: openClose })[v]();
+       validate: () => pick(3, () => A.reopen()), conns: () => { S.page = 'conns'; S.conn = 0; }, settings: () => { S.page = 'settings'; }, jobedit: () => pick(0, () => { S.page = 'jobedit'; }), close: openClose })[v]();
   },
 };
 document.addEventListener('click', e => {
@@ -670,7 +723,11 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { if (e.target.dataset.c === 'warn') { CONNS[S.conn].warn = e.target.checked; render(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (F) closeModal(); else { S.menu = false; S.sel = null; } render(); } });
-window.addEventListener('resize', renderRows);
+window.addEventListener('resize', render);
+// drag the grip to change the width of the left list
+$('grip').onpointerdown = e => { const g = $('grip'); g.setPointerCapture(e.pointerId); g.classList.add('drag');
+  g.onpointermove = m => { $('side').style.setProperty('--sidew', Math.min(520, Math.max(160, m.clientX)) + 'px'); render(); };
+  g.onpointerup = () => { g.onpointermove = null; g.classList.remove('drag'); }; };
 // ?scene=<name>&design=b&theme=dark opens a scene directly
 const Q = new URLSearchParams(location.search);
 if ('bc'.includes(Q.get('design') || 'x')) { document.documentElement.dataset.design = Q.get('design'); document.documentElement.dataset.theme = 'light'; }
