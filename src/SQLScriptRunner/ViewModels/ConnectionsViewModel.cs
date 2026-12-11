@@ -236,7 +236,7 @@ public partial class ConnectionsViewModel : ViewModelBase
         foreach (var name in (string[])
                  [
                      nameof(IsEditing), nameof(IsDirty), nameof(HasLogin), nameof(LoginLabel), nameof(HasPassword),
-                     nameof(BandAuthentication), nameof(BandLogin), nameof(DeleteTip),
+                     nameof(BandAuthentication), nameof(BandLogin), nameof(DeleteTip), nameof(DefaultParallelismHelp),
                  ])
         {
             base.OnPropertyChanged(new PropertyChangedEventArgs(name));
