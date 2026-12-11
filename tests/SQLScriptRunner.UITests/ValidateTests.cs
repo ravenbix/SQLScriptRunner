@@ -162,11 +162,11 @@ public sealed class ValidateTests : IDisposable
         AddScriptsWithErrors();
         var window = Open();
         using var gate = new SemaphoreSlim(0);
-        MainOf(window).Jobs!.LocalPhase = (job, progress, cancel) =>
+        MainOf(window).Jobs!.LocalPhase = (job, progress, cancel, only) =>
         {
             progress(2, 3);
             gate.Wait(cancel);
-            return Validate.Local(job, progress, cancel);
+            return Validate.Local(job, progress, cancel, only);
         };
 
         Click(window, "ValidateCommand");
@@ -284,7 +284,7 @@ public sealed class ValidateTests : IDisposable
         Assert.False(Find<Control>(window, "Dialog").IsEffectivelyVisible);
         Assert.Matches(@"^Validate \d\d:\d\d: 3 errors, 2 warnings$", Assert.IsType<string>(Find<Button>(window, "ValidateStatus").Content));
 
-        MainOf(window).Jobs!.LocalPhase = (_, _, _) => throw new InvalidOperationException("The click must not do the check again.");
+        MainOf(window).Jobs!.LocalPhase = (_, _, _, _) => throw new InvalidOperationException("The click must not do the check again.");
         Click(window, "ValidateStatus");
         Assert.Equal("3 Scripts checked, 2 with errors. The Run cannot start.", Text(window, "ValidateTotals"));
         Assert.Equal(AllRows, Rows(window));

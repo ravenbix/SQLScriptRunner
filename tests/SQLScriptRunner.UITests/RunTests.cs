@@ -19,6 +19,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SQLScriptRunner.Controls;
 using SQLScriptRunner.Engine;
+using SQLScriptRunner.Engine.Tests;
 using SQLScriptRunner.ViewModels;
 using SQLScriptRunner.Views;
 using Xunit;
@@ -26,6 +27,7 @@ using Xunit;
 namespace SQLScriptRunner.UITests;
 
 /// <summary>The pre-run summary and the Run view, with a fake sign-in and the fake Executor.</summary>
+/// <remarks>The sign-in of the summary is the connection of the server phase of Validate: <see cref="_server"/>.</remarks>
 public sealed class RunTests : IDisposable
 {
     private static readonly Connection SalesUat = new(
@@ -35,6 +37,8 @@ public sealed class RunTests : IDisposable
 
     private readonly TestFolder _folder = new();
     private readonly FakeSignIn _signIn = new();
+    // The server of the Validate in the pre-run summary. The default is: no Batch has an error.
+    private readonly FakeExecutor _server = new();
     private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public void Dispose()
@@ -63,7 +67,11 @@ public sealed class RunTests : IDisposable
         }
 
         var window = _folder.Start(path);
-        MainOf(window).SignIn = _signIn;
+        MainOf(window).Jobs!.Executor = (connection, password) =>
+        {
+            _server.Open = _ => _signIn.TestAsync(connection, password);
+            return _server;
+        };
         Select(window, jobs.Split(',')[0]);
         return window;
     }
@@ -141,10 +149,17 @@ public sealed class RunTests : IDisposable
     private async Task StartRunAsync(Window window)
     {
         Click(window, "RunCommand");
-        window.KeyTextInput("s3cret");
-        Click(window, "PromptConnect");
+        await TypePasswordAsync(window);
         await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
         Click(window, "PreRunStart");
+    }
+
+    /// <summary>The local phase of Validate ends, then the prompt asks for the password: type it and select Connect.</summary>
+    private static async Task TypePasswordAsync(Window window, string password = "s3cret")
+    {
+        await Until(() => Shows(window, "PromptPassword") && Find<TextBox>(window, "PromptPassword").IsFocused, "the prompt shows");
+        window.KeyTextInput(password);
+        Click(window, "PromptConnect");
     }
 
     [AvaloniaFact]
@@ -166,8 +181,10 @@ public sealed class RunTests : IDisposable
             VisibleTexts(Find<Control>(window, "PreRunBox")));
         Assert.False(Shows(window, "PreRunDuplicate"));
         Assert.False(Shows(window, "PreRunConfirm"));
+        await Until(() => Shows(window, "PromptPassword") && Find<TextBox>(window, "PromptPassword").IsFocused, "the prompt shows");
         Assert.Equal("Password for deploy_uat", Text(window, "PromptTitle"));
-        Assert.True(Find<TextBox>(window, "PromptPassword").IsFocused);
+        // The Validate panel: the server phase waits for the sign-in.
+        Assert.Equal("Starts after the sign-in. The server checks the syntax of each Batch.", Text(window, "ValidateSignInHint"));
         Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
 
         Click(window, "PreRunCancel");
@@ -189,8 +206,7 @@ public sealed class RunTests : IDisposable
         Assert.Equal("Start a new Run of this Job", ToolTip.GetTip(Find<Button>(window, "RunCommand")));
 
         Click(window, "RunCommand");
-        window.KeyTextInput("wrong");
-        Click(window, "PromptConnect");
+        await TypePasswordAsync(window, "wrong");
 
         // A sign-in is in progress.
         Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
@@ -205,9 +221,10 @@ public sealed class RunTests : IDisposable
         Click(window, "PromptConnect");
         await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
 
-        // The same sign-in as "Test the Connection". The sign-in section goes. No worker started.
+        // The sign-in is the connection of the server phase of Validate. The prompt goes. No worker started.
         Assert.Equal([(SalesUat with { Id = 1 }, "wrong"), (SalesUat with { Id = 1 }, "s3cret")], _signIn.Calls);
-        Assert.False(Shows(window, "PreRunSignIn"));
+        Assert.False(Shows(window, "PromptPassword"));
+        Assert.Equal("No findings in 3 Scripts", Text(window, "ValidateTotals"));
         Assert.True(Find<Button>(window, "PreRunStart").IsFocused);
         Assert.Empty(_folder.Executor.Targets);
 
@@ -235,9 +252,8 @@ public sealed class RunTests : IDisposable
         var window = Open(SalesUat with { DisplayWarning = true }, jobs: "Release");
 
         Click(window, "RunCommand");
-        window.KeyTextInput("s3cret");
-        Click(window, "PromptConnect");
-        await Until(() => _signIn.Calls.Count == 1 && !Shows(window, "PreRunSignIn"), "the sign-in works");
+        await TypePasswordAsync(window);
+        await Until(() => Shows(window, "ValidateTotals"), "Validate is complete");
 
         Assert.Equal("Type the database name to start", Text(window, "PreRunConfirmLabel"));
         var field = Find<TextBox>(window, "PreRunConfirm");
@@ -259,6 +275,123 @@ public sealed class RunTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task A_Validate_error_blocks_Start_Run_and_after_the_correction_a_warning_does_not_block()
+    {
+        var window = Open(jobs: "Release");
+        File.WriteAllText(Path.Combine(Scripts, "b.sql"), "SELECT 1;\nGO;");
+
+        Click(window, "RunCommand");
+        await TypePasswordAsync(window);
+        await Until(() => Shows(window, "ValidateTotals"), "Validate is complete");
+
+        Assert.Equal("3 Scripts checked, 1 with errors. The Run cannot start.", Text(window, "ValidateTotals"));
+        Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+        Assert.Equal(
+            "Start the Run. Available when Validate is complete with no Validate error.", ToolTip.GetTip(Find<Button>(window, "PreRunStart")));
+
+        // The user corrects the file. A warning stays.
+        File.WriteAllText(Path.Combine(Scripts, "b.sql"), "SELECT '$(Name)';");
+        Click(window, "ValidateAgain");
+        await TypePasswordAsync(window, "again");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "Validate passes");
+
+        Assert.Equal("3 Scripts checked, 0 with errors.", Text(window, "ValidateTotals"));
+        await Until(() => Find<Button>(window, "PreRunStart").IsFocused, "the focus moves to Start Run");
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Succeeded", "the Run is Completed");
+        // The Run uses the password of the sign-in that passed.
+        Assert.Equal(["s3cret", "again"], _signIn.Calls.Select(call => call.Password));
+    }
+
+    [AvaloniaFact]
+    public async Task At_the_minimum_window_size_the_summary_with_the_prompt_and_the_results_fits_in_the_window()
+    {
+        var window = Open(SalesUat with { DisplayWarning = true });
+        window.Width = 960;
+        window.Height = 600;
+        for (var i = 0; i < 300; i++)
+            File.WriteAllText(Path.Combine(Scripts, $"w{i:000}.sql"), "SELECT '$(Name)';");
+        bool Fits(string name)
+        {
+            var control = Find<Control>(window, name);
+            var top = control.TranslatePoint(default, window)!.Value.Y;
+            return top >= 0 && top + control.Bounds.Height <= window.ClientSize.Height;
+        }
+
+        Click(window, "RunCommand");
+        await Until(() => Shows(window, "PromptConnect"), "the prompt shows");
+        Assert.True(Fits("PromptConnect") && Fits("PreRunConfirm") && Fits("PreRunStart") && Fits("PreRunTitle"));
+
+        window.KeyTextInput("s3cret");
+        Click(window, "PromptConnect");
+        await Until(() => Shows(window, "ValidateResults"), "the results show");
+        Assert.True(Fits("ValidateResults") && Fits("PreRunStart") && Fits("PreRunTitle"));
+        Assert.InRange(Find<ListBox>(window, "ValidateResults").GetVisualDescendants().OfType<ListBoxItem>().Count(), 1, 60);
+    }
+
+    [AvaloniaFact]
+    public async Task Syntax_not_checked_is_not_a_pass_and_Start_Run_stays_unavailable()
+    {
+        var window = Open(SalesUat with { AuthMode = AuthMode.Windows, Login = null }, jobs: "Release");
+        _server.CheckSyntax = batch => Task.FromResult<IReadOnlyList<ServerError>?>(batch == "SELECT 1" ? null : []);
+
+        Click(window, "RunCommand");
+        await Until(() => Shows(window, "ValidateTotals"), "Validate is complete");
+
+        Assert.Equal("No findings in 3 Scripts", Text(window, "ValidateTotals"));
+        Assert.True(Shows(window, "SyntaxNotChecked"));
+        Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+    }
+
+    [AvaloniaFact]
+    public async Task Rerun_failed_only_and_Resume_validate_only_the_Scripts_that_will_run()
+    {
+        var window = Open(SalesUat with { AuthMode = AuthMode.Windows, Login = null }, jobs: "Release");
+        _folder.Executor.Run = (script, _) => Task.FromResult(
+            script.RelativePath == "b.sql" ? new ScriptOutcome.Failed(50000, 16, 1, 1, 0) : Succeeded);
+        Click(window, "RunCommand");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "Validate passes");
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Unfinished", "the Run is Unfinished");
+        File.WriteAllText(Path.Combine(Scripts, "a.sql"), "GO;"); // Succeeded: it does not run again
+        File.WriteAllText(Path.Combine(Scripts, "b.sql"), "SELECT 'b';"); // Failed
+        File.WriteAllText(Path.Combine(Scripts, "c.sql"), "SELECT 'c';\nGO;"); // Pending
+        while (_server.Checked.TryDequeue(out _))
+        {
+        }
+
+        Click(window, "RerunFailedCommand");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "Validate passes");
+
+        Assert.Equal("No findings in 1 Scripts", Text(window, "ValidateTotals"));
+        Assert.Equal(["SELECT 'b';"], _server.Checked.Where(batch => !batch.StartsWith("SET ", StringComparison.Ordinal)));
+        Click(window, "PreRunCancel");
+
+        Click(window, "ResumeCommand");
+        await Until(() => Shows(window, "ValidateTotals"), "Validate is complete");
+
+        Assert.Equal("2 Scripts checked, 1 with errors. The Run cannot start.", Text(window, "ValidateTotals"));
+        Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+    }
+
+    [AvaloniaFact]
+    public async Task The_status_line_of_Validate_clears_when_a_Run_starts()
+    {
+        var window = Open(SalesUat with { AuthMode = AuthMode.Windows, Login = null }, jobs: "Release");
+        Click(window, "RunCommand");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "Validate passes");
+        Click(window, "PreRunCancel");
+        Assert.True(Shows(window, "ValidateStatus")); // the check of the summary is the last result
+
+        Click(window, "RunCommand");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "Validate passes");
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Succeeded", "the Run is Completed");
+
+        Assert.False(Shows(window, "ValidateStatus"));
+    }
+
+    [AvaloniaFact]
     public async Task A_Run_with_a_failed_Script_goes_to_Unfinished_and_no_sign_in_section_shows_without_a_prompt()
     {
         var window = Open(SalesUat with { AuthMode = AuthMode.Windows, Login = null }, jobs: "Release");
@@ -267,7 +400,7 @@ public sealed class RunTests : IDisposable
 
         Click(window, "RunCommand");
         await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
-        Assert.False(Shows(window, "PreRunSignIn"));
+        Assert.False(Shows(window, "PromptPassword"));
         Assert.Equal([(SalesUat with { Id = 1, AuthMode = AuthMode.Windows, Login = null }, null)], _signIn.Calls);
         Click(window, "PreRunStart");
         await Until(() => Text(window, "RunPillText") == "Unfinished", "the Run is Unfinished");
@@ -525,12 +658,17 @@ public sealed class RunTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task A_saved_password_needs_no_prompt_and_Cancel_of_the_prompt_closes_the_summary()
+    public async Task A_saved_password_needs_no_prompt_and_Cancel_of_the_prompt_leaves_the_syntax_not_checked()
     {
         var window = Open(jobs: "Release");
 
         Click(window, "RunCommand");
+        await Until(() => Shows(window, "PromptCancel"), "the prompt shows");
         Click(window, "PromptCancel");
+        await Until(() => Shows(window, "SyntaxNotChecked"), "the local results show");
+        Assert.Equal("No connection: the sign-in was cancelled.", Text(window, "ValidateMessage"));
+        Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+        Click(window, "PreRunCancel");
         Assert.False(Shows(window, "DialogBackdrop"));
 
         var main = MainOf(window);
@@ -543,7 +681,7 @@ public sealed class RunTests : IDisposable
         Click(window, "RunCommand");
         await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
 
-        Assert.False(Shows(window, "PreRunSignIn"));
+        Assert.False(Shows(window, "PromptPassword"));
         Assert.Equal([(SalesUat with { Id = 1 }, "s3cret")], _signIn.Calls);
         Click(window, "PreRunCancel");
         Assert.Equal(["Release|No Runs"], Rows(window));
@@ -553,13 +691,12 @@ public sealed class RunTests : IDisposable
     public async Task A_Run_that_cannot_start_gives_a_dialog_and_the_Job_has_no_Active_Run()
     {
         var window = Open(jobs: "Release");
-        Directory.Delete(Scripts, recursive: true);
 
         Click(window, "RunCommand");
-        await Until(() => VisibleTexts(Find<Control>(window, "PreRunBox")).Contains($"Script folder not found: {Scripts}"), "the count shows");
-        window.KeyTextInput("s3cret");
-        Click(window, "PromptConnect");
-        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        await TypePasswordAsync(window);
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "Validate passes");
+        // The folder goes after Validate: the start reads it again.
+        Directory.Delete(Scripts, recursive: true);
         Click(window, "PreRunStart");
         await Until(() => Shows(window, "DialogBackdrop"), "the dialog shows");
 

@@ -14,14 +14,17 @@ namespace SQLScriptRunner.ViewModels;
 
 /// <summary>
 /// The Validate panel of one Job: the check in progress with its inline sign-in, then the results.
-/// The result is not stored in the Workspace.
+/// The result is not stored in the Workspace. <paramref name="only"/>: the scope of a Resume (see <see cref="Validate.Local"/>).
 /// </summary>
 public partial class ValidateViewModel(
-    Job job, Connection? connection, MainViewModel main, Func<Job, Action<int, int>, CancellationToken, ValidateReport> localPhase,
-    Func<Connection, string?, IExecutor> executor, Action<ValidateViewModel> completed) : ViewModelBase
+    Job job, Connection? connection, MainViewModel main, Func<Job, Action<int, int>, CancellationToken, IReadOnlyList<string>?, ValidateReport> localPhase,
+    Func<Connection, string?, IExecutor> executor, Action<ValidateViewModel> completed, IReadOnlyList<string>? only = null) : ViewModelBase
 {
     private CancellationTokenSource? _cancel;
     private DateTime _checkedAt;
+
+    /// <summary>The sign-in connection of the server phase works, with this password. The pre-run summary keeps it for the Run.</summary>
+    public event Action<string?>? SignedIn;
 
     [ObservableProperty]
     public partial string Phase { get; private set; } = "";
@@ -116,7 +119,7 @@ public partial class ValidateViewModel(
         try
         {
             // The check reads each file: not on the UI thread.
-            var report = await Task.Run(() => localPhase(job, ShowProgress, cancel.Token));
+            var report = await Task.Run(() => localPhase(job, ShowProgress, cancel.Token, only));
             cancel.Token.ThrowIfCancellationRequested();
             report = await ServerPhase(report, ShowProgress, cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
@@ -153,6 +156,7 @@ public partial class ValidateViewModel(
         }
 
         IExecutorSession? session = null;
+        string? password = null;
         IsSigningIn = true;
         try
         {
@@ -167,8 +171,12 @@ public partial class ValidateViewModel(
                 signIn = await SignInPrompt.RunAsync(
                     main,
                     connection,
-                    async password => session = await executor(connection, password)
-                        .OpenAsync(new RunTarget(connection.Id, connection.Server, connection.Database, connection.Login)),
+                    async typed =>
+                    {
+                        session = await executor(connection, typed)
+                            .OpenAsync(new RunTarget(connection.Id, connection.Server, connection.Database, connection.Login));
+                        password = typed;
+                    },
                     show: prompt => SignIn = prompt,
                     hide: prompt =>
                     {
@@ -185,11 +193,12 @@ public partial class ValidateViewModel(
                 return local;
             }
 
+            SignedIn?.Invoke(password);
             Phase = "Server phase";
             Progress = "";
             IsSigningIn = false;
             var open = session;
-            var report = await Task.Run(() => Validate.ServerAsync(job, local, open, progress, cancel), CancellationToken.None);
+            var report = await Task.Run(() => Validate.ServerAsync(job, local, open, progress, cancel, only), CancellationToken.None);
             if (!report.SyntaxChecked) // more important than a password that was not saved
                 Message = "The connection to the server failed during the server phase.";
             return report;

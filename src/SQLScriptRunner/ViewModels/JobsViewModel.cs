@@ -49,7 +49,7 @@ public partial class JobsViewModel : ViewModelBase
     }
 
     /// <summary>The local phase of Validate. A test can replace it.</summary>
-    public Func<Job, Action<int, int>, CancellationToken, ValidateReport> LocalPhase { get; set; } = Validate.Local;
+    public Func<Job, Action<int, int>, CancellationToken, IReadOnlyList<string>?, ValidateReport> LocalPhase { get; set; } = Validate.Local;
 
     /// <summary>The Executor of the server phase of Validate, for a Connection and its password. A test can replace it.</summary>
     public Func<Connection, string?, IExecutor> Executor { get; set; } = (connection, password) =>
@@ -235,15 +235,18 @@ public partial class JobsViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanValidate))]
     private void OpenValidate()
     {
-        var job = Selected!;
-        var validate = new ValidateViewModel(job, BandConnection, _main, LocalPhase, Executor, completed: result =>
+        var validate = NewValidate(Selected!, BandConnection);
+        _main.Dialog = validate;
+        validate.CheckCommand.Execute(null);
+    }
+
+    /// <summary>The Validate panel of the full script folder. Its result is the status line of the Job.</summary>
+    private ValidateViewModel NewValidate(Job job, Connection? connection) =>
+        new(job, connection, _main, LocalPhase, Executor, completed: result =>
         {
             _validated[job.Id] = result;
             OnPropertyChanged(nameof(ValidateStatus));
         });
-        _main.Dialog = validate;
-        validate.CheckCommand.Execute(null);
-    }
 
     private bool CanValidate() => IsRunViewOpen && !HasActiveRun;
 
@@ -324,7 +327,7 @@ public partial class JobsViewModel : ViewModelBase
             : null;
         _main.Dialog = new PreRunViewModel(
             _main, job, BandConnection!, ParallelismOf(job), DuplicateLine, password => StartRunAsync(job, password),
-            unfinishedLine: unfinished);
+            NewValidate(job, BandConnection), unfinishedLine: unfinished);
     }
 
     private bool CanRun() => IsRunViewOpen && !HasActiveRun && BandConnection is not null;
@@ -359,14 +362,20 @@ public partial class JobsViewModel : ViewModelBase
         {
             FolderByFolder = snapshot.FolderByFolder, ScriptFolder = snapshot.ScriptFolder, ConnectionId = connection.Id,
         };
-        var toRun = scripts.Count(script =>
-            script.State is ScriptState.Failed or ScriptState.Interrupted || (!failedOnly && script.State == ScriptState.Pending));
+        string[] toRun =
+        [
+            .. scripts.Where(script =>
+                    script.State is ScriptState.Failed or ScriptState.Interrupted || (!failedOnly && script.State == ScriptState.Pending))
+                .Select(script => script.Path),
+        ];
+        var target = connection with { Server = snapshot.Target.Server, Database = snapshot.Target.Database };
+        // Validate only the Scripts that will run. The result is not the status line: that is for the full script folder.
+        var validate = new ValidateViewModel(job, target, _main, LocalPhase, Executor, completed: _ => { }, toRun);
         _main.Dialog = new PreRunViewModel(
-            _main, job, connection with { Server = snapshot.Target.Server, Database = snapshot.Target.Database },
-            job.Parallelism ?? connection.DefaultParallelism ?? _workspace.DefaultParallelism, DuplicateLine,
-            password => StartRunAsync(job, password, engine => engine.ResumeAsync(runId, failedOnly)),
+            _main, job, target, job.Parallelism ?? connection.DefaultParallelism ?? _workspace.DefaultParallelism, DuplicateLine,
+            password => StartRunAsync(job, password, engine => engine.ResumeAsync(runId, failedOnly)), validate,
             failedOnly ? "Rerun failed Scripts only" : $"Resume the Run from {row.StartTime}",
-            resume: ([.. scripts.Select(script => script.Path)], toRun));
+            resume: ([.. scripts.Select(script => script.Path)], toRun.Length));
     }
 
     /// <summary>

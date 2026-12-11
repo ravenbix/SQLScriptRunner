@@ -96,8 +96,8 @@ public partial class MainWindow : Window
             var open = DialogHost.Content is not null;
             if (open && !DialogBackdrop.IsVisible)
                 _dialogOpener = FocusManager?.GetFocusedElement();
-            // The Validate panel has a list and sets its own width. Each other dialog wraps its text at 520.
-            Dialog.MaxWidth = DialogHost.Content is ValidateViewModel ? double.PositiveInfinity : 520;
+            // The Validate panel (also in the pre-run summary) has a list and sets its own width. Each other dialog wraps its text at 520.
+            Dialog.MaxWidth = DialogHost.Content is ValidateViewModel or PreRunViewModel ? double.PositiveInfinity : 520;
             DialogBackdrop.IsVisible = open;
             Shell.IsEnabled = !open;
             if (open)

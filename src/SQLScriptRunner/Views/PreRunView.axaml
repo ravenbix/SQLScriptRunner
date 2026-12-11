@@ -1,69 +1,69 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:SQLScriptRunner.ViewModels"
+             xmlns:v="using:SQLScriptRunner.Views"
              x:Class="SQLScriptRunner.Views.PreRunView"
              x:DataType="vm:PreRunViewModel"
-             Width="460">
+             Width="680">
 
     <UserControl.Styles>
         <Style Selector="Grid#PreRunValues > TextBlock">
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
+        <!-- Cancel of the summary closes it -->
+        <Style Selector="v|ValidateView Button#CloseValidate">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
     </UserControl.Styles>
 
-    <StackPanel Spacing="12">
-        <TextBlock Name="PreRunTitle" Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
-        <TextBlock Name="PreRunJob" Text="{Binding JobName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+    <!-- The Validate panel takes the height that is left, so that its list makes rows only for the results in view -->
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="0,0,0,12">
+            <TextBlock Name="PreRunTitle" Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Name="PreRunJob" Text="{Binding JobName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
 
-        <!-- The values in use for this start -->
-        <Border Name="PreRunBox" Background="{DynamicResource Surface}" CornerRadius="10" Padding="14,10">
-            <Grid Name="PreRunValues" ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
-                <TextBlock Classes="quiet" Text="Server" />
-                <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Server}" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="1" Classes="quiet" Text="Database" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Classes="mono" Text="{Binding Database}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="2" Classes="quiet" Text="Login" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding Login}" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="3" Classes="quiet" Text="Script count" />
-                <TextBlock Grid.Row="3" Grid.Column="1" Classes="num" Text="{Binding ScriptCount}" ToolTip.Tip="{Binding ScriptCount}" />
-                <TextBlock Grid.Row="4" Classes="quiet" Text="Parallelism" />
-                <TextBlock Grid.Row="4" Grid.Column="1" Classes="num" Text="{Binding Parallelism}" />
-                <TextBlock Grid.Row="5" Classes="quiet" Text="Order" />
-                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Order}" />
-                <TextBlock Grid.Row="6" Classes="quiet" Text="On failure" />
-                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding FailureMode}" />
-            </Grid>
-        </Border>
+            <!-- The values in use for this start -->
+            <Border Name="PreRunBox" Background="{DynamicResource Surface}" CornerRadius="10" Padding="14,10">
+                <Grid Name="PreRunValues" ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+                    <TextBlock Classes="quiet" Text="Server" />
+                    <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Server}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="1" Classes="quiet" Text="Database" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="mono" Text="{Binding Database}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="2" Classes="quiet" Text="Login" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding Login}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="3" Classes="quiet" Text="Script count" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Classes="num" Text="{Binding ScriptCount}" ToolTip.Tip="{Binding ScriptCount}" />
+                    <TextBlock Grid.Row="4" Classes="quiet" Text="Parallelism" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" Classes="num" Text="{Binding Parallelism}" />
+                    <TextBlock Grid.Row="5" Classes="quiet" Text="Order" />
+                    <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Order}" />
+                    <TextBlock Grid.Row="6" Classes="quiet" Text="On failure" />
+                    <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding FailureMode}" />
+                </Grid>
+            </Border>
 
-        <!-- The warning lines, in the order of section 12.7 of the spec -->
-        <TextBlock Name="PreRunUnfinished" TextWrapping="Wrap" Text="{Binding UnfinishedLine}"
-                   IsVisible="{Binding UnfinishedLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <TextBlock Name="PreRunDuplicate" TextWrapping="Wrap" Text="{Binding DuplicateLine}"
-                   IsVisible="{Binding DuplicateLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <TextBlock Name="PreRunAdded" TextWrapping="Wrap" Text="{Binding AddedLine}"
-                   IsVisible="{Binding AddedLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
-
-        <!-- The sign-in section: only when a prompt is necessary. Cancel of the prompt closes the summary. -->
-        <ContentControl Name="PreRunSignIn" Content="{Binding Prompt}" HorizontalAlignment="Left"
-                        IsVisible="{Binding Prompt, Converter={x:Static ObjectConverters.IsNotNull}}" />
-
-        <!-- A sign-in with no prompt -->
-        <TextBlock Name="PreRunSigningIn" Classes="quiet" Text="Signing in" IsVisible="{Binding ShowsSigningIn}" />
-        <TextBlock Name="PreRunSignInError" Text="{Binding SignInError}" TextWrapping="Wrap"
-                   IsVisible="{Binding SignInError, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <Button Name="PreRunSignInRetry" Content="Retry" Command="{Binding SignInCommand}" HorizontalAlignment="Left"
-                IsVisible="{Binding CanRetry}" />
-
-        <!-- Display warning. No placeholder: the user must know the database name. -->
-        <StackPanel Spacing="4" IsVisible="{Binding ShowsConfirm}">
-            <TextBlock Name="PreRunConfirmLabel" Text="Type the database name to start" />
-            <TextBox Name="PreRunConfirm" Text="{Binding ConfirmText}" />
+            <!-- The warning lines, in the order of section 12.7 of the spec -->
+            <TextBlock Name="PreRunUnfinished" TextWrapping="Wrap" Text="{Binding UnfinishedLine}"
+                       IsVisible="{Binding UnfinishedLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <TextBlock Name="PreRunDuplicate" TextWrapping="Wrap" Text="{Binding DuplicateLine}"
+                       IsVisible="{Binding DuplicateLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <TextBlock Name="PreRunAdded" TextWrapping="Wrap" Text="{Binding AddedLine}"
+                       IsVisible="{Binding AddedLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </StackPanel>
 
-        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,8,0,0">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button Name="PreRunCancel" Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
             <Button Name="PreRunStart" Classes="accent" Content="Start Run" Command="{Binding StartCommand}"
                     ToolTip.Tip="{Binding StartTip}" />
         </StackPanel>
-    </StackPanel>
+
+        <!-- Display warning. No placeholder: the user must know the database name. -->
+        <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,12,0,0" IsVisible="{Binding ShowsConfirm}">
+            <TextBlock Name="PreRunConfirmLabel" Text="Type the database name to start" />
+            <TextBox Name="PreRunConfirm" Text="{Binding ConfirmText}" />
+        </StackPanel>
+
+        <!-- The same panel as the Validate modal, with its inline sign-in. The sign-in is the one sign-in of the Run. -->
+        <v:ValidateView Name="PreRunValidate" DataContext="{Binding Validate}" Width="NaN" Height="NaN" />
+    </DockPanel>
 </UserControl>
