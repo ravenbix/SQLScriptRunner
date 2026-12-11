@@ -1,18 +1,34 @@
 using System;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using SQLScriptRunner.ViewModels;
 
 namespace SQLScriptRunner.Views;
 
 public partial class MainWindow : Window
 {
+    private IInputElement? _dialogOpener;
+
+    /// <summary>Gives the path of the Workspace file to open (false) or to make (true), or null. The default is the OS file picker.</summary>
+    public Func<bool, Task<string?>> PickWorkspaceFile { get; set; }
+
     public MainWindow()
     {
         InitializeComponent();
+        PickWorkspaceFile = PickWithTheOs;
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is MainViewModel viewModel)
+                Body.ColumnDefinitions[0].Width = new GridLength(Math.Clamp(viewModel.State.LeftListWidth, 160, 520));
+        };
         Classes.Set("reduced-motion", ReducedMotion.OsAsks());
 
         // The app state file will hold the selection (section 5.7 of the spec).
@@ -53,10 +69,55 @@ public partial class MainWindow : Window
                 ToolTip.SetIsOpen(focused, false);
         }, RoutingStrategies.Bubble, handledEventsToo: true);
 
-        DialogBackdrop.PropertyChanged += (_, e) =>
+        // The dialog host. Focus moves into the dialog, Tab stays in it (TabNavigation="Cycle"), Escape goes to its
+        // IsCancel button, and focus returns to the command that opened it.
+        DialogHost.PropertyChanged += (_, e) =>
         {
-            if (e.Property == IsVisibleProperty && DialogBackdrop.IsVisible)
-                DialogCancel.Focus();
+            if (e.Property != ContentControl.ContentProperty)
+                return;
+            var open = DialogHost.Content is not null;
+            if (open && !DialogBackdrop.IsVisible)
+                _dialogOpener = FocusManager?.GetFocusedElement();
+            DialogBackdrop.IsVisible = open;
+            Shell.IsEnabled = !open;
+            if (open)
+            {
+                UpdateLayout();
+                Dialog.GetVisualDescendants().OfType<InputElement>()
+                    .FirstOrDefault(c => c.Focusable && c.IsEffectivelyEnabled && c.IsEffectivelyVisible)?.Focus();
+            }
+            else
+            {
+                _dialogOpener?.Focus();
+                _dialogOpener = null;
+            }
         };
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        (DataContext as MainViewModel)?.Close(Body.ColumnDefinitions[0].Width.Value);
+        base.OnClosed(e);
+    }
+
+    private async void OpenWorkspaceClick(object? sender, RoutedEventArgs e)
+    {
+        if (await PickWorkspaceFile(false) is { } path)
+            ((MainViewModel)DataContext!).OpenWorkspace(path);
+    }
+
+    private async void NewWorkspaceClick(object? sender, RoutedEventArgs e)
+    {
+        if (await PickWorkspaceFile(true) is { } path)
+            ((MainViewModel)DataContext!).NewWorkspace(path);
+    }
+
+    private async Task<string?> PickWithTheOs(bool create)
+    {
+        FilePickerFileType[] types = [new("Workspace") { Patterns = ["*.ssrw"] }];
+        var file = create
+            ? await StorageProvider.SaveFilePickerAsync(new() { Title = "New Workspace", DefaultExtension = "ssrw", FileTypeChoices = types })
+            : (await StorageProvider.OpenFilePickerAsync(new() { Title = "Open a Workspace", FileTypeFilter = types })).FirstOrDefault();
+        return file?.TryGetLocalPath();
     }
 }

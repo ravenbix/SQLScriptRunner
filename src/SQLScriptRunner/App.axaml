@@ -103,6 +103,12 @@
             <Setter Property="CornerRadius" Value="4" />
         </Style>
 
+        <!-- Fluent2 shows keyboard focus on a ComboBox as a small bar only. Add the accent border. -->
+        <Style Selector="ComboBox:focus-visible">
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+            <Setter Property="BorderThickness" Value="2" />
+        </Style>
+
         <Style Selector="Button">
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="Padding" Value="14,0" />

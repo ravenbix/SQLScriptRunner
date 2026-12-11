@@ -3,5 +3,6 @@
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <InternalsVisibleTo Include="SQLScriptRunner.Engine.Tests" />
+    <InternalsVisibleTo Include="SQLScriptRunner.UITests" />
   </ItemGroup>
 </Project>

@@ -10,14 +10,33 @@
         Icon="/Assets/avalonia-logo.ico"
         Title="SQL Script Runner"
         Width="1280" Height="800"
+        MinWidth="960" MinHeight="600"
         FontSize="13"
         Background="{DynamicResource WindowGround}"
         Foreground="{DynamicResource Ink}"
         ToolTip.ShowOnDisabled="True">
 
-    <Design.DataContext>
-        <vm:MainViewModel />
-    </Design.DataContext>
+    <Window.DataTemplates>
+        <DataTemplate DataType="vm:MessageDialog">
+            <StackPanel Spacing="12">
+                <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock TextWrapping="Wrap" Text="{Binding Message}" />
+                <ItemsControl ItemsSource="{Binding Buttons}" HorizontalAlignment="Right" Margin="0,8,0,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="8" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:DialogButton">
+                            <Button Content="{Binding Text}" Command="{Binding Command}" IsCancel="{Binding IsCancel}"
+                                    Classes.danger="{Binding IsDanger}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
+    </Window.DataTemplates>
 
     <Window.Styles>
         <!-- Top bar entries -->
@@ -174,14 +193,14 @@
     </Window.Styles>
 
     <Panel>
-        <DockPanel Name="Shell" IsEnabled="{Binding !IsDialogOpen}">
+        <DockPanel Name="Shell">
 
             <!-- Dark top bar: the same in the two themes -->
             <Border Name="TopBar" DockPanel.Dock="Top" Height="46" Padding="16,0"
                     Background="{StaticResource TopBar}" BorderBrush="#14ffffff" BorderThickness="0,0,0,1">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Classes="mono" Text="releases-2026.ssrw" Foreground="#aab2c2"
-                               VerticalAlignment="Center" />
+                    <TextBlock Name="WorkspaceFileName" DockPanel.Dock="Right" Classes="mono" Text="{Binding WorkspaceFileName}"
+                               Foreground="#aab2c2" VerticalAlignment="Center" />
                     <StackPanel Orientation="Horizontal" Spacing="2">
                         <!-- Logo: a database cylinder with a play triangle at the lower right -->
                         <Viewbox Width="26" Height="26" Margin="0,0,10,0">
@@ -194,248 +213,260 @@
                         </Viewbox>
                         <TextBlock Text="SQL Script Runner" Foreground="White" FontSize="14" FontWeight="SemiBold"
                                    VerticalAlignment="Center" Margin="0,0,22,0" />
-                        <RadioButton Name="JobsTab" Classes="tab" GroupName="View" Content="Jobs" IsChecked="True" />
-                        <RadioButton Name="ConnectionsTab" Classes="tab" GroupName="View" Content="Connections" />
-                        <RadioButton Name="SettingsTab" Classes="tab" GroupName="View" Content="Settings" />
+                        <!-- The start screen has no views -->
+                        <StackPanel Orientation="Horizontal" Spacing="2"
+                                    IsVisible="{Binding Workspace, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <RadioButton Name="JobsTab" Classes="tab" GroupName="View" Content="Jobs" IsChecked="True" />
+                            <RadioButton Name="ConnectionsTab" Classes="tab" GroupName="View" Content="Connections" />
+                            <RadioButton Name="SettingsTab" Classes="tab" GroupName="View" Content="Settings" />
+                        </StackPanel>
                     </StackPanel>
                 </DockPanel>
             </Border>
 
-            <Grid Name="Body">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="248" MinWidth="160" MaxWidth="520" />
-                    <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <Grid Name="LeftList" Grid.Column="0" RowDefinitions="*,Auto" IsVisible="{Binding !#SettingsTab.IsChecked}">
-                    <Panel>
-                        <ListBox Classes="side" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}"
-                                 IsVisible="{Binding #JobsTab.IsChecked}">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:FakeJob">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Classes="quiet" Text="{Binding RunState}" FontSize="12" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                        <ListBox Classes="side" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}"
-                                 IsVisible="{Binding #ConnectionsTab.IsChecked}">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:FakeJob">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Connection}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Classes="quiet mono" Text="{Binding Database}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </Panel>
-                    <Panel Grid.Row="1" Margin="10">
-                        <Button Content="New Job" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                IsVisible="{Binding #JobsTab.IsChecked}" />
-                        <Button Content="New Connection" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                IsVisible="{Binding #ConnectionsTab.IsChecked}" />
-                    </Panel>
-                </Grid>
-
-                <GridSplitter Name="Grip" Classes="grip" Grid.Column="1" ResizeDirection="Columns" KeyboardIncrement="16"
-                              IsVisible="{Binding !#SettingsTab.IsChecked}"
-                              ToolTip.Tip="Drag to change the width of the list" ToolTip.Placement="Right" />
-
-                <DockPanel Grid.Column="2" Margin="0,0,10,10" IsVisible="{Binding !#SettingsTab.IsChecked}">
-
-                    <!-- Band: follows the selected Job. Dark red with Display warning. -->
-                    <Border Name="Band" Classes="band" Classes.warn="{Binding SelectedJob.DisplayWarning}"
-                            DockPanel.Dock="Top" Height="32" Margin="2,10,0,6" Padding="14,0" CornerRadius="10" ClipToBounds="True">
-                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <TextBlock Text="WARNING" FontWeight="SemiBold" Margin="0,0,9,0"
-                                       IsVisible="{Binding SelectedJob.DisplayWarning}" />
-                            <TextBlock Classes="quiet" Text="Connection" />
-                            <Button Classes="link" Content="{Binding SelectedJob.Connection}" Margin="0,0,9,0"
-                                    ToolTip.Tip="Go to this Connection" />
-                            <TextBlock Classes="quiet" Text="Database" />
-                            <TextBlock Classes="mono" Text="{Binding SelectedJob.Database}" FontWeight="SemiBold" Margin="0,0,9,0"
-                                       VerticalAlignment="Center" />
-                            <TextBlock Classes="quiet" Text="Server" />
-                            <TextBlock Classes="mono" Text="{Binding SelectedJob.Server}" Margin="0,0,9,0" VerticalAlignment="Center" />
-                            <TextBlock Classes="quiet" Text="{Binding SelectedJob.Authentication}" />
-                            <TextBlock Classes="mono" Text="{Binding SelectedJob.Login}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Border>
-
-                    <Panel>
-                        <!-- Jobs view: the Run view, with fake data -->
-                        <DockPanel IsVisible="{Binding #JobsTab.IsChecked}">
-                            <DockPanel DockPanel.Dock="Top" Height="34" Margin="6,4,6,0">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                                    <Button Content="Run report" ToolTip.Tip="Save the result of this Run as a CSV or HTML file" />
-                                    <Button Content="Edit Job" ToolTip.Tip="Change the settings of this Job" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <TextBlock Text="{Binding SelectedJob.Name}" FontSize="22" FontWeight="SemiBold"
-                                               VerticalAlignment="Center" />
-                                    <Border Classes="pill" VerticalAlignment="Center"
-                                            Classes.Running="{Binding SelectedJob.HasActiveRun}"
-                                            Classes.Unfinished="{Binding SelectedJob.DisplayWarning}">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <Arc Name="Spinner" Classes="spinner" VerticalAlignment="Center"
-                                                 IsVisible="{Binding SelectedJob.HasActiveRun}" />
-                                            <TextBlock Text="{Binding SelectedJob.RunState}" />
-                                        </StackPanel>
-                                    </Border>
-                                </StackPanel>
-                            </DockPanel>
-
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Height="32" Margin="6,14,6,12">
-                                <Button Name="ValidateCommand" Content="Validate" IsEnabled="{Binding !SelectedJob.HasActiveRun}"
-                                        ToolTip.Tip="Check all Scripts of this Job. Executes nothing. Not available while this Job has an Active Run." />
-                                <Button Name="RunCommand" Classes="accent" Content="Run" Padding="22,0"
-                                        IsEnabled="{Binding !SelectedJob.HasActiveRun}"
-                                        ToolTip.Tip="Start a new Run of this Job. Not available while this Job has an Active Run." />
-                                <Button Name="StopCommand" Content="Stop" ToolTip.Tip="Let the Scripts in flight finish. Start nothing new." />
-                                <Button Name="ForceStopCommand" Classes="danger" Content="Force stop" Margin="20,0,0,0"
-                                        Command="{Binding OpenDialogCommand}"
-                                        ToolTip.Tip="Cancel the Scripts in flight immediately. They become Interrupted." />
-                            </StackPanel>
-
-                            <Border Classes="card" DockPanel.Dock="Top" Margin="2,0,0,10" Padding="16,14,16,12">
-                                <StackPanel>
-                                    <!-- The Elapsed tile takes the width of its text -->
-                                    <Grid ColumnDefinitions="*,*,*,*,*,Auto" ColumnSpacing="8">
-                                        <ToggleButton Grid.Column="0" Classes="tile" HorizontalAlignment="Stretch">
-                                            <StackPanel Spacing="3">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Ellipse Fill="{StaticResource Succeeded}" />
-                                                    <TextBlock Classes="label" Text="Succeeded" />
-                                                </StackPanel>
-                                                <TextBlock Classes="value" Text="{Binding Succeeded, StringFormat={}{0:N0}}" />
-                                            </StackPanel>
-                                        </ToggleButton>
-                                        <ToggleButton Grid.Column="1" Classes="tile" HorizontalAlignment="Stretch">
-                                            <StackPanel Spacing="3">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Ellipse Fill="{StaticResource Running}" />
-                                                    <TextBlock Classes="label" Text="Running" />
-                                                </StackPanel>
-                                                <TextBlock Classes="value" Text="{Binding Running, StringFormat={}{0:N0}}" />
-                                            </StackPanel>
-                                        </ToggleButton>
-                                        <ToggleButton Grid.Column="2" Classes="tile" HorizontalAlignment="Stretch">
-                                            <StackPanel Spacing="3">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Ellipse Fill="{StaticResource Failed}" />
-                                                    <TextBlock Classes="label" Text="Failed or Interrupted" />
-                                                </StackPanel>
-                                                <TextBlock Classes="value" Text="{Binding FailedOrInterrupted, StringFormat={}{0:N0}}" />
-                                            </StackPanel>
-                                        </ToggleButton>
-                                        <ToggleButton Grid.Column="3" Classes="tile" HorizontalAlignment="Stretch">
-                                            <StackPanel Spacing="3">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Ellipse Fill="{DynamicResource Pending}" />
-                                                    <TextBlock Classes="label" Text="Pending" />
-                                                </StackPanel>
-                                                <TextBlock Classes="value" Text="{Binding Pending, StringFormat={}{0:N0}}" />
-                                            </StackPanel>
-                                        </ToggleButton>
-                                        <ToggleButton Grid.Column="4" Classes="tile" HorizontalAlignment="Stretch">
-                                            <StackPanel Spacing="3">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Ellipse Fill="{StaticResource Marked}" />
-                                                    <TextBlock Classes="label" Text="Resolved or Skipped" />
-                                                </StackPanel>
-                                                <TextBlock Classes="value" Text="{Binding ResolvedOrSkipped, StringFormat={}{0:N0}}" />
-                                            </StackPanel>
-                                        </ToggleButton>
-                                        <ToggleButton Grid.Column="5" Classes="tile" HorizontalAlignment="Stretch" IsEnabled="False">
-                                            <StackPanel Spacing="3">
-                                                <TextBlock Classes="label" Text="Elapsed" />
-                                                <TextBlock Classes="value" Text="00:01:36" />
-                                            </StackPanel>
-                                        </ToggleButton>
-                                    </Grid>
-                                    <Border CornerRadius="6" ClipToBounds="True" Margin="0,14,0,0">
-                                        <c:RunMap Name="RunMap" States="{Binding ScriptStates}"
-                                                  AutomationProperties.Name="Run map: one cell for each Script" />
-                                    </Border>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Classes="card" Margin="2,0,0,0" ClipToBounds="True">
-                                <DockPanel>
-                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="18,12,18,10">
-                                        <TextBlock Text="Scripts" FontWeight="SemiBold" />
-                                        <TextBlock Classes="quiet num" Text="{Binding Scripts.Count, StringFormat={}{0:N0}}" />
-                                    </StackPanel>
-                                    <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
-                                    <ListBox Name="ScriptList" Classes="scripts" ItemsSource="{Binding Scripts}" Margin="0,4,0,0">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:FakeScript">
-                                                <Grid ColumnDefinitions="150,*,70">
-                                                    <c:StateTag State="{Binding State}" />
-                                                    <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Path}"
-                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="2" Classes="quiet num" Text="{Binding Time}"
-                                                               HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                </DockPanel>
-                            </Border>
-                        </DockPanel>
-
-                        <!-- Connections view: a form card with stock Fluent2 controls -->
-                        <Border Classes="card" Margin="2,4,0,0" Padding="24" MaxWidth="820" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                IsVisible="{Binding #ConnectionsTab.IsChecked}">
-                            <StackPanel Spacing="10" Width="420">
-                                <TextBlock Text="{Binding SelectedJob.Connection}" FontSize="22" FontWeight="SemiBold" />
-                                <TextBlock Classes="quiet" Text="Server" />
-                                <TextBox Text="{Binding SelectedJob.Server, Mode=OneWay}" FontFamily="{StaticResource Mono}" />
-                                <TextBlock Classes="quiet" Text="Authentication" />
-                                <ComboBox SelectedIndex="0" HorizontalAlignment="Stretch">
-                                    <ComboBoxItem Content="SQL Server login" />
-                                    <ComboBoxItem Content="Microsoft Entra ID" />
-                                </ComboBox>
-                                <CheckBox Content="Display warning" IsChecked="{Binding SelectedJob.DisplayWarning, Mode=OneWay}" />
-                                <TextBlock Classes="quiet" FontSize="12" TextWrapping="Wrap"
-                                           Text="The band is dark red and the app asks for the database name before each Run." />
-                            </StackPanel>
-                        </Border>
-                    </Panel>
-                </DockPanel>
-
-                <!-- Settings view: no left list and no band -->
-                <Border Classes="card" Grid.Column="0" Grid.ColumnSpan="3" Margin="12,10,10,10" Padding="24"
-                        HorizontalAlignment="Left" VerticalAlignment="Top"
-                        IsVisible="{Binding #SettingsTab.IsChecked}">
-                    <StackPanel Spacing="10" Width="420">
-                        <TextBlock Text="Settings" FontSize="22" FontWeight="SemiBold" />
-                        <TextBlock Classes="quiet" Text="Theme" />
-                        <ComboBox Name="ThemeSelector" SelectedIndex="0" HorizontalAlignment="Stretch">
-                            <ComboBoxItem Content="Same as the system" />
-                            <ComboBoxItem Content="Light" />
-                            <ComboBoxItem Content="Dark" />
-                        </ComboBox>
+            <Panel>
+                <!-- Start screen: no Workspace is open -->
+                <Border Name="StartScreen" Classes="card" Padding="32,28" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        IsVisible="{Binding Workspace, Converter={x:Static ObjectConverters.IsNull}}">
+                    <StackPanel Spacing="10" Width="260">
+                        <TextBlock Text="SQL Script Runner" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <Button Name="OpenWorkspaceCommand" Content="Open a Workspace" Click="OpenWorkspaceClick"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        <Button Name="NewWorkspaceCommand" Content="New Workspace" Click="NewWorkspaceClick"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                     </StackPanel>
                 </Border>
-            </Grid>
+
+                <Grid Name="Body" IsVisible="{Binding Workspace, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="248" MinWidth="160" MaxWidth="520" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Name="LeftList" Grid.Column="0" RowDefinitions="*,Auto" IsVisible="{Binding !#SettingsTab.IsChecked}">
+                        <Panel>
+                            <ListBox Classes="side" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}"
+                                     IsVisible="{Binding #JobsTab.IsChecked}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:FakeJob">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="quiet" Text="{Binding RunState}" FontSize="12" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <ListBox Classes="side" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}"
+                                     IsVisible="{Binding #ConnectionsTab.IsChecked}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:FakeJob">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Connection}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="quiet mono" Text="{Binding Database}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Panel>
+                        <Panel Grid.Row="1" Margin="10">
+                            <Button Content="New Job" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    IsVisible="{Binding #JobsTab.IsChecked}" />
+                            <Button Content="New Connection" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    IsVisible="{Binding #ConnectionsTab.IsChecked}" />
+                        </Panel>
+                    </Grid>
+
+                    <GridSplitter Name="Grip" Classes="grip" Grid.Column="1" ResizeDirection="Columns" KeyboardIncrement="16"
+                                  IsVisible="{Binding !#SettingsTab.IsChecked}"
+                                  ToolTip.Tip="Drag to change the width of the list" ToolTip.Placement="Right" />
+
+                    <DockPanel Grid.Column="2" Margin="0,0,10,10" IsVisible="{Binding !#SettingsTab.IsChecked}">
+
+                        <!-- Band: follows the selected Job. Dark red with Display warning. -->
+                        <Border Name="Band" Classes="band" Classes.warn="{Binding SelectedJob.DisplayWarning}"
+                                DockPanel.Dock="Top" Height="32" Margin="2,10,0,6" Padding="14,0" CornerRadius="10" ClipToBounds="True">
+                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <TextBlock Text="WARNING" FontWeight="SemiBold" Margin="0,0,9,0"
+                                           IsVisible="{Binding SelectedJob.DisplayWarning}" />
+                                <TextBlock Classes="quiet" Text="Connection" />
+                                <Button Classes="link" Content="{Binding SelectedJob.Connection}" Margin="0,0,9,0"
+                                        ToolTip.Tip="Go to this Connection" />
+                                <TextBlock Classes="quiet" Text="Database" />
+                                <TextBlock Classes="mono" Text="{Binding SelectedJob.Database}" FontWeight="SemiBold" Margin="0,0,9,0"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Classes="quiet" Text="Server" />
+                                <TextBlock Classes="mono" Text="{Binding SelectedJob.Server}" Margin="0,0,9,0" VerticalAlignment="Center" />
+                                <TextBlock Classes="quiet" Text="{Binding SelectedJob.Authentication}" />
+                                <TextBlock Classes="mono" Text="{Binding SelectedJob.Login}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+
+                        <Panel>
+                            <!-- Jobs view: the Run view, with fake data -->
+                            <DockPanel IsVisible="{Binding #JobsTab.IsChecked}">
+                                <DockPanel DockPanel.Dock="Top" Height="34" Margin="6,4,6,0">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                                        <Button Content="Run report" ToolTip.Tip="Save the result of this Run as a CSV or HTML file" />
+                                        <Button Content="Edit Job" ToolTip.Tip="Change the settings of this Job" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                        <TextBlock Text="{Binding SelectedJob.Name}" FontSize="22" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                        <Border Classes="pill" VerticalAlignment="Center"
+                                                Classes.Running="{Binding SelectedJob.HasActiveRun}"
+                                                Classes.Unfinished="{Binding SelectedJob.DisplayWarning}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Arc Name="Spinner" Classes="spinner" VerticalAlignment="Center"
+                                                     IsVisible="{Binding SelectedJob.HasActiveRun}" />
+                                                <TextBlock Text="{Binding SelectedJob.RunState}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Height="32" Margin="6,14,6,12">
+                                    <Button Name="ValidateCommand" Content="Validate" IsEnabled="{Binding !SelectedJob.HasActiveRun}"
+                                            ToolTip.Tip="Check all Scripts of this Job. Executes nothing. Not available while this Job has an Active Run." />
+                                    <Button Name="RunCommand" Classes="accent" Content="Run" Padding="22,0"
+                                            IsEnabled="{Binding !SelectedJob.HasActiveRun}"
+                                            ToolTip.Tip="Start a new Run of this Job. Not available while this Job has an Active Run." />
+                                    <Button Name="StopCommand" Content="Stop" ToolTip.Tip="Let the Scripts in flight finish. Start nothing new." />
+                                    <Button Name="ForceStopCommand" Classes="danger" Content="Force stop" Margin="20,0,0,0"
+                                            Command="{Binding OpenDialogCommand}"
+                                            ToolTip.Tip="Cancel the Scripts in flight immediately. They become Interrupted." />
+                                </StackPanel>
+
+                                <Border Classes="card" DockPanel.Dock="Top" Margin="2,0,0,10" Padding="16,14,16,12">
+                                    <StackPanel>
+                                        <!-- The Elapsed tile takes the width of its text -->
+                                        <Grid ColumnDefinitions="*,*,*,*,*,Auto" ColumnSpacing="8">
+                                            <ToggleButton Grid.Column="0" Classes="tile" HorizontalAlignment="Stretch">
+                                                <StackPanel Spacing="3">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Fill="{StaticResource Succeeded}" />
+                                                        <TextBlock Classes="label" Text="Succeeded" />
+                                                    </StackPanel>
+                                                    <TextBlock Classes="value" Text="{Binding Succeeded, StringFormat={}{0:N0}}" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                            <ToggleButton Grid.Column="1" Classes="tile" HorizontalAlignment="Stretch">
+                                                <StackPanel Spacing="3">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Fill="{StaticResource Running}" />
+                                                        <TextBlock Classes="label" Text="Running" />
+                                                    </StackPanel>
+                                                    <TextBlock Classes="value" Text="{Binding Running, StringFormat={}{0:N0}}" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                            <ToggleButton Grid.Column="2" Classes="tile" HorizontalAlignment="Stretch">
+                                                <StackPanel Spacing="3">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Fill="{StaticResource Failed}" />
+                                                        <TextBlock Classes="label" Text="Failed or Interrupted" />
+                                                    </StackPanel>
+                                                    <TextBlock Classes="value" Text="{Binding FailedOrInterrupted, StringFormat={}{0:N0}}" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                            <ToggleButton Grid.Column="3" Classes="tile" HorizontalAlignment="Stretch">
+                                                <StackPanel Spacing="3">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Fill="{DynamicResource Pending}" />
+                                                        <TextBlock Classes="label" Text="Pending" />
+                                                    </StackPanel>
+                                                    <TextBlock Classes="value" Text="{Binding Pending, StringFormat={}{0:N0}}" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                            <ToggleButton Grid.Column="4" Classes="tile" HorizontalAlignment="Stretch">
+                                                <StackPanel Spacing="3">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Fill="{StaticResource Marked}" />
+                                                        <TextBlock Classes="label" Text="Resolved or Skipped" />
+                                                    </StackPanel>
+                                                    <TextBlock Classes="value" Text="{Binding ResolvedOrSkipped, StringFormat={}{0:N0}}" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                            <ToggleButton Grid.Column="5" Classes="tile" HorizontalAlignment="Stretch" IsEnabled="False">
+                                                <StackPanel Spacing="3">
+                                                    <TextBlock Classes="label" Text="Elapsed" />
+                                                    <TextBlock Classes="value" Text="00:01:36" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                        </Grid>
+                                        <Border CornerRadius="6" ClipToBounds="True" Margin="0,14,0,0">
+                                            <c:RunMap Name="RunMap" States="{Binding ScriptStates}"
+                                                      AutomationProperties.Name="Run map: one cell for each Script" />
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Classes="card" Margin="2,0,0,0" ClipToBounds="True">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="18,12,18,10">
+                                            <TextBlock Text="Scripts" FontWeight="SemiBold" />
+                                            <TextBlock Classes="quiet num" Text="{Binding Scripts.Count, StringFormat={}{0:N0}}" />
+                                        </StackPanel>
+                                        <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
+                                        <ListBox Name="ScriptList" Classes="scripts" ItemsSource="{Binding Scripts}" Margin="0,4,0,0">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:FakeScript">
+                                                    <Grid ColumnDefinitions="150,*,70">
+                                                        <c:StateTag State="{Binding State}" />
+                                                        <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Path}"
+                                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="2" Classes="quiet num" Text="{Binding Time}"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </DockPanel>
+                                </Border>
+                            </DockPanel>
+
+                            <!-- Connections view: a form card with stock Fluent2 controls -->
+                            <Border Classes="card" Margin="2,4,0,0" Padding="24" MaxWidth="820" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                    IsVisible="{Binding #ConnectionsTab.IsChecked}">
+                                <StackPanel Spacing="10" Width="420">
+                                    <TextBlock Text="{Binding SelectedJob.Connection}" FontSize="22" FontWeight="SemiBold" />
+                                    <TextBlock Classes="quiet" Text="Server" />
+                                    <TextBox Text="{Binding SelectedJob.Server, Mode=OneWay}" FontFamily="{StaticResource Mono}" />
+                                    <TextBlock Classes="quiet" Text="Authentication" />
+                                    <ComboBox SelectedIndex="0" HorizontalAlignment="Stretch">
+                                        <ComboBoxItem Content="SQL Server login" />
+                                        <ComboBoxItem Content="Microsoft Entra ID" />
+                                    </ComboBox>
+                                    <CheckBox Content="Display warning" IsChecked="{Binding SelectedJob.DisplayWarning, Mode=OneWay}" />
+                                    <TextBlock Classes="quiet" FontSize="12" TextWrapping="Wrap"
+                                               Text="The band is dark red and the app asks for the database name before each Run." />
+                                </StackPanel>
+                            </Border>
+                        </Panel>
+                    </DockPanel>
+
+                    <!-- Settings view: no left list and no band -->
+                    <Border Classes="card" Grid.Column="0" Grid.ColumnSpan="3" Margin="12,10,10,10" Padding="24"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            IsVisible="{Binding #SettingsTab.IsChecked}">
+                        <StackPanel Spacing="10" Width="420">
+                            <TextBlock Text="Settings" FontSize="22" FontWeight="SemiBold" />
+                            <TextBlock Classes="quiet" Text="Theme" />
+                            <ComboBox Name="ThemeSelector" SelectedIndex="0" HorizontalAlignment="Stretch">
+                                <ComboBoxItem Content="Same as the system" />
+                                <ComboBoxItem Content="Light" />
+                                <ComboBoxItem Content="Dark" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Panel>
         </DockPanel>
 
-        <!-- Dialog: a raised card on a blurred backdrop -->
-        <Border Name="DialogBackdrop" Background="#61101420" BackdropEffect="blur(6)" IsVisible="{Binding IsDialogOpen}">
-            <Border Name="Dialog" Classes="dialog" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Force stop this Run?" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock TextWrapping="Wrap" Text="Force stop cancels the Scripts in flight immediately. Each Script in flight becomes Interrupted." />
-                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,8,0,0">
-                        <Button Name="DialogCancel" Content="Cancel" IsCancel="True" Command="{Binding CloseDialogCommand}" />
-                        <Button Classes="danger" Content="Force stop" Command="{Binding CloseDialogCommand}" />
-                    </StackPanel>
-                </StackPanel>
+        <!-- The shared dialog host: a raised card on a blurred backdrop. Its content is the Dialog of the view model. -->
+        <Border Name="DialogBackdrop" Background="#61101420" BackdropEffect="blur(6)" IsVisible="False">
+            <Border Name="Dialog" Classes="dialog" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    KeyboardNavigation.TabNavigation="Cycle">
+                <ContentControl Name="DialogHost" Content="{Binding Dialog}" />
             </Border>
         </Border>
     </Panel>

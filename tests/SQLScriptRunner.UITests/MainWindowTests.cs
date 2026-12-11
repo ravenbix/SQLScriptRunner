@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -19,15 +20,13 @@ using Xunit;
 
 namespace SQLScriptRunner.UITests;
 
-public class MainWindowTests
+public sealed class MainWindowTests : IDisposable
 {
-    internal static MainWindow OpenShell()
-    {
-        var window = new MainWindow { DataContext = new MainViewModel() };
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        return window;
-    }
+    private readonly TestFolder _folder = new();
+
+    public void Dispose() => _folder.Dispose();
+
+    private MainWindow OpenShell() => _folder.OpenShell();
 
     private static Point CentreOf(Control control, Window window) =>
         control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;

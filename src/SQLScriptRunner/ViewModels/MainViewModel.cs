@@ -1,7 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SQLScriptRunner.Engine;
 
 namespace SQLScriptRunner.ViewModels;
 
@@ -14,13 +18,110 @@ public record FakeJob(
     string Name, string RunState, bool HasActiveRun, string Connection, string Database, string Server,
     string Authentication, string Login, bool DisplayWarning);
 
+public record DialogButton(string Text, ICommand Command, bool IsCancel = false, bool IsDanger = false);
+
+/// <summary>A dialog with a title, one message and buttons. Each button closes the dialog.</summary>
+public record MessageDialog(string Title, string Message, IReadOnlyList<DialogButton> Buttons);
+
 public partial class MainViewModel : ViewModelBase
 {
-    public MainViewModel()
+    private readonly string _appStatePath;
+    private readonly Func<string, Workspace> _open;
+
+    /// <summary>
+    /// App start: the Workspace of the command line, then the last Workspace when the file exists and the lock is free,
+    /// then the start screen.
+    /// </summary>
+    public MainViewModel(string appStatePath, string? workspacePath = null, Func<string, Workspace>? open = null)
     {
+        _appStatePath = appStatePath;
+        _open = open ?? Workspace.Open;
+        State = AppState.Load(appStatePath);
+
         SelectedJob = Jobs[0];
         Scripts = [.. Enumerable.Range(0, 10_000).Select(FakeScriptAt)];
         ScriptStates = [.. Scripts.Select(s => s.State)];
+
+        if (workspacePath is not null)
+            OpenWorkspace(workspacePath);
+        else if (File.Exists(State.LastWorkspacePath))
+            Open(State.LastWorkspacePath, _open, quietWhenLocked: true);
+    }
+
+    public AppState State { get; }
+
+    /// <summary>The open Workspace. Null on the start screen.</summary>
+    [ObservableProperty]
+    public partial Workspace? Workspace { get; private set; }
+
+    [ObservableProperty]
+    public partial string? WorkspaceFileName { get; private set; }
+
+    /// <summary>
+    /// The content of the shared dialog host: a <see cref="MessageDialog"/> or a view model with a view. Null closes the dialog.
+    /// </summary>
+    [ObservableProperty]
+    public partial object? Dialog { get; set; }
+
+    public void OpenWorkspace(string path) => Open(path, _open, quietWhenLocked: false);
+
+    public void NewWorkspace(string path) => Open(path, Workspace.Create, quietWhenLocked: false);
+
+    /// <summary>Stores the UI state and closes the Workspace.</summary>
+    public void Close(double leftListWidth)
+    {
+        State.LeftListWidth = leftListWidth;
+        State.Save(_appStatePath);
+        Workspace?.Dispose();
+        Workspace = null;
+    }
+
+    public DialogButton Button(string text, Action? action = null, bool isCancel = false, bool isDanger = false) =>
+        new(text, new RelayCommand(() =>
+        {
+            Dialog = null;
+            action?.Invoke();
+        }), isCancel, isDanger);
+
+    private void Open(string path, Func<string, Workspace> open, bool quietWhenLocked)
+    {
+        Workspace workspace;
+        try
+        {
+            workspace = open(path);
+        }
+        catch (WorkspaceLockedException)
+        {
+            if (!quietWhenLocked)
+            {
+                Dialog = new MessageDialog(
+                    "The Workspace is in use",
+                    "This Workspace is open in a different SQL Script Runner window. Close it there, then try again.",
+                    [Button("Retry", () => Open(path, open, quietWhenLocked: false)), Button("Cancel", isCancel: true)]);
+            }
+
+            return;
+        }
+        catch (Exception e)
+        {
+            // Each failure of the open sequence refuses the Workspace. The message has the OS error or the reason.
+            Dialog = new MessageDialog("The Workspace did not open", e.Message, [Button("Close", isCancel: true)]);
+            return;
+        }
+
+        Workspace?.Dispose();
+        Workspace = workspace;
+        WorkspaceFileName = Path.GetFileName(path);
+        State.LastWorkspacePath = Path.GetFullPath(path);
+        State.Save(_appStatePath);
+
+        if (workspace.UpgradeBackupPath is { } backup)
+        {
+            Dialog = new MessageDialog(
+                "The Workspace was upgraded",
+                $"SQL Script Runner upgraded this Workspace to the new version. The Upgrade backup is:\n{backup}",
+                [Button("Close", isCancel: true)]);
+        }
     }
 
     public IReadOnlyList<FakeJob> Jobs { get; } =
@@ -43,14 +144,12 @@ public partial class MainViewModel : ViewModelBase
     public int Pending => Count(ScriptState.Pending);
     public int ResolvedOrSkipped => Count(ScriptState.ResolvedManually) + Count(ScriptState.Skipped);
 
-    [ObservableProperty]
-    public partial bool IsDialogOpen { get; set; }
-
+    // Fake: the Run engine ticket replaces it.
     [RelayCommand]
-    private void OpenDialog() => IsDialogOpen = true;
-
-    [RelayCommand]
-    private void CloseDialog() => IsDialogOpen = false;
+    private void OpenDialog() => Dialog = new MessageDialog(
+        "Force stop this Run?",
+        "Force stop cancels the Scripts in flight immediately. Each Script in flight becomes Interrupted.",
+        [Button("Cancel", isCancel: true), Button("Force stop", isDanger: true)]);
 
     private int Count(ScriptState state) => ScriptStates.Count(s => s == state);
 

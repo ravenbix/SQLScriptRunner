@@ -17,7 +17,8 @@ public class TenThousandScriptsTests(ITestOutputHelper output)
     public void The_Run_map_and_the_Script_list_show_10_000_Scripts()
     {
         var watch = Stopwatch.StartNew();
-        var window = MainWindowTests.OpenShell();
+        using var folder = new TestFolder();
+        var window = folder.OpenShell();
         window.CaptureRenderedFrame();
         output.WriteLine($"Open the shell and draw the first frame: {watch.ElapsedMilliseconds} ms");
 
