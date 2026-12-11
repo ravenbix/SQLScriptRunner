@@ -18,6 +18,7 @@ public sealed class Workspace : IDisposable
 
     private Workspace(string path, bool create, IReadOnlyList<string> migrations, TimeProvider time)
     {
+        FilePath = Path.GetFullPath(path);
         _lock = TakeLock(path);
         if (create && File.Exists(path))
         {
@@ -114,6 +115,9 @@ public sealed class Workspace : IDisposable
 
     /// <summary>The one connection to the Workspace file. Use the sync API on an engine thread.</summary>
     public SqliteConnection Connection { get; } = null!; // null only when the constructor fails
+
+    /// <summary>The full path of the Workspace file, as the caller gave it (links are not resolved).</summary>
+    public string FilePath { get; }
 
     public Guid Id { get; }
 

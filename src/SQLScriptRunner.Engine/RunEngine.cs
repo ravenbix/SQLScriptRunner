@@ -254,8 +254,7 @@ public sealed class RunEngine : IAsyncDisposable
                 throw new ArgumentException($"There is no Job with the ID {jobId}.", nameof(jobId));
             }
 
-            var workspaceFolder = Path.GetDirectoryName(Path.GetFullPath(engine._workspace.Connection.DataSource))!;
-            var discovery = ScriptDiscovery.Discover(Path.GetFullPath(folder, workspaceFolder));
+            var discovery = ScriptDiscovery.Discover(engine._workspace.ScriptFolderPath(folder));
             if (discovery.Unreadable.Count > 0)
             {
                 throw new ScriptDiscoveryException(discovery.Unreadable);

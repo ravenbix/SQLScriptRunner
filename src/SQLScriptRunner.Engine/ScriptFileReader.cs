@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace SQLScriptRunner.Engine;
@@ -23,7 +25,14 @@ public static class ScriptFileReader
         new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     // The Windows code pages (1252 and the others) are not built in on macOS and Linux.
-    static ScriptFileReader() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    static ScriptFileReader()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        FallbackEncodings = [.. Encoding.GetEncodings().Select(e => e.Name).Order(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>The names of all code pages that .NET supplies, in name order. A Job stores one as its fallback encoding.</summary>
+    public static IReadOnlyList<string> FallbackEncodings { get; }
 
     /// <summary>Reads a Script file: a BOM wins, then strict UTF-8, then the fallback code page of the Job.</summary>
     public static ScriptText Read(string path, int fallbackCodePage) =>
