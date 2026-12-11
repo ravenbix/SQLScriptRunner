@@ -26,9 +26,18 @@ public partial class MainWindow : Window
     /// <summary>Opens a file with the default program of the OS. Gives false when no program opened it.</summary>
     public Func<string, Task<bool>> OpenInEditor { get; set; }
 
+    /// <summary>Gives the path of the Export file to write, or null. The default is the OS file picker.</summary>
+    public Func<Task<string?>> PickExportFile { get; set; }
+
     public MainWindow()
     {
         InitializeComponent();
+        PickExportFile = async () => (await StorageProvider.SaveFilePickerAsync(new()
+        {
+            Title = "Export to a file",
+            DefaultExtension = "json",
+            FileTypeChoices = [new("Export file") { Patterns = ["*.json"] }],
+        }))?.TryGetLocalPath();
         PickWorkspaceFile = PickWithTheOs;
         OpenInEditor = path => Launcher.LaunchFileInfoAsync(new System.IO.FileInfo(path));
         PickFolder = async () =>
@@ -87,13 +96,16 @@ public partial class MainWindow : Window
             var open = DialogHost.Content is not null;
             if (open && !DialogBackdrop.IsVisible)
                 _dialogOpener = FocusManager?.GetFocusedElement();
+            // The Validate panel has a list and sets its own width. Each other dialog wraps its text at 520.
+            Dialog.MaxWidth = DialogHost.Content is ValidateViewModel ? double.PositiveInfinity : 520;
             DialogBackdrop.IsVisible = open;
             Shell.IsEnabled = !open;
             if (open)
             {
                 UpdateLayout();
-                Dialog.GetVisualDescendants().OfType<InputElement>()
-                    .FirstOrDefault(c => c.Focusable && c.IsEffectivelyEnabled && c.IsEffectivelyVisible)?.Focus();
+                // A dialog with a new view (not the first dialog) gets its view after this handler: try again then.
+                if (!FocusDialog())
+                    Dispatcher.UIThread.Post(() => FocusDialog());
             }
             else
             {
@@ -102,6 +114,10 @@ public partial class MainWindow : Window
             }
         };
     }
+
+    private bool FocusDialog() =>
+        DialogHost.Content is not null && Dialog.GetVisualDescendants().OfType<InputElement>()
+            .FirstOrDefault(c => c.Focusable && c.IsEffectivelyEnabled && c.IsEffectivelyVisible)?.Focus() == true;
 
     private void ApplyTheme() => Application.Current!.RequestedThemeVariant = (DataContext as MainViewModel)?.Theme switch
     {
@@ -127,6 +143,15 @@ public partial class MainWindow : Window
         if (await PickWorkspaceFile(true) is { } path)
             ((MainViewModel)DataContext!).NewWorkspace(path);
     }
+
+    private async void ExportClick(object? sender, RoutedEventArgs e)
+    {
+        // With no file, the Export dialog stays open.
+        if (await PickExportFile() is { } path)
+            ((MainViewModel)DataContext!).Export(path);
+    }
+
+    private void CloseDialogClick(object? sender, RoutedEventArgs e) => ((MainViewModel)DataContext!).Dialog = null;
 
     private async Task<string?> PickWithTheOs(bool create)
     {

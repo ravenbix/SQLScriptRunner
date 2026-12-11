@@ -126,6 +126,8 @@ public sealed class ValidateTests : IDisposable
         Assert.Equal("3 Scripts checked, 2 with errors. The Run cannot start.", Text(window, "ValidateTotals"));
         Assert.Equal("Syntax not checked", Text(window, "SyntaxNotChecked"));
         Assert.Equal(AllRows, Rows(window));
+        // The dialog host does not cut the panel to the width of a message dialog.
+        Assert.Equal(860, window.GetVisualDescendants().OfType<ValidateView>().Single().Bounds.Width);
     }
 
     [AvaloniaFact]

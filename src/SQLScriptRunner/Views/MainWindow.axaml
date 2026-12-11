@@ -20,7 +20,7 @@
 
     <Window.DataTemplates>
         <DataTemplate DataType="vm:MessageDialog">
-            <StackPanel Spacing="12" MaxWidth="468">
+            <StackPanel Spacing="12">
                 <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
                 <TextBlock TextWrapping="Wrap" Text="{Binding Message}" />
                 <ItemsControl ItemsSource="{Binding Buttons}" HorizontalAlignment="Right" Margin="0,8,0,0">
@@ -36,6 +36,37 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate DataType="vm:ExportDialog">
+            <StackPanel Spacing="8" MinWidth="360">
+                <TextBlock Text="Export to a file" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Classes="quiet" TextWrapping="Wrap"
+                           Text="Select the Jobs and the Connections for the Export file. The Export file always includes the Connection of each selected Job. It contains no password and no Run history." />
+                <TextBlock Classes="quiet" Text="Jobs" />
+                <ScrollViewer MaxHeight="150">
+                    <ItemsControl ItemsSource="{Binding Jobs}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:ExportItem">
+                                <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <TextBlock Classes="quiet" Text="Connections" />
+                <ScrollViewer MaxHeight="150">
+                    <ItemsControl ItemsSource="{Binding Connections}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:ExportItem">
+                                <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,8,0,0">
+                    <Button Content="Cancel" IsCancel="True" Click="CloseDialogClick" />
+                    <Button Classes="accent" Content="Export" IsEnabled="{Binding CanExport}" Click="ExportClick" />
+                </StackPanel>
             </StackPanel>
         </DataTemplate>
     </Window.DataTemplates>
@@ -516,11 +547,18 @@
                                           AutomationProperties.Name="Theme" />
                                 <TextBlock Classes="quiet" FontSize="12" Text="Stored on this computer" />
 
-                                <TextBlock Classes="quiet" Text="Workspace" Margin="0,12,0,0" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Name="OpenDifferentWorkspaceCommand" Content="Open a different Workspace" Click="OpenWorkspaceClick" />
-                                    <Button Name="NewWorkspaceFromSettingsCommand" Content="New Workspace" Click="NewWorkspaceClick" />
-                                </StackPanel>
+                                <!-- Two groups in one row, so that the whole form is in view at the minimum window size -->
+                                <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,12,0,0">
+                                    <TextBlock Classes="quiet" Text="Jobs and Connections" Margin="0,0,0,6" />
+                                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,0,24,0">
+                                        <Button Name="ExportCommand" Content="Export to a file" Command="{Binding OpenExportCommand}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Classes="quiet" Text="Workspace" Margin="0,0,0,6" />
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                        <Button Name="OpenDifferentWorkspaceCommand" Content="Open a different Workspace" Click="OpenWorkspaceClick" />
+                                        <Button Name="NewWorkspaceFromSettingsCommand" Content="New Workspace" Click="NewWorkspaceClick" />
+                                    </StackPanel>
+                                </Grid>
                             </StackPanel>
                         </Border>
                     </ScrollViewer>
@@ -530,7 +568,7 @@
 
         <!-- The shared dialog host: a raised card on a blurred backdrop. Its content is the Dialog of the view model. -->
         <Border Name="DialogBackdrop" Background="#61101420" BackdropEffect="blur(6)" IsVisible="False">
-            <Border Name="Dialog" Classes="dialog" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <Border Name="Dialog" Classes="dialog" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center"
                     KeyboardNavigation.TabNavigation="Cycle">
                 <ContentControl Name="DialogHost" Content="{Binding Dialog}" />
             </Border>

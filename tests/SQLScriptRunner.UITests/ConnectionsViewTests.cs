@@ -71,7 +71,9 @@ public sealed class ConnectionsViewTests : IDisposable
     /// <summary>Replaces the text of a field with keyboard input.</summary>
     private static void Type(Window window, string name, string text)
     {
-        var field = Find<TextBox>(window, name);
+        // Database is an editable combo box: its text field is a part of it.
+        var named = Find<Control>(window, name);
+        var field = named as TextBox ?? named.GetVisualDescendants().OfType<TextBox>().Single();
         Assert.True(field.Focus());
         field.SelectAll();
         if (text.Length == 0)
@@ -123,7 +125,7 @@ public sealed class ConnectionsViewTests : IDisposable
         Assert.Equal("Sales UAT", Find<TextBox>(reopened, "ConnectionName").Text);
         Assert.Equal("sql-uat-02.corp.example", Find<TextBox>(reopened, "ConnectionServer").Text);
         Assert.Equal("deploy_uat", Find<TextBox>(reopened, "ConnectionLogin").Text);
-        Assert.Equal("SalesDb_UAT", Find<TextBox>(reopened, "ConnectionDatabase").Text);
+        Assert.Equal("SalesDb_UAT", Find<ComboBox>(reopened, "ConnectionDatabase").Text);
         var band = Find<Border>(reopened, "ConnectionBand");
         Assert.DoesNotContain("warn", band.Classes);
         Assert.Equal(
@@ -316,7 +318,7 @@ public sealed class ConnectionsViewTests : IDisposable
 
         Click(window, "DiscardCommand");
 
-        Assert.Equal("SalesDb_UAT", Find<TextBox>(window, "ConnectionDatabase").Text);
+        Assert.Equal("SalesDb_UAT", Find<ComboBox>(window, "ConnectionDatabase").Text);
         Assert.False(Find<CheckBox>(window, "DisplayWarning").IsChecked);
         Assert.True(window.FindControl<ListBox>("ConnectionList")!.IsEffectivelyEnabled);
 

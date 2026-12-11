@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SQLScriptRunner.Engine;
@@ -23,6 +24,7 @@ public partial class ConnectionsViewModel : ViewModelBase
     private readonly MainViewModel _main;
     private Connection? _beforeNew;
     private bool _raising;
+    private int _loads;
 
     public ConnectionsViewModel(Workspace workspace, MainViewModel main, bool? onWindows = null)
     {
@@ -77,6 +79,22 @@ public partial class ConnectionsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool TrustServerCertificate { get; set; }
+
+    /// <summary>The items of the Database combo box. Only the saved name until "Refresh the list" reads the server.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<string> Databases { get; private set; } = [];
+
+    /// <summary>"List not read" or "N databases read".</summary>
+    [ObservableProperty]
+    public partial string DatabaseListStatus { get; private set; } = "List not read";
+
+    /// <summary>The result of "Test the Connection", as one line.</summary>
+    [ObservableProperty]
+    public partial string TestResult { get; private set; } = "";
+
+    /// <summary>A connect of this form is in work.</summary>
+    [ObservableProperty]
+    public partial bool IsConnecting { get; private set; }
 
     public bool IsEditing => Selected is not null || IsNew;
 
@@ -206,6 +224,64 @@ public partial class ConnectionsViewModel : ViewModelBase
 
     private bool CanDelete() => Selected is not null && JobCount == 0;
 
+    /// <summary>Connects with the values of the form, saved or not.</summary>
+    [RelayCommand(CanExecute = nameof(CanConnect), AllowConcurrentExecutions = true)]
+    private async Task TestAsync()
+    {
+        var form = Form;
+        TestResult = "Connecting";
+        var result = await ConnectAsync(form, password => _main.SignIn.TestAsync(form, password));
+        if (result is null)
+            return;
+        TestResult = result switch
+        {
+            { Done: true } => $"Connected to {form.Database} on {form.Server}",
+            { Error: { } error } => $"Not connected: {OneLine(error)}",
+            _ => "",
+        };
+    }
+
+    [RelayCommand(CanExecute = nameof(CanConnect), AllowConcurrentExecutions = true)]
+    private async Task RefreshDatabasesAsync()
+    {
+        var form = Form;
+        IReadOnlyList<string> read = [];
+        var result = await ConnectAsync(form, async password => read = await _main.SignIn.DatabasesAsync(form, password));
+        if (result is null)
+            return;
+        Databases = result.Done ? read : SavedDatabase;
+        DatabaseListStatus = result switch
+        {
+            { Done: true } => read.Count == 1 ? "1 database read" : string.Create(CultureInfo.CurrentCulture, $"{read.Count} databases read"),
+            { Error: { } error } => $"List not read: {OneLine(error)}",
+            _ => "List not read",
+        };
+    }
+
+    private bool CanConnect() => IsEditing && !IsConnecting && !string.IsNullOrWhiteSpace(Server);
+
+    private IReadOnlyList<string> SavedDatabase => Selected is null ? [] : [Selected.Database];
+
+    private static string OneLine(string message) => string.Join(' ', message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>The sign-in, then the work. Null: the form shows a different Connection now, so the result has no place.</summary>
+    private async Task<SignInResult?> ConnectAsync(Connection form, Func<string?, Task> work)
+    {
+        var loads = _loads;
+        // The prompt blocks the form by itself. Its command must stay enabled (also AllowConcurrentExecutions): the focus
+        // returns to the command when the prompt closes.
+        IsConnecting = form.AuthMode != AuthMode.Sql;
+        try
+        {
+            var result = await SignInPrompt.RunAsync(_main, form, work);
+            return loads == _loads ? result : null;
+        }
+        finally
+        {
+            IsConnecting = false;
+        }
+    }
+
     [RelayCommand]
     private void OpenJob(Job job) => _main.ShowJob(job.Id);
 
@@ -245,7 +321,11 @@ public partial class ConnectionsViewModel : ViewModelBase
 
     private void Load(Connection? connection)
     {
+        _loads++;
         JobsChanged();
+        Databases = connection is null ? [] : [connection.Database];
+        DatabaseListStatus = "List not read";
+        TestResult = "";
         Name = connection?.Name ?? "";
         Server = connection?.Server ?? "";
         Authentication = AuthOptions.First(o => o.Mode == (connection?.AuthMode ?? AuthMode.Sql));
@@ -277,5 +357,7 @@ public partial class ConnectionsViewModel : ViewModelBase
         SaveCommand.NotifyCanExecuteChanged();
         DiscardCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
+        TestCommand.NotifyCanExecuteChanged();
+        RefreshDatabasesCommand.NotifyCanExecuteChanged();
     }
 }
