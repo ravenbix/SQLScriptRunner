@@ -12,6 +12,9 @@ public sealed record RunSummary(long JobId, long RunId, long CreatedAt, long? En
 /// <summary>One Script of a Run, as it is stored. The times are Unix milliseconds, UTC.</summary>
 public sealed record RunScript(string Path, ScriptState State, long? StartedAt, long? EndedAt);
 
+/// <summary>A part of the Run snapshot. <paramref name="ScriptFolder"/> is a full path.</summary>
+public sealed record RunSnapshot(RunTarget Target, string ScriptFolder, bool FolderByFolder);
+
 /// <summary>
 /// The Runs of a Workspace, for the UI. These calls use <see cref="Workspace.Connection"/> directly:
 /// call them through <see cref="RunEngine.WorkspaceAsync{T}"/> while an engine has the Workspace.
@@ -55,6 +58,20 @@ public static class WorkspaceRuns
         return runs;
     }
 
+    /// <summary>The values of a Run that a Resume keeps: the target, the script folder and Folder-by-folder mode.</summary>
+    public static RunSnapshot Snapshot(this Workspace workspace, long runId)
+    {
+        using var command = workspace.Connection.CreateCommand();
+        command.CommandText = "SELECT connection_id, server, database, login, script_folder, folder_by_folder FROM run WHERE id = $run";
+        command.Parameters.AddWithValue("$run", runId);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+            throw new ArgumentException($"There is no Run with the ID {runId}.", nameof(runId));
+        return new(
+            new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3)),
+            workspace.ScriptFolderPath(reader.GetString(4)), reader.GetBoolean(5));
+    }
+
     /// <summary>The Scripts of a Run, in Script order.</summary>
     public static IReadOnlyList<RunScript> RunScripts(this Workspace workspace, long runId)
     {
@@ -73,5 +90,5 @@ public static class WorkspaceRuns
         return scripts;
     }
 
-    private static ScriptState State(string stored) => Enum.Parse<ScriptState>(stored.Replace("_", "", StringComparison.Ordinal), ignoreCase: true);
+    internal static ScriptState State(string stored) => Enum.Parse<ScriptState>(stored.Replace("_", "", StringComparison.Ordinal), ignoreCase: true);
 }

@@ -32,17 +32,20 @@ public class StateTag : Border
             Show(State);
     }
 
+    /// <summary>The symbol and the name of the state.</summary>
+    public static string Text(ScriptState state) => state switch
+    {
+        ScriptState.Running => "▶ Running",
+        ScriptState.Failed => "✕ Failed",
+        ScriptState.Interrupted => "! Interrupted",
+        ScriptState.ResolvedManually => "✓ Resolved manually",
+        ScriptState.Skipped => "– Skipped",
+        _ => state.ToString(),
+    };
+
     private void Show(ScriptState state)
     {
-        _text.Text = state switch
-        {
-            ScriptState.Running => "▶ Running",
-            ScriptState.Failed => "✕ Failed",
-            ScriptState.Interrupted => "! Interrupted",
-            ScriptState.ResolvedManually => "✓ Resolved manually",
-            ScriptState.Skipped => "– Skipped",
-            _ => state.ToString(),
-        };
+        _text.Text = Text(state);
         foreach (var s in Enum.GetValues<ScriptState>())
             Classes.Set(s.ToString(), s == state);
     }

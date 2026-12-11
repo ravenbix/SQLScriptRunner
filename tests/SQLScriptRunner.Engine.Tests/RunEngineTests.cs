@@ -90,6 +90,15 @@ public sealed partial class RunEngineTests : IAsyncLifetime
 
     private async Task<long> RunToEndAsync()
     {
+        long runId = 0;
+        await ToEndAsync(async () => runId = await _engine.StartRunAsync(1));
+        return runId;
+    }
+
+    private Task ResumeToEndAsync(long runId, bool failedOnly = false) => ToEndAsync(() => _engine.ResumeAsync(runId, failedOnly));
+
+    private async Task ToEndAsync(Func<Task> start)
+    {
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnChange(RunStateChange change)
         {
@@ -100,9 +109,33 @@ public sealed partial class RunEngineTests : IAsyncLifetime
         }
 
         _engine.RunStateChanged += OnChange;
-        var runId = await _engine.StartRunAsync(1);
+        await start();
         await ended.Task.WaitAsync(Limit, Token);
         _engine.RunStateChanged -= OnChange;
+    }
+
+    /// <summary>
+    /// Job 1 with a.sql to d.sql and one Unfinished Run: a.sql succeeded, b.sql failed, c.sql Interrupted (the Run stops),
+    /// d.sql pending. After this, each Script succeeds.
+    /// </summary>
+    private async Task<long> UnfinishedRunAsync()
+    {
+        Job("parallelism = 1, failure_mode = 'continue'", "a.sql", "b.sql", "c.sql", "d.sql");
+        _executor.Run = (script, _) => Outcome(script.RelativePath switch
+        {
+            "b.sql" => new ScriptOutcome.Failed(50000, 16, 1, 1, 1),
+            "c.sql" => new ScriptOutcome.ConnectionLost(),
+            _ => Succeeded,
+        });
+        var runId = await RunToEndAsync();
+        Assert.Equal(["a.sql|succeeded", "b.sql|failed", "c.sql|interrupted", "d.sql|pending"], States(runId));
+        _executor.Run = (_, _) => Outcome(Succeeded);
+        while (_executor.Started.TryDequeue(out _))
+        {
+        }
+
+        _scriptChanges.Clear();
+        _runChanges.Clear();
         return runId;
     }
 
@@ -534,5 +567,113 @@ public sealed partial class RunEngineTests : IAsyncLifetime
             [("a.sql", ScriptState.Succeeded), ("b.sql", ScriptState.Failed), ("c.sql", ScriptState.Succeeded)],
             scripts.Select(script => (script.Path, script.State)));
         Assert.All(scripts, script => Assert.True(script.EndedAt >= script.StartedAt));
+    }
+
+    [Fact]
+    public async Task Resume_runs_the_pending_failed_and_Interrupted_Scripts_again_from_the_start_and_never_a_succeeded_one()
+    {
+        var runId = await UnfinishedRunAsync();
+
+        await ResumeToEndAsync(runId);
+
+        Assert.Equal(["b.sql", "c.sql", "d.sql"], _executor.Started);
+        Assert.Equal(["a.sql|succeeded|1", "b.sql|succeeded|2", "c.sql|succeeded|2", "d.sql|succeeded|1"],
+            Rows($"SELECT path, state, attempt FROM run_script WHERE run_id = {runId} ORDER BY ordinal"));
+        Assert.Equal(["b.sql|||0"], Rows("SELECT path, failed_batch, error_number, ended_at < started_at FROM run_script WHERE path = 'b.sql'"));
+        Assert.Equal(RunState.Completed, await _engine.GetRunStateAsync(runId));
+        Assert.Equal([new RunStateChange(runId, 1, RunState.Running), new RunStateChange(runId, 1, RunState.Completed)], _runChanges);
+        Assert.Contains(new ScriptStateChange(runId, 2, "b.sql", ScriptState.Running), _scriptChanges);
+        Assert.Single(Rows("SELECT id FROM run"));
+    }
+
+    [Fact]
+    public async Task Rerun_failed_only_runs_the_failed_and_Interrupted_Scripts_and_leaves_the_pending_ones()
+    {
+        var runId = await UnfinishedRunAsync();
+
+        await ResumeToEndAsync(runId, failedOnly: true);
+
+        Assert.Equal(["b.sql", "c.sql"], _executor.Started);
+        Assert.Equal(["a.sql|succeeded", "b.sql|succeeded", "c.sql|succeeded", "d.sql|pending"], States(runId));
+        Assert.Equal(RunState.Unfinished, await _engine.GetRunStateAsync(runId));
+    }
+
+    [Fact]
+    public async Task Resume_keeps_the_target_and_the_order_of_the_Run_and_takes_the_other_settings_from_the_Job()
+    {
+        var runId = await UnfinishedRunAsync();
+        Sql("UPDATE job SET parallelism = 3, failure_mode = 'stop', folder_by_folder = 1, deadlock_retry_count = 5, "
+            + "time_limit_minutes = 9, fallback_encoding = 'utf-16'");
+        Sql("UPDATE connection SET server = 'sql02', database = 'Other', login = 'someone', display_warning = 0");
+        Sql($"UPDATE run SET machine_name = 'OTHER' WHERE id = {runId}");
+        while (_executor.Targets.TryDequeue(out _))
+        {
+        }
+
+        await ResumeToEndAsync(runId);
+
+        Assert.Equal([new RunTarget(1, "sql01", "Sales", "deploy")], _executor.Targets.Distinct());
+        Assert.Equal(
+            [$"sql01|Sales|deploy|scripts|0|{Environment.MachineName}|1|3|stop|5|9|utf-16"],
+            Rows("SELECT server, database, login, script_folder, folder_by_folder, machine_name, display_warning, parallelism, "
+                + $"failure_mode, deadlock_retry_count, time_limit_minutes, fallback_encoding FROM run WHERE id = {runId}"));
+    }
+
+    [Fact]
+    public async Task Resume_uses_the_stored_Script_list_and_a_stored_Script_whose_file_is_gone_fails_with_file_missing()
+    {
+        var runId = await UnfinishedRunAsync();
+        File.WriteAllText(Path.Combine(_folder.FullName, "scripts", "a2.sql"), "added later");
+        File.Delete(Path.Combine(_folder.FullName, "scripts", "c.sql"));
+
+        await ResumeToEndAsync(runId);
+
+        Assert.Equal(["b.sql", "d.sql"], _executor.Started);
+        Assert.Equal(["a.sql|succeeded", "b.sql|succeeded", "c.sql|failed", "d.sql|succeeded"], States(runId));
+        Assert.Equal(["0"], Rows("SELECT failed_batch FROM run_script WHERE path = 'c.sql'"));
+        Assert.Equal(["file missing"], Rows("SELECT m.text FROM run_message m JOIN run_script s ON s.id = m.run_script_id WHERE s.path = 'c.sql' AND m.attempt = 2"));
+    }
+
+    [Fact]
+    public async Task Only_the_Latest_Run_can_resume_and_a_Run_with_nothing_to_run_cannot()
+    {
+        var older = await UnfinishedRunAsync();
+        var latest = await RunToEndAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _engine.ResumeAsync(older));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _engine.ResumeAsync(older, failedOnly: true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _engine.ResumeAsync(latest)); // Completed
+        await Assert.ThrowsAsync<ArgumentException>(() => _engine.ResumeAsync(999));
+
+        Assert.Equal(["a.sql|succeeded", "b.sql|failed", "c.sql|interrupted", "d.sql|pending"], States(older));
+        Assert.Equal(["a.sql", "b.sql", "c.sql", "d.sql"], _executor.Started); // the second Run only
+        await RunToEndAsync(); // the Job has no Active Run after a refusal
+    }
+
+    [Fact]
+    public async Task Resume_is_refused_while_the_Job_has_an_Active_Run_and_is_available_when_the_Run_ends()
+    {
+        var runId = await UnfinishedRunAsync();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _executor.Run = async (_, _) =>
+        {
+            await release.Task.WaitAsync(Limit, Token);
+            return Succeeded;
+        };
+
+        var resume = ResumeToEndAsync(runId, failedOnly: true);
+        while (_executor.Started.IsEmpty && !resume.IsCompleted)
+        {
+            await Task.Delay(5, Token);
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _engine.ResumeAsync(runId));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _engine.StartRunAsync(1));
+        Assert.Equal(RunState.Running, await _engine.GetRunStateAsync(runId));
+        release.SetResult();
+        await resume;
+
+        await ResumeToEndAsync(runId); // d.sql
+        Assert.Equal(RunState.Completed, await _engine.GetRunStateAsync(runId));
     }
 }

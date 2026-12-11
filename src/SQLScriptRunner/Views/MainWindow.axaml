@@ -444,6 +444,13 @@
                                             ToolTip.Tip="{Binding Jobs.ValidateTip}" />
                                     <Button Name="RunCommand" Classes="accent" Content="Run" Padding="22,0"
                                             Command="{Binding Jobs.RunCommand}" ToolTip.Tip="{Binding Jobs.RunTip}" />
+                                    <!-- Resume and Rerun failed only show when the Latest Run is Unfinished and not Active -->
+                                    <Button Name="ResumeCommand" Content="Resume" Command="{Binding Jobs.ResumeCommand}"
+                                            IsVisible="{Binding Jobs.SelectedRow.IsUnfinished, FallbackValue=False}"
+                                            ToolTip.Tip="Run the pending, failed and Interrupted Scripts of this Run. Each starts again from its first Batch." />
+                                    <Button Name="RerunFailedCommand" Content="Rerun failed only" Command="{Binding Jobs.RerunFailedCommand}"
+                                            IsVisible="{Binding Jobs.SelectedRow.IsUnfinished, FallbackValue=False}"
+                                            ToolTip.Tip="Run the failed and Interrupted Scripts of this Run again. Pending Scripts stay pending." />
                                     <Button Name="StopCommand" Content="Stop" IsEnabled="{Binding Jobs.HasRuns}"
                                             ToolTip.Tip="Let the Scripts in flight finish. Start nothing new." />
                                     <Button Name="ForceStopCommand" Classes="danger" Content="Force stop" Margin="20,0,0,0"
@@ -533,6 +540,8 @@
                                         <Border CornerRadius="6" ClipToBounds="True" Margin="0,14,0,0">
                                             <c:RunMap Name="RunMap" States="{Binding Jobs.SelectedRow.States}"
                                                       Version="{Binding Jobs.SelectedRow.Version, FallbackValue=0}"
+                                                      Paths="{Binding Jobs.SelectedRow.Paths}"
+                                                      SelectedIndex="{Binding Jobs.SelectedRow.SelectedIndex, FallbackValue=-1}"
                                                       AutomationProperties.Name="Run map: one cell for each Script" />
                                         </Border>
                                     </StackPanel>
@@ -548,7 +557,8 @@
                                                     IsVisible="{Binding Jobs.SelectedRow.IsFiltered, FallbackValue=False}" />
                                         </StackPanel>
                                         <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
-                                        <ListBox Name="ScriptList" Classes="scripts" ItemsSource="{Binding Jobs.SelectedRow.Listed}" Margin="0,4,0,0">
+                                        <ListBox Name="ScriptList" Classes="scripts" ItemsSource="{Binding Jobs.SelectedRow.Listed}" Margin="0,4,0,0"
+                                                 SelectedItem="{Binding Jobs.SelectedRow.SelectedScript}">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:ScriptRow">
                                                     <Grid ColumnDefinitions="150,*,Auto,70">
