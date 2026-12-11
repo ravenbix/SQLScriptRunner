@@ -52,10 +52,7 @@
             <SolidColorBrush x:Key="Interrupted" Color="#b45309" />
             <SolidColorBrush x:Key="Marked" Color="#5a6672" />
             <SolidColorBrush x:Key="TopBar" Color="#15171c" />
-            <LinearGradientBrush x:Key="DisplayWarning" StartPoint="0%,0%" EndPoint="0%,100%">
-                <GradientStop Offset="0" Color="#7d1827" />
-                <GradientStop Offset="1" Color="#5e111c" />
-            </LinearGradientBrush>
+            <SolidColorBrush x:Key="DisplayWarning" Color="#7d1827" />
             <FontFamily x:Key="Mono">SF Mono, Cascadia Mono, Menlo, Consolas, DejaVu Sans Mono, monospace</FontFamily>
 
             <!-- Fluent2 keys: sizes, the one primary button and the keyboard focus outline -->

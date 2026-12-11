@@ -20,7 +20,8 @@ public partial class PreRunView : UserControl
             summary.PropertyChanged += MoveFocus;
     }
 
-    // The prompt that has the focus goes away after the sign-in. Keep the focus in the dialog: Start Run, or Retry after a failure.
+    // The prompt that has the focus goes away after the sign-in. Keep the focus in the dialog: Start Run (or the database name
+    // field of Display warning before it is typed), or Retry after a failure.
     private void MoveFocus(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is not (nameof(PreRunViewModel.IsSignedIn) or nameof(PreRunViewModel.CanRetry)))
@@ -32,7 +33,7 @@ public partial class PreRunView : UserControl
             if (TopLevel.GetTopLevel(this) is null || DataContext is not PreRunViewModel summary)
                 return;
             if (summary.IsSignedIn)
-                PreRunStart.Focus();
+                (summary.StartCommand.CanExecute(null) ? (Control)PreRunStart : PreRunConfirm).Focus();
             else if (summary.CanRetry)
                 PreRunSignInRetry.Focus();
         });

@@ -402,6 +402,61 @@ public sealed class JobsViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void A_Job_row_shows_a_warning_triangle_when_its_Connection_has_Display_warning()
+    {
+        var window = Open(TwoJobs);
+        Control[] Marks() =>
+        [
+            .. window.FindControl<ListBox>("JobList")!.GetVisualDescendants().OfType<Control>()
+                .Where(c => c.Name == "WarningMark" && c.IsEffectivelyVisible),
+        ];
+
+        // Hotfix (first) uses Production, which has Display warning. Release uses Sales UAT.
+        var mark = Assert.IsType<Avalonia.Controls.Shapes.Path>(Assert.Single(Marks()));
+        Assert.Equal("Hotfix", VisibleTexts(mark.FindAncestorOfType<ListBoxItem>()!)[0]);
+        Assert.Same(window.FindResource(window.ActualThemeVariant, "Quiet"), mark.Stroke);
+        Assert.Equal("The Connection of this Job has Display warning on: Run asks for the database name", ToolTip.GetTip(mark));
+        Assert.Equal(["Hotfix|No Runs", "Release|No Runs"], Rows(window));
+
+        // Display warning off for Production.
+        window.FindControl<RadioButton>("ConnectionsTab")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        Find<CheckBox>(window, "DisplayWarning").IsChecked = false;
+        Click(window, "SaveCommand");
+        window.FindControl<RadioButton>("JobsTab")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Empty(Marks());
+    }
+
+    [AvaloniaFact]
+    public async Task An_Active_Run_of_a_different_Job_does_not_change_the_band()
+    {
+        Directory.CreateDirectory(_folder.PathOf("hotfix"));
+        File.WriteAllText(_folder.PathOf("hotfix/a.sql"), "SELECT 1");
+        _folder.Executor.Run = async (_, _) =>
+        {
+            await _folder.Hold.Task;
+            return new ScriptOutcome.Succeeded();
+        };
+        var window = Open(TwoJobs);
+        var jobs = MainOf(window).Jobs!;
+        var band = window.FindControl<Border>("Band")!;
+
+        // Hotfix uses Production, which has Display warning.
+        _ = jobs.StartRunAsync(jobs.Items.Single(j => j.Name == "Hotfix"), password: null);
+        jobs.Selected = jobs.Items.Single(j => j.Name == "Release");
+        while (jobs.Rows.Single(r => r.Job.Name == "Hotfix").Running == 0)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Assert.DoesNotContain("warn", band.Classes);
+        Assert.DoesNotContain("WARNING", VisibleTexts(band));
+    }
+
+    [AvaloniaFact]
     public void The_band_shows_a_change_of_the_Connection()
     {
         var window = Open(TwoJobs);
