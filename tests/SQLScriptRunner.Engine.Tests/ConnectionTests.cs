@@ -45,6 +45,26 @@ public sealed class ConnectionTests : IDisposable
     }
 
     [Fact]
+    public void The_keystore_setting_of_a_Connection_starts_off_and_stays_through_a_save_and_a_reopen()
+    {
+        long id;
+        using (var workspace = Workspace.Create(WorkspacePath))
+        {
+            id = workspace.SaveConnection(SalesUat);
+            Assert.False(workspace.UsesKeystore(id));
+
+            workspace.SetUseKeystore(id, true);
+            workspace.SaveConnection(SalesUat with { Id = id, Name = "Sales UAT 2" });
+        }
+
+        using var reopened = Workspace.Open(WorkspacePath);
+        Assert.True(reopened.UsesKeystore(id));
+
+        reopened.SetUseKeystore(id, false);
+        Assert.False(reopened.UsesKeystore(id));
+    }
+
+    [Fact]
     public void A_save_of_a_Connection_with_an_ID_changes_that_Connection()
     {
         using var workspace = Workspace.Create(WorkspacePath);
