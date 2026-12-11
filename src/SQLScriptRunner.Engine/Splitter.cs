@@ -133,13 +133,15 @@ public static class Splitter
             if (index + 2 > text.Length || !text.AsSpan(index, 2).Equals("GO", StringComparison.OrdinalIgnoreCase))
                 return false;
             var after = index + 2;
-            return after == text.Length || char.IsWhiteSpace(text[after]) || At(after, "--") || At(after, "/*");
+            return after == text.Length || char.IsWhiteSpace(text[after]) || text[after] == ';' || At(after, "--") || At(after, "/*");
         }
 
         // Reads the rest of a GO line: an optional count, then comments only. Sets end to the LF or the end of the text.
+        // A bad GO line gives one finding and still ends the Batch: it never goes to the server as SQL.
         int ReadGoTail(int index, out int end)
         {
             var count = 1;
+            var hasCount = false;
             while (true)
             {
                 index = SkipWhiteSpace(index);
@@ -154,14 +156,36 @@ public static class Splitter
                         else if (At(index, "*/")) { commentDepth--; index += 2; }
                         else index++;
                     }
+                    if (commentDepth > 0)
+                    {
+                        if (index < text.Length)
+                            findings.Add(new Finding(FindingKind.BlockCommentOnGoLine, line, "A block comment starts on a GO line and ends on a later line"));
+                        state = State.BlockComment;
+                        depth = commentDepth;
+                        break;
+                    }
                     continue;
                 }
 
                 var tokenEnd = index;
                 while (tokenEnd < text.Length && !char.IsWhiteSpace(text[tokenEnd]) && !At(tokenEnd, "--") && !At(tokenEnd, "/*"))
                     tokenEnd++;
-                count = int.Parse(text.AsSpan(index, tokenEnd - index), NumberStyles.None, CultureInfo.InvariantCulture);
-                index = tokenEnd;
+                var token = text.AsSpan(index, tokenEnd - index);
+                if (!hasCount && int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed >= 1)
+                {
+                    count = parsed;
+                    hasCount = true;
+                    index = tokenEnd;
+                    continue;
+                }
+
+                if (token[0] == ';')
+                    findings.Add(new Finding(FindingKind.GoWithSemicolon, line, "GO; is not permitted: remove the semicolon"));
+                else if (!hasCount && (char.IsAsciiDigit(token[0]) || token[0] is '+' or '-'))
+                    findings.Add(new Finding(FindingKind.BadGoCount, line, $"Bad GO count '{token}': the count must be an integer from 1 to 2147483647"));
+                else
+                    findings.Add(new Finding(FindingKind.StatementOnGoLine, line, "A statement is on a GO line"));
+                break;
             }
 
             end = LineEnd(index);

@@ -165,4 +165,40 @@ public class SplitterTests
         Assert.Equal(["SELECT 1", "SELECT 2"], Texts(script));
         Assert.Equal([2, 8], Lines(script));
     }
+
+    [Theory]
+    [InlineData("GO SELECT 1", FindingKind.StatementOnGoLine)]
+    [InlineData("GO SELECT 'a", FindingKind.StatementOnGoLine)]
+    [InlineData("GO /* note */ SELECT 1", FindingKind.StatementOnGoLine)]
+    [InlineData("GO 5 SELECT 1", FindingKind.StatementOnGoLine)]
+    [InlineData("GO 5 5", FindingKind.StatementOnGoLine)]
+    [InlineData("GO;", FindingKind.GoWithSemicolon)]
+    [InlineData("go ; -- note", FindingKind.GoWithSemicolon)]
+    [InlineData("GO 0", FindingKind.BadGoCount)]
+    [InlineData("GO -1", FindingKind.BadGoCount)]
+    [InlineData("GO +1", FindingKind.BadGoCount)]
+    [InlineData("GO 2.5", FindingKind.BadGoCount)]
+    [InlineData("GO 2147483648", FindingKind.BadGoCount)]
+    [InlineData("GO 99999999999999999999 -- note", FindingKind.BadGoCount)]
+    public void A_bad_GO_line_gives_an_error_finding_with_its_line_and_is_not_SQL(string goLine, FindingKind kind)
+    {
+        var result = Splitter.Split($"SELECT 1\n{goLine}\nSELECT 2");
+
+        var finding = Assert.Single(result.Findings);
+        Assert.Equal((kind, 2, false), (finding.Kind, finding.Line, finding.IsWarning));
+        Assert.NotEmpty(finding.Message);
+        Assert.Equal(["SELECT 1", "SELECT 2"], result.Batches.Select(batch => batch.Text));
+        Assert.Equal([1, 3], result.Batches.Select(batch => batch.Line));
+    }
+
+    [Fact]
+    public void A_block_comment_that_starts_on_a_GO_line_and_ends_later_gives_an_error_finding()
+    {
+        var result = Splitter.Split("SELECT 1\nGO 2 /* a /* b */\nGO\n*/\nGO\nSELECT 2");
+
+        var finding = Assert.Single(result.Findings);
+        Assert.Equal((FindingKind.BlockCommentOnGoLine, 2, false), (finding.Kind, finding.Line, finding.IsWarning));
+        Assert.Equal("SELECT 1", result.Batches[0].Text);
+        Assert.Equal(new Batch("SELECT 2", 6, 1), result.Batches[^1]);
+    }
 }
