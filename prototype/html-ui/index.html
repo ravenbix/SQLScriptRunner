@@ -408,6 +408,7 @@ const CONNS = [
   { name: 'Sales Production', server: 'sql-prod-01.corp.example', db: 'SalesDb', auth: 'sql', login: 'deploy_prod', warn: true, par: 32, pw: 'none' },
   { name: 'Reference data', server: 'refdata.database.example', db: 'RefData', auth: 'entra', login: '', warn: false, par: 4, pw: '' },
 ];
+const DBS = ['SalesDb', 'SalesDb_Archive', 'SalesDb_UAT', 'RefData', 'Staging'];
 const day = 864e5, now = Date.now();
 const run = (start, sc, extra) => Object.assign({ start: new Date(start), scripts: sc, active: false, stopping: false, queue: [], running: new Set(), elapsed: 0, machine: 'this' }, extra);
 const JOBS = [
@@ -619,14 +620,14 @@ function renderConns() {
       <div class="f">
         <label class="k" for="cn">Name</label><input id="cn" type="text" value="${esc(c.name)}" ${dis(ro)}>
         <label class="k" for="cs">Server</label><input id="cs" class="mono" type="text" value="${esc(c.server)}" ${dis(ro)}>
-        <label class="k" for="cd">Database</label><input id="cd" class="mono" type="text" value="${esc(c.db)}" ${dis(ro)}>
-        <span class="k muted">Authentication</span><div class="opts">
-          <label><input type="radio" name="auth" ${c.auth === 'sql' ? 'checked' : ''} ${dis(ro)}> SQL Server login</label>
-          <label><input type="radio" name="auth" ${c.auth === 'entra' ? 'checked' : ''} ${dis(ro)}> Microsoft Entra ID</label>
-          <label class="muted"><input type="radio" name="auth" disabled> Windows integrated (Works on Windows only)</label></div>
+        <label class="k" for="ca">Authentication</label><select id="ca" data-c="auth" ${dis(ro)} style="max-width:340px">
+          <option value="sql" ${c.auth === 'sql' ? 'selected' : ''}>SQL Server login</option><option value="entra" ${c.auth === 'entra' ? 'selected' : ''}>Microsoft Entra ID</option>
+          <option value="win" disabled>Windows integrated (Works on Windows only)</option></select>
         ${c.auth === 'sql' ? `<label class="k" for="cl">Login</label><input id="cl" class="mono" type="text" value="${esc(c.login)}" ${dis(ro)}>
           <span class="k muted">Password</span><div>${c.pw === 'saved' ? 'Saved in the macOS Keychain' : 'Not saved'} &nbsp; <button class="btn" data-a="forget" ${c.pw === 'saved' && !ro ? '' : 'disabled'}>Forget</button></div>`
         : `<label class="k" for="cl">Account hint (optional)</label><input id="cl" type="text" value="" ${dis(ro)}>`}
+        <label class="k" for="cd">Database</label><div style="display:flex;gap:8px;align-items:center"><select id="cd" class="mono" data-c="db" ${dis(ro)} style="max-width:340px">${[...new Set([c.db, ...DBS])].map(d => `<option ${d === c.db ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
+          <button class="btn" data-a="noop" ${dis(ro)} ${T('Sign in to the server and read the list of databases again')}>Refresh the list</button></div>
         <span class="k muted">Display warning</span><label><input type="checkbox" data-c="warn" ${c.warn ? 'checked' : ''} ${dis(ro)}> Fill the band with dark red and ask for the database name before each Run</label>
         <label class="k" for="cp">Default parallelism</label><input id="cp" type="number" min="1" value="${c.par}" style="width:90px" ${dis(ro)}>
         <span class="k muted">Certificate</span><label><input type="checkbox" ${dis(ro)}> Trust the server certificate</label>
@@ -768,7 +769,7 @@ document.addEventListener('click', e => {
   if (!t || t.disabled) { if (S.menu && !e.target.closest('.sel-wrap')) { S.menu = false; render(); } return; }
   A[t.dataset.a](t.dataset.v); render(); if (['mark', 'undo', 'open', 'sel'].includes(t.dataset.a)) renderDetail(true);
 });
-document.addEventListener('change', e => { if (e.target.dataset.c === 'warn') { CONNS[S.conn].warn = e.target.checked; render(); } });
+document.addEventListener('change', e => { const k = e.target.dataset.c; if (!k) return; CONNS[S.conn][k] = k === 'warn' ? e.target.checked : e.target.value; render(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (F) closeModal(); else { S.menu = false; S.sel = null; } render(); } });
 window.addEventListener('resize', render);
 // drag the grip to change the width of the left list
