@@ -27,15 +27,19 @@ public partial class MainViewModel : ViewModelBase
 {
     private readonly string _appStatePath;
     private readonly Func<string, Workspace> _open;
+    private readonly Func<string, StorageProbeResult> _probe;
 
     /// <summary>
     /// App start: the Workspace of the command line, then the last Workspace when the file exists and the lock is free,
     /// then the start screen.
     /// </summary>
-    public MainViewModel(string appStatePath, string? workspacePath = null, Func<string, Workspace>? open = null)
+    public MainViewModel(
+        string appStatePath, string? workspacePath = null, Func<string, Workspace>? open = null,
+        Func<string, StorageProbeResult>? probe = null)
     {
         _appStatePath = appStatePath;
         _open = open ?? Workspace.Open;
+        _probe = probe ?? StorageProbe.Probe;
         State = AppState.Load(appStatePath);
 
         SelectedJob = Jobs[0];
@@ -56,6 +60,10 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string? WorkspaceFileName { get; private set; }
+
+    /// <summary>The full path of the open Workspace file.</summary>
+    [ObservableProperty]
+    public partial string? WorkspacePath { get; private set; }
 
     /// <summary>
     /// The content of the shared dialog host: a <see cref="MessageDialog"/> or a view model with a view. Null closes the dialog.
@@ -90,6 +98,11 @@ public partial class MainViewModel : ViewModelBase
 
     private void Open(string path, Func<string, Workspace> open, bool quietWhenLocked)
     {
+        // The open Workspace holds its own lock: a second open of the same file gives "in use".
+        // shortcut: an ordinal compare, so a different spelling of the same path gets the "in use" message.
+        if (Workspace is not null && Path.GetFullPath(path) == WorkspacePath)
+            return;
+
         Workspace workspace;
         try
         {
@@ -118,16 +131,47 @@ public partial class MainViewModel : ViewModelBase
         Workspace = workspace;
         Connections = new ConnectionsViewModel(workspace, this);
         WorkspaceFileName = Path.GetFileName(path);
-        State.LastWorkspacePath = Path.GetFullPath(path);
+        var fullPath = Path.GetFullPath(path);
+        WorkspacePath = State.LastWorkspacePath = fullPath;
         State.Save(_appStatePath);
 
         if (workspace.UpgradeBackupPath is { } backup)
         {
+            // One dialog at a time: the storage warning follows the notice.
             Dialog = new MessageDialog(
                 "The Workspace was upgraded",
                 $"SQL Script Runner upgraded this Workspace to the new version. The Upgrade backup is:\n{backup}",
-                [Button("Close", isCancel: true)]);
+                [Button("Close", () => WarnAboutStorage(fullPath), isCancel: true)]);
         }
+        else
+        {
+            WarnAboutStorage(fullPath);
+        }
+    }
+
+    /// <summary>The warning does not block: the Workspace is open before it shows.</summary>
+    private void WarnAboutStorage(string path)
+    {
+        if (State.NoStorageWarningPaths.Contains(path))
+            return;
+
+        var probe = _probe(path);
+        if (probe.Kind is not (StorageKind.Network or StorageKind.Synced))
+            return;
+
+        var storage = probe.Kind == StorageKind.Network ? "network storage" : "synced storage";
+        Dialog = new MessageDialog(
+            $"This Workspace is on {storage}",
+            $"The Workspace file can become damaged on {storage}. Keep the Workspace on a local disk if possible."
+            + $"\n\n{probe.Reason}",
+            [
+                Button("Do not warn again for this file", () =>
+                {
+                    State.NoStorageWarningPaths.Add(path);
+                    State.Save(_appStatePath);
+                }),
+                Button("Close", isCancel: true),
+            ]);
     }
 
     public IReadOnlyList<FakeJob> Jobs { get; } =

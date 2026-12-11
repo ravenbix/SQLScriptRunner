@@ -279,4 +279,46 @@ public sealed class WorkspaceTests : IDisposable
 
         Assert.Equal(2, Scalar(workspace, "SELECT count(*) FROM run JOIN connection ON connection.id = run.connection_id"));
     }
+
+    [Fact]
+    public void Saved_Workspace_settings_are_there_after_a_reopen()
+    {
+        using (var workspace = Workspace.Create(WorkspacePath))
+        {
+            workspace.SaveSettings(defaultParallelism: 8, historyRunCount: 1000);
+            Assert.Equal(8, workspace.DefaultParallelism);
+            Assert.Equal(1000, workspace.HistoryRunCount);
+        }
+
+        using var reopened = Workspace.Open(WorkspacePath);
+        Assert.Equal(8, reopened.DefaultParallelism);
+        Assert.Equal(1000, reopened.HistoryRunCount);
+    }
+
+    [Fact]
+    public void A_lower_history_Run_count_deletes_nothing_at_the_save()
+    {
+        using var workspace = Workspace.Create(WorkspacePath);
+        Execute(workspace, TwoRuns);
+
+        workspace.SaveSettings(defaultParallelism: 2, historyRunCount: 1);
+
+        Assert.Equal(2, Scalar(workspace, "SELECT count(*) FROM run"));
+        Assert.Equal(6, Scalar(workspace, "SELECT count(*) FROM run_script"));
+    }
+
+    [Theory]
+    [InlineData(0, 20)]
+    [InlineData(2, 0)]
+    [InlineData(2, 1001)]
+    public void Workspace_settings_out_of_range_are_refused_and_change_nothing(int defaultParallelism, int historyRunCount)
+    {
+        using var workspace = Workspace.Create(WorkspacePath);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => workspace.SaveSettings(defaultParallelism, historyRunCount));
+
+        Assert.Equal(2, workspace.DefaultParallelism);
+        Assert.Equal(20, workspace.HistoryRunCount);
+        Assert.Equal(1, Scalar(workspace, "SELECT count(*) FROM workspace_setting WHERE default_parallelism = 2 AND history_run_count = 20"));
+    }
 }
