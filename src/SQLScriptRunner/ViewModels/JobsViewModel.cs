@@ -26,6 +26,9 @@ public partial class JobsViewModel : ViewModelBase
     // The last result of Validate of each Job, by Job ID. It lives for this app session only: it is not in the Workspace.
     private readonly Dictionary<long, ValidateViewModel> _validated = [];
     private Job? _beforeNew;
+    // An older Run of the selected Job in the Run view, or null. In memory only.
+    private JobRow? _older;
+    private bool _listing;
     private bool _raising;
 
     public JobsViewModel(Workspace workspace, MainViewModel main)
@@ -118,8 +121,46 @@ public partial class JobsViewModel : ViewModelBase
 
     public bool IsDirty => IsNew || (IsEditorOpen && Selected is not null && Form != Selected);
 
-    /// <summary>The row of the selected Job. The Run view shows its Run.</summary>
-    public JobRow? SelectedRow => Rows.FirstOrDefault(row => row.Job.Id == Selected?.Id);
+    /// <summary>The Run in view: the row of the selected Job, or an older Run of it. A set from the Run selector shows that Run.</summary>
+    public JobRow? SelectedRow
+    {
+        get => _older ?? LatestRow;
+        set
+        {
+            if (value is null || value == SelectedRow)
+                return;
+            if (value != LatestRow && value is { Scripts: null, RunId: { } runId })
+                value.LoadScripts(_main.InWorkspace(w => w.RunScripts(runId)));
+            _older = value == LatestRow ? null : value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>
+    /// The selection of the Run selector: <see cref="SelectedRow"/>, or null while <see cref="RunList"/> changes. The selector clears
+    /// its selection when its list changes, and a binding gives a value again only when it is a different value.
+    /// </summary>
+    public JobRow? RunSelectorItem
+    {
+        get => _listing ? null : SelectedRow;
+        set => SelectedRow = value;
+    }
+
+    /// <summary>The row of the selected Job in the left list: its Active Run or its Latest Run.</summary>
+    private JobRow? LatestRow => Rows.FirstOrDefault(row => row.Job.Id == Selected?.Id);
+
+    /// <summary>The Runs of the selected Job, newest first, for the Run selector. The first is <see cref="LatestRow"/>.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<JobRow> RunList { get; private set; } = [];
+
+    /// <summary>An older Run is in view: it is view-only.</summary>
+    public bool IsOlderRun => _older is not null;
+
+    /// <summary>The tooltip of the commands that an older Run disables, or null.</summary>
+    public string? OlderTip => IsOlderRun ? "Only the latest Run of a Job can change. Select Go to newest." : null;
+
+    /// <summary>Resume and Rerun failed only show for an Unfinished Latest Run. On an older Run they show disabled.</summary>
+    public bool ShowsResume => IsOlderRun || LatestRow is { IsUnfinished: true };
 
     public bool HasRuns => SelectedRow?.HasRuns == true;
 
@@ -127,13 +168,13 @@ public partial class JobsViewModel : ViewModelBase
     public bool HasUnseen => Rows.Any(row => row.IsUnseen);
 
     /// <summary>The selected Job has an Active Run: the Job is read-only (section 7 of the spec).</summary>
-    public bool HasActiveRun => SelectedRow?.IsActive == true;
+    public bool HasActiveRun => LatestRow?.IsActive == true;
 
     public string? ReadOnlyLine => HasActiveRun ? "Read-only: this Job has an Active Run" : null;
 
     public string DeleteTip => ReadOnlyLine ?? "Delete this Job and all its Runs";
 
-    public string RunTip => HasActiveRun ? "This Job has an Active Run" : "Start a new Run of this Job";
+    public string RunTip => OlderTip ?? (HasActiveRun ? "This Job has an Active Run" : "Start a new Run of this Job");
 
     /// <summary>The settings of the selected Job, as it is saved: order, parallelism, failure mode.</summary>
     public string SettingsLine => Selected is { } job
@@ -170,7 +211,7 @@ public partial class JobsViewModel : ViewModelBase
     /// <summary>The status line of the last Validate of the selected Job in this app session, or null.</summary>
     public string? ValidateStatus => Selected is null ? null : _validated.GetValueOrDefault(Selected.Id)?.StatusLine;
 
-    public string ValidateTip => HasActiveRun ? "This Job has an Active Run" : "Check all Scripts of this Job. Executes nothing.";
+    public string ValidateTip => OlderTip ?? (HasActiveRun ? "This Job has an Active Run" : "Check all Scripts of this Job. Executes nothing.");
 
     private string FormFolder => string.IsNullOrWhiteSpace(ScriptFolder) ? "" : _workspace.ScriptFolderPath(ScriptFolder.Trim());
 
@@ -202,6 +243,7 @@ public partial class JobsViewModel : ViewModelBase
         {
             Selected = job;
             IsEditorOpen = false;
+            GoToNewest();
         }
     }
 
@@ -248,7 +290,7 @@ public partial class JobsViewModel : ViewModelBase
             OnPropertyChanged(nameof(ValidateStatus));
         });
 
-    private bool CanValidate() => IsRunViewOpen && !HasActiveRun;
+    private bool CanValidate() => IsRunViewOpen && !HasActiveRun && !IsOlderRun;
 
     [RelayCommand]
     private void ShowValidateResult() => _main.Dialog = _validated.GetValueOrDefault(Selected?.Id ?? 0);
@@ -322,7 +364,7 @@ public partial class JobsViewModel : ViewModelBase
     private void Run()
     {
         var job = Selected!;
-        var unfinished = SelectedRow is { IsUnfinished: true } row
+        var unfinished = LatestRow is { IsUnfinished: true } row
             ? $"The Run from {row.StartTime} is Unfinished. After this start you cannot Resume it."
             : null;
         _main.Dialog = new PreRunViewModel(
@@ -330,17 +372,17 @@ public partial class JobsViewModel : ViewModelBase
             NewValidate(job, BandConnection), unfinishedLine: unfinished);
     }
 
-    private bool CanRun() => IsRunViewOpen && !HasActiveRun && BandConnection is not null;
+    private bool CanRun() => IsRunViewOpen && !HasActiveRun && !IsOlderRun && BandConnection is not null;
 
     [RelayCommand(CanExecute = nameof(CanResume))]
     private void Resume() => OpenContinue(failedOnly: false);
 
-    private bool CanResume() => IsRunViewOpen && SelectedRow is { IsUnfinished: true } row && row.Pending + row.FailedOrInterrupted > 0;
+    private bool CanResume() => IsRunViewOpen && !IsOlderRun && SelectedRow is { IsUnfinished: true } row && row.Pending + row.FailedOrInterrupted > 0;
 
     [RelayCommand(CanExecute = nameof(CanRerunFailed))]
     private void RerunFailed() => OpenContinue(failedOnly: true);
 
-    private bool CanRerunFailed() => IsRunViewOpen && SelectedRow is { IsUnfinished: true, FailedOrInterrupted: > 0 };
+    private bool CanRerunFailed() => IsRunViewOpen && !IsOlderRun && SelectedRow is { IsUnfinished: true, FailedOrInterrupted: > 0 };
 
     /// <summary>The pre-run summary of a Resume or a rerun-failed-only of the Latest Run. The target comes from the Run.</summary>
     private void OpenContinue(bool failedOnly)
@@ -370,12 +412,27 @@ public partial class JobsViewModel : ViewModelBase
         ];
         var target = connection with { Server = snapshot.Target.Server, Database = snapshot.Target.Database };
         // Validate only the Scripts that will run. The result is not the status line: that is for the full script folder.
-        var validate = new ValidateViewModel(job, target, _main, LocalPhase, Executor, completed: _ => { }, toRun);
-        _main.Dialog = new PreRunViewModel(
+        void OpenSummary() => _main.Dialog = new PreRunViewModel(
             _main, job, target, job.Parallelism ?? connection.DefaultParallelism ?? _workspace.DefaultParallelism, DuplicateLine,
-            password => StartRunAsync(job, password, engine => engine.ResumeAsync(runId, failedOnly)), validate,
+            password => StartRunAsync(job, password, engine => engine.ResumeAsync(runId, failedOnly)),
+            new ValidateViewModel(job, target, _main, LocalPhase, Executor, completed: _ => { }, toRun),
             failedOnly ? "Rerun failed Scripts only" : $"Resume the Run from {row.StartTime}",
             resume: ([.. scripts.Select(script => script.Path)], toRun.Length));
+
+        // Cross-machine Resume (section 11.10 of the spec): ask each time. The Resume records this machine in the Run.
+        var here = Environment.MachineName;
+        if (snapshot.MachineName == here)
+        {
+            OpenSummary();
+            return;
+        }
+
+        var other = snapshot.MachineName;
+        _main.Dialog = new MessageDialog(
+            "This Run last ran on a different computer",
+            $"This Run last ran on {other}. This computer is {here}. Make sure that SQL Script Runner does not still run this Run "
+            + $"on {other}. Scripts that were running there are now Interrupted and will start again from their first Batch.",
+            [_main.Button("Cancel", isCancel: true), _main.Button("Resume", OpenSummary)]);
     }
 
     /// <summary>
@@ -417,6 +474,15 @@ public partial class JobsViewModel : ViewModelBase
             // This event comes before the first Script event of the Run, so the stored states are the states at this start.
             row.Start(change.RunId, _main.InWorkspace(w => w.RunScripts(change.RunId)), Now());
             _clock.Start();
+            if (row == LatestRow)
+            {
+                _older = null; // the view goes to the Active Run (section 12.6 of the spec)
+                ListRuns();
+            }
+        }
+        else if (change.State == RunState.Stopping)
+        {
+            row.SetStopping();
         }
         else
         {
@@ -433,6 +499,34 @@ public partial class JobsViewModel : ViewModelBase
 
         RunsChanged();
     }
+
+    /// <summary>Stop: the Scripts in flight finish, and nothing new starts.</summary>
+    [RelayCommand(CanExecute = nameof(CanStop))]
+    private void Stop() => _main.Engine!.Stop(SelectedRow!.RunId!.Value);
+
+    private bool CanStop() => IsRunViewOpen && SelectedRow is { IsRunning: true, IsStopping: false };
+
+    /// <summary>Force stop of the Active Run, after a confirmation.</summary>
+    [RelayCommand(CanExecute = nameof(CanForceStop))]
+    private void ForceStop()
+    {
+        var row = SelectedRow!;
+        _main.Dialog = new MessageDialog(
+            "Force stop this Run?",
+            "The connection of each Script in flight closes, and the Script becomes Interrupted. Nothing new starts.",
+            [
+                _main.Button("Cancel", isCancel: true),
+                _main.Button("Force stop", isDanger: true, action: () =>
+                {
+                    if (!row.IsActive)
+                        return; // the Run ended while the dialog showed
+                    row.SetForceStopped();
+                    _main.Engine!.ForceStop(row.RunId!.Value);
+                }),
+            ]);
+    }
+
+    private bool CanForceStop() => IsRunViewOpen && SelectedRow is { IsRunning: true };
 
     private void OnScriptStateChanged(ScriptStateChange change) =>
         Rows.FirstOrDefault(row => row.IsActive && row.RunId == change.RunId)?.Apply(change, Now());
@@ -470,13 +564,47 @@ public partial class JobsViewModel : ViewModelBase
 
     private bool CanGoToConnection() => BandConnection is not null;
 
+    /// <summary>"Go to newest", or the user selects the Job again: the Run view shows the Active Run or the Latest Run.</summary>
+    [RelayCommand]
+    public void GoToNewest()
+    {
+        _older = null;
+        OnPropertyChanged(nameof(SelectedRow));
+    }
+
+    // Each row of the list is a JobRow: the Latest Run is the row of the left list, so that it stays live during a Run.
+    private void ListRuns()
+    {
+        var latest = LatestRow;
+        _listing = true;
+        RunList = latest is { HasRuns: true }
+            ?
+            [
+                .. _main.InWorkspace(w => w.Runs(latest.Job.Id)).Select(run =>
+                {
+                    if (run.RunId == latest.RunId)
+                        return latest;
+                    if (run.RunId == _older?.RunId)
+                        return _older;
+                    var row = new JobRow(latest.Job);
+                    row.Load(run, scripts: null);
+                    return row;
+                }),
+            ]
+            : [];
+        _listing = false;
+        OnPropertyChanged(nameof(RunSelectorItem));
+    }
+
     partial void OnSelectedChanged(Job? value)
     {
+        _older = null; // the selection of a Run is not stored
         IsNew = false;
         IsEditorOpen = false; // a different Job shows its Run view
         Load(value);
         if (SelectedRow is { RunId: { } runId, Scripts: null } row)
             row.LoadScripts(_main.InWorkspace(w => w.RunScripts(runId)));
+        ListRuns();
         Seen();
     }
 
@@ -549,6 +677,7 @@ public partial class JobsViewModel : ViewModelBase
                      nameof(BandConnection), nameof(BandAuthentication), nameof(BandLogin), nameof(SelectedRow), nameof(HasRuns),
                      nameof(HasActiveRun), nameof(ReadOnlyLine), nameof(DeleteTip), nameof(RunTip), nameof(SettingsLine),
                      nameof(ValidateStatus), nameof(ValidateTip), nameof(HasUnseen),
+                     nameof(IsOlderRun), nameof(OlderTip), nameof(RunSelectorItem), nameof(ShowsResume),
                  ])
         {
             base.OnPropertyChanged(new PropertyChangedEventArgs(name));
@@ -563,6 +692,8 @@ public partial class JobsViewModel : ViewModelBase
         DiscardCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
         RunCommand.NotifyCanExecuteChanged();
+        StopCommand.NotifyCanExecuteChanged();
+        ForceStopCommand.NotifyCanExecuteChanged();
         ResumeCommand.NotifyCanExecuteChanged();
         RerunFailedCommand.NotifyCanExecuteChanged();
         GoToConnectionCommand.NotifyCanExecuteChanged();

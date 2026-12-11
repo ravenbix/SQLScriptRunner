@@ -167,8 +167,9 @@ public sealed class SqlClientExecutor(Func<RunTarget, string> connectionString) 
             return !_aborted && connection.State == ConnectionState.Open ? errors : null;
         }
 
-        // shortcut: when the server already sent a part of the response of the Batch, SqlClient 8.0.0 reads to the
-        // end of the Batch before Close returns (seen on macOS). Solve this in the Force stop ticket.
+        // When the client already has a part of the response of the Batch, Close returns only at the end of the Batch.
+        // Measured on #55: the same with SqlClient 6.0.0 and 8.0.0, and with FireInfoMessageEventOnUserErrors off.
+        // So the engine calls Abort in the background and does not wait for it (owner decisions on #38).
         public void Abort()
         {
             _aborted = true;

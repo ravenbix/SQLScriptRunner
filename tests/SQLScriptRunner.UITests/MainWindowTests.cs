@@ -116,7 +116,7 @@ public sealed class MainWindowTests : IDisposable
     [AvaloniaFact]
     public async Task The_tooltip_shows_on_keyboard_focus_after_the_delay()
     {
-        var window = OpenShell();
+        var window = await _folder.OpenActiveRunAsync(); // Stop and Force stop are enabled
         var stop = window.FindControl<Button>("StopCommand")!;
 
         stop.Focus(NavigationMethod.Tab);
@@ -131,9 +131,9 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void Keyboard_focus_shows_an_outline()
+    public async Task Keyboard_focus_shows_an_outline()
     {
-        var window = OpenShell();
+        var window = await _folder.OpenActiveRunAsync(); // Stop and Force stop are enabled
         var stop = window.FindControl<Button>("StopCommand")!;
         var adorners = AdornerLayer.GetAdornerLayer(stop)!;
         Assert.Empty(adorners.Children);
@@ -145,9 +145,9 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void Force_stop_keeps_its_red_on_hover()
+    public async Task Force_stop_keeps_its_red_on_hover()
     {
-        var window = OpenShell();
+        var window = await _folder.OpenActiveRunAsync(); // Stop and Force stop are enabled
         var forceStop = window.FindControl<Button>("ForceStopCommand")!;
 
         window.MouseMove(CentreOf(forceStop, window));
@@ -159,9 +159,9 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void A_dialog_shows_with_a_blurred_backdrop()
+    public async Task A_dialog_shows_with_a_blurred_backdrop()
     {
-        var window = OpenShell();
+        var window = await _folder.OpenActiveRunAsync(); // Stop and Force stop are enabled
         var backdrop = window.FindControl<Border>("DialogBackdrop")!;
         var forceStop = window.FindControl<Button>("ForceStopCommand")!;
         Assert.False(backdrop.IsEffectivelyVisible);

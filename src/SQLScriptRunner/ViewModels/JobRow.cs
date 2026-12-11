@@ -55,6 +55,7 @@ public sealed partial class JobRow(Job job) : ObservableObject
     private long _createdAt;
     private long _endedAt;
     private long _now;
+    private string _machine = "";
 
     public Job Job { get; private set; } = job;
 
@@ -70,8 +71,20 @@ public sealed partial class JobRow(Job job) : ObservableObject
     public string StartTime =>
         DateTimeOffset.FromUnixTimeMilliseconds(_createdAt).LocalDateTime.ToString("d MMM, HH:mm", CultureInfo.CurrentCulture);
 
+    /// <summary>The machine of the Run when it is not this machine, or null.</summary>
+    public string? OtherMachine => _machine.Length == 0 || _machine == Environment.MachineName ? null : _machine;
+
+    /// <summary>For example "2 of 1,204 failed or Interrupted".</summary>
+    public string FailuresText => string.Create(CultureInfo.CurrentCulture, $"{FailedOrInterrupted:N0} of {Total:N0} failed or Interrupted");
+
     /// <summary>The Job has an Active Run. True from Start Run, before the Run has its ID.</summary>
     public bool IsActive { get; private set; }
+
+    /// <summary>Stop or Force stop of the Active Run is requested.</summary>
+    public bool IsStopping { get; private set; }
+
+    /// <summary>A Force stop of the Run in view was requested in this app session: the Run view shows the Force stop note.</summary>
+    public bool IsForceStopped { get; private set; }
 
     /// <summary>The Scripts of the Run, in Script order. Null until the Run view of the Job shows.</summary>
     public IReadOnlyList<ScriptRow>? Scripts { get; private set; }
@@ -157,7 +170,7 @@ public sealed partial class JobRow(Job job) : ObservableObject
     public bool IsCompleted => HasRuns && !IsActive && !IsUnfinished;
 
     /// <summary>The text of the state pill.</summary>
-    public string StateText => IsRunning ? "Running" : IsUnfinished ? "Unfinished" : EndText;
+    public string StateText => IsRunning ? RunningText : IsUnfinished ? "Unfinished" : EndText;
 
     /// <summary>The state line of the left list.</summary>
     public string StateLine
@@ -169,7 +182,7 @@ public sealed partial class JobRow(Job job) : ObservableObject
                 return "No Runs";
             if (IsRunning)
             {
-                return string.Create(culture, $"Running {Total - Pending - Running:N0} / {Total:N0}")
+                return string.Create(culture, $"{RunningText} {Total - Pending - Running:N0} / {Total:N0}")
                     + (Failed > 0 ? string.Create(culture, $", {Failed:N0} failed") : "");
             }
 
@@ -193,6 +206,8 @@ public sealed partial class JobRow(Job job) : ObservableObject
         }
     }
 
+    private string RunningText => IsStopping ? "Stopping" : "Running";
+
     // "Succeeded" only for a Run with no marks (section 11.11 of the spec).
     private string EndText => ResolvedOrSkipped == 0
         ? "Succeeded"
@@ -213,6 +228,20 @@ public sealed partial class JobRow(Job job) : ObservableObject
         Changed();
     }
 
+    /// <summary>The engine raised Stopping for the Active Run.</summary>
+    internal void SetStopping()
+    {
+        IsStopping = true;
+        Changed();
+    }
+
+    /// <summary>The user confirmed a Force stop of the Active Run.</summary>
+    internal void SetForceStopped()
+    {
+        IsForceStopped = true;
+        Changed();
+    }
+
     /// <summary>A new Run starts with each Script pending, or a Resume starts with the stored states.</summary>
     internal void Start(long runId, IReadOnlyList<RunScript> scripts, long now)
     {
@@ -220,6 +249,9 @@ public sealed partial class JobRow(Job job) : ObservableObject
             _createdAt = now;
         RunId = runId;
         IsActive = true;
+        _machine = Environment.MachineName;
+        IsStopping = false;
+        IsForceStopped = false;
         _startedAt = _now = now;
         _counts = new int[_counts.Length];
         foreach (var script in scripts)
@@ -278,10 +310,12 @@ public sealed partial class JobRow(Job job) : ObservableObject
     {
         var ended = IsActive;
         IsActive = false;
+        IsStopping = false;
         RunId = run?.RunId;
         _counts = run?.Counts ?? new int[_counts.Length];
         _startedAt = _createdAt = run?.CreatedAt ?? 0;
         _endedAt = run?.EndedAt ?? _startedAt;
+        _machine = run?.MachineName ?? "";
         Scripts = null;
         States = null;
         Paths = null;
@@ -376,11 +410,12 @@ public sealed partial class JobRow(Job job) : ObservableObject
     [
         .. ((string[])
         [
-            nameof(Job), nameof(DisplayWarning), nameof(HasRuns), nameof(IsActive), nameof(Scripts), nameof(States), nameof(Paths), nameof(Version), nameof(Total),
+            nameof(Job), nameof(DisplayWarning), nameof(HasRuns), nameof(IsActive), nameof(IsStopping), nameof(IsForceStopped), nameof(Scripts), nameof(States), nameof(Paths), nameof(Version), nameof(Total),
             nameof(Succeeded), nameof(Running), nameof(FailedOrInterrupted), nameof(Pending), nameof(ResolvedOrSkipped),
             nameof(HasFailures), nameof(IsRunning), nameof(IsUnfinished), nameof(IsCompleted), nameof(StateText),
             nameof(StateLine), nameof(Elapsed), nameof(Listed), nameof(SucceededOn), nameof(RunningOn),
             nameof(FailedOrInterruptedOn), nameof(PendingOn), nameof(ResolvedOrSkippedOn), nameof(IsFiltered), nameof(ListHeading),
+            nameof(StartTime), nameof(OtherMachine), nameof(FailuresText),
         ]).Select(name => new PropertyChangedEventArgs(name)),
     ];
 

@@ -153,6 +153,9 @@ public partial class MainWindow : Window
 
     private void CloseDialogClick(object? sender, RoutedEventArgs e) => ((MainViewModel)DataContext!).Dialog = null;
 
+    // The user selects the Job again: the Run view goes back to the newest Run (section 12.6 of the spec).
+    private void JobListTapped(object? sender, TappedEventArgs e) => ((MainViewModel)DataContext!).Jobs?.GoToNewest();
+
     private async Task<string?> PickWithTheOs(bool create)
     {
         FilePickerFileType[] types = [new("Workspace") { Patterns = ["*.ssrw"] }];
