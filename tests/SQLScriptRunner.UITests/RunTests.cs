@@ -163,6 +163,7 @@ public sealed class RunTests : IDisposable
             ],
             VisibleTexts(Find<Control>(window, "PreRunBox")));
         Assert.False(Shows(window, "PreRunDuplicate"));
+        Assert.False(Shows(window, "PreRunConfirm"));
         Assert.Equal("Password for deploy_uat", Text(window, "PromptTitle"));
         Assert.True(Find<TextBox>(window, "PromptPassword").IsFocused);
         Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
@@ -224,6 +225,35 @@ public sealed class RunTests : IDisposable
         Assert.DoesNotContain(JobRows(window).Single().GetVisualDescendants().OfType<Shape>(), s => s.IsEffectivelyVisible);
         Assert.True(Find<Button>(window, "RunCommand").IsEffectivelyEnabled);
         Assert.False(Shows(window, "NoRuns"));
+    }
+
+    [AvaloniaFact]
+    public async Task With_Display_warning_Start_Run_is_available_only_when_the_typed_name_is_the_database_name()
+    {
+        var window = Open(SalesUat with { DisplayWarning = true }, jobs: "Release");
+
+        Click(window, "RunCommand");
+        window.KeyTextInput("s3cret");
+        Click(window, "PromptConnect");
+        await Until(() => _signIn.Calls.Count == 1 && !Shows(window, "PreRunSignIn"), "the sign-in works");
+
+        Assert.Equal("Type the database name to start", Text(window, "PreRunConfirmLabel"));
+        var field = Find<TextBox>(window, "PreRunConfirm");
+        Assert.True(field.IsEffectivelyVisible);
+        Assert.NotEqual("SalesDb_UAT", field.PlaceholderText);
+        Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+        Assert.Equal("Type the database name to start", ToolTip.GetTip(Find<Button>(window, "PreRunStart")));
+        await Until(() => field.IsFocused, "the focus moves to the field");
+
+        window.KeyTextInput("salesdb_uat"); // the case is different
+        Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+        field.Text = "";
+        window.KeyTextInput("SalesDb_UAT");
+        Assert.True(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+        Assert.Equal("Start the Run.", ToolTip.GetTip(Find<Button>(window, "PreRunStart")));
+
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Succeeded", "the Run is Completed");
     }
 
     [AvaloniaFact]
