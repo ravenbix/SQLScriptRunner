@@ -244,13 +244,6 @@ public partial class MainViewModel : ViewModelBase
             ]);
     }
 
-    // Fake: the ticket for Stop and Force stop (#55) replaces it.
-    [RelayCommand]
-    private void OpenDialog() => Dialog = new MessageDialog(
-        "Force stop this Run?",
-        "Force stop cancels the Scripts in flight immediately. Each Script in flight becomes Interrupted.",
-        [Button("Cancel", isCancel: true), Button("Force stop", isDanger: true)]);
-
     // The engine lives as long as the Workspace is open. The Executor can change (the UI tests set a fake).
     private sealed class CurrentExecutor(MainViewModel main) : IExecutor
     {

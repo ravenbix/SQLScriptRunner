@@ -409,6 +409,10 @@ public partial class JobsViewModel : ViewModelBase
             row.Start(change.RunId, _main.InWorkspace(w => w.RunScripts(change.RunId)), Now());
             _clock.Start();
         }
+        else if (change.State == RunState.Stopping)
+        {
+            row.SetStopping();
+        }
         else
         {
             // The stored state is the result: it also has the times of the engine.
@@ -424,6 +428,34 @@ public partial class JobsViewModel : ViewModelBase
 
         RunsChanged();
     }
+
+    /// <summary>Stop: the Scripts in flight finish, and nothing new starts.</summary>
+    [RelayCommand(CanExecute = nameof(CanStop))]
+    private void Stop() => _main.Engine!.Stop(SelectedRow!.RunId!.Value);
+
+    private bool CanStop() => IsRunViewOpen && SelectedRow is { IsRunning: true, IsStopping: false };
+
+    /// <summary>Force stop of the Active Run, after a confirmation.</summary>
+    [RelayCommand(CanExecute = nameof(CanForceStop))]
+    private void ForceStop()
+    {
+        var row = SelectedRow!;
+        _main.Dialog = new MessageDialog(
+            "Force stop this Run?",
+            "The connection of each Script in flight closes, and the Script becomes Interrupted. Nothing new starts.",
+            [
+                _main.Button("Cancel", isCancel: true),
+                _main.Button("Force stop", isDanger: true, action: () =>
+                {
+                    if (!row.IsActive)
+                        return; // the Run ended while the dialog showed
+                    row.SetForceStopped();
+                    _main.Engine!.ForceStop(row.RunId!.Value);
+                }),
+            ]);
+    }
+
+    private bool CanForceStop() => IsRunViewOpen && SelectedRow is { IsRunning: true };
 
     private void OnScriptStateChanged(ScriptStateChange change) =>
         Rows.FirstOrDefault(row => row.IsActive && row.RunId == change.RunId)?.Apply(change, Now());
@@ -554,6 +586,8 @@ public partial class JobsViewModel : ViewModelBase
         DiscardCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
         RunCommand.NotifyCanExecuteChanged();
+        StopCommand.NotifyCanExecuteChanged();
+        ForceStopCommand.NotifyCanExecuteChanged();
         ResumeCommand.NotifyCanExecuteChanged();
         RerunFailedCommand.NotifyCanExecuteChanged();
         GoToConnectionCommand.NotifyCanExecuteChanged();
