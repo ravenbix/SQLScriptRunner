@@ -361,12 +361,27 @@ public partial class JobsViewModel : ViewModelBase
         };
         var toRun = scripts.Count(script =>
             script.State is ScriptState.Failed or ScriptState.Interrupted || (!failedOnly && script.State == ScriptState.Pending));
-        _main.Dialog = new PreRunViewModel(
+        void OpenSummary() => _main.Dialog = new PreRunViewModel(
             _main, job, connection with { Server = snapshot.Target.Server, Database = snapshot.Target.Database },
             job.Parallelism ?? connection.DefaultParallelism ?? _workspace.DefaultParallelism, DuplicateLine,
             password => StartRunAsync(job, password, engine => engine.ResumeAsync(runId, failedOnly)),
             failedOnly ? "Rerun failed Scripts only" : $"Resume the Run from {row.StartTime}",
             resume: ([.. scripts.Select(script => script.Path)], toRun));
+
+        // Cross-machine Resume (section 11.10 of the spec): ask each time. The Resume records this machine in the Run.
+        var here = Environment.MachineName;
+        if (snapshot.MachineName == here)
+        {
+            OpenSummary();
+            return;
+        }
+
+        var other = snapshot.MachineName;
+        _main.Dialog = new MessageDialog(
+            "This Run last ran on a different computer",
+            $"This Run last ran on {other}. This computer is {here}. Make sure that SQL Script Runner does not still run this Run "
+            + $"on {other}. Scripts that were running there are now Interrupted and will start again from their first Batch.",
+            [_main.Button("Cancel", isCancel: true), _main.Button("Resume", OpenSummary)]);
     }
 
     /// <summary>

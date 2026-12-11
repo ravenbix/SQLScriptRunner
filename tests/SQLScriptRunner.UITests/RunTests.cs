@@ -342,6 +342,64 @@ public sealed class RunTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Resume_of_a_Run_that_last_ran_on_a_different_machine_asks_each_time_then_records_this_machine()
+    {
+        var window = Open(SalesUat with { AuthMode = AuthMode.Windows, Login = null }, jobs: "Release");
+        _folder.Executor.Run = (script, _) => Task.FromResult(
+            script.RelativePath == "b.sql" ? new ScriptOutcome.Failed(50000, 16, 1, 1, 0) : Succeeded);
+        Click(window, "RunCommand");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Unfinished", "the Run is Unfinished");
+        var engine = MainOf(window).Engine!;
+        await engine.WorkspaceAsync(w => SqlOf(w, "UPDATE run SET machine_name = 'BUILD-07'"));
+        _folder.Executor.Run = (_, _) => Task.FromResult(Succeeded);
+        var message = $"This Run last ran on BUILD-07. This computer is {Environment.MachineName}. Make sure that SQL Script Runner "
+            + "does not still run this Run on BUILD-07. Scripts that were running there are now Interrupted and will start again "
+            + "from their first Batch.";
+
+        // Cancel ends the Resume: no pre-run summary.
+        Click(window, "ResumeCommand");
+        Assert.Contains(message, VisibleTexts(Find<Control>(window, "Dialog")));
+        Assert.Equal(["Cancel", "Resume"], DialogButtons(window).Select(b => b.Content));
+        ClickDialogButton(window, "Cancel");
+        Assert.False(Shows(window, "DialogBackdrop"));
+
+        // Each time: the dialog shows again, also for rerun-failed-only.
+        Click(window, "RerunFailedCommand");
+        Assert.Contains(message, VisibleTexts(Find<Control>(window, "Dialog")));
+        ClickDialogButton(window, "Resume");
+        Assert.Equal("Rerun failed Scripts only", Text(window, "PreRunTitle"));
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Unfinished" && !Shows(window, "Spinner"), "the Run is Unfinished again");
+
+        Assert.Equal(Environment.MachineName, await engine.WorkspaceAsync(w => SqlOf(w, "SELECT machine_name FROM run")));
+        // The Run last ran on this machine: Resume opens the pre-run summary directly.
+        Click(window, "ResumeCommand");
+        Assert.StartsWith("Resume the Run from", Text(window, "PreRunTitle"));
+    }
+
+    private static string? SqlOf(Workspace workspace, string sql)
+    {
+        using var command = workspace.Connection.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar() as string;
+    }
+
+    private static Button[] DialogButtons(Window window) =>
+        [.. Find<Control>(window, "Dialog").GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible)];
+
+    private static void ClickDialogButton(Window window, string text)
+    {
+        var button = DialogButtons(window).Single(b => Equals(b.Content, text));
+        var at = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
     public async Task The_Run_view_and_the_left_list_show_an_Active_Run_and_a_second_Job_runs_at_the_same_time()
     {
         var window = Open();
