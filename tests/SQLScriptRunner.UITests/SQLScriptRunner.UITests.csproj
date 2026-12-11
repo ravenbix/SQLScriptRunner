@@ -7,5 +7,6 @@
     <PackageReference Include="Avalonia.Headless.XUnit" />
     <PackageReference Include="xunit.v3" />
     <ProjectReference Include="..\..\src\SQLScriptRunner\SQLScriptRunner.csproj" />
+    <ProjectReference Include="..\SQLScriptRunner.Engine.Tests\SQLScriptRunner.Engine.Tests.csproj" />
   </ItemGroup>
 </Project>
