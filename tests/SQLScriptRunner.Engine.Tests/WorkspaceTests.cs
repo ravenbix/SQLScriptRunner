@@ -217,7 +217,8 @@ public sealed class WorkspaceTests : IDisposable
         // VACUUM INTO fails when its target file has content.
         File.WriteAllText(Path.Combine(_folder.FullName, "releases.backup-v1-20261211-143015.ssrw"), "in the way");
 
-        Assert.Throws<SqliteException>(() => Workspace.Open(WorkspacePath, NextVersion, new FixedTime()));
+        var failure = Assert.Throws<IOException>(() => Workspace.Open(WorkspacePath, NextVersion, new FixedTime()));
+        Assert.Contains("Upgrade backup", failure.Message);
 
         using var workspace = Workspace.Open(WorkspacePath);
         Assert.Equal(1, Scalar(workspace, "PRAGMA user_version"));

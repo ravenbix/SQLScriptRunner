@@ -64,7 +64,15 @@ public sealed class Workspace : IDisposable
                 using var backup = Connection.CreateCommand();
                 backup.CommandText = "VACUUM INTO $path";
                 backup.Parameters.AddWithValue("$path", backupPath);
-                backup.ExecuteNonQuery();
+                try
+                {
+                    backup.ExecuteNonQuery();
+                }
+                catch (SqliteException e)
+                {
+                    throw new IOException($"The Upgrade backup '{backupPath}' failed. The Workspace is unchanged. {e.Message}", e);
+                }
+
                 UpgradeBackupPath = backupPath;
             }
 
