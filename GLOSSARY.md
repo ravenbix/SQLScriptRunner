@@ -34,4 +34,4 @@ Use these terms exactly. Do not introduce synonyms.
 | Export file | A JSON file that holds Connections and Jobs for transfer to a different Workspace. Never contains a password or Run history. |
 | Import conflict | An item in an Export file with the same name as an item of the same type in the Workspace. The user selects Override or Rename for each one, or cancels the import. |
 | Run report | A CSV or HTML file that shows the result of one Run: target, login and the state of each Script. |
-| Run map | A strip of cells in the Run view, in Script order. Each cell shows the worst state of the Scripts it covers. Used in place of a progress bar. |
+| Run map | A grid of cells in the Run view, in Script order, with one cell for each Script. Each cell shows the state of its Script. Used in place of a progress bar. |
