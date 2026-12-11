@@ -20,7 +20,7 @@
 
     <Window.DataTemplates>
         <DataTemplate DataType="vm:MessageDialog">
-            <StackPanel Spacing="12">
+            <StackPanel Spacing="12" MaxWidth="468">
                 <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
                 <TextBlock TextWrapping="Wrap" Text="{Binding Message}" />
                 <ItemsControl ItemsSource="{Binding Buttons}" HorizontalAlignment="Right" Margin="0,8,0,0">
@@ -361,8 +361,8 @@
                                 </DockPanel>
 
                                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Height="32" Margin="6,14,6,12">
-                                    <Button Name="ValidateCommand" Content="Validate" IsEnabled="{Binding !Jobs.HasRuns}"
-                                            ToolTip.Tip="Check all Scripts of this Job. Executes nothing. Not available while this Job has an Active Run." />
+                                    <Button Name="ValidateCommand" Content="Validate" Command="{Binding Jobs.OpenValidateCommand}"
+                                            ToolTip.Tip="{Binding Jobs.ValidateTip}" />
                                     <Button Name="RunCommand" Classes="accent" Content="Run" Padding="22,0"
                                             IsEnabled="{Binding !Jobs.HasRuns}"
                                             ToolTip.Tip="Start a new Run of this Job. Not available while this Job has an Active Run." />
@@ -372,6 +372,14 @@
                                             Command="{Binding OpenDialogCommand}" IsEnabled="{Binding Jobs.HasRuns}"
                                             ToolTip.Tip="Cancel the Scripts in flight immediately. They become Interrupted." />
                                 </StackPanel>
+
+                                <!-- The status line of Validate. The height is fixed, so that the content below does not move. -->
+                                <Panel DockPanel.Dock="Top" Height="22" Margin="8,0,8,4">
+                                    <Button Name="ValidateStatus" Classes="link" Content="{Binding Jobs.ValidateStatus}"
+                                            Command="{Binding Jobs.ShowValidateResultCommand}"
+                                            IsVisible="{Binding Jobs.ValidateStatus, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                            ToolTip.Tip="Open the result of Validate again" />
+                                </Panel>
 
                                 <TextBlock Name="NoRuns" DockPanel.Dock="Top" Classes="quiet" Margin="8,0"
                                            Text="This Job has no Runs. Select Run to start the first one."
@@ -522,7 +530,7 @@
 
         <!-- The shared dialog host: a raised card on a blurred backdrop. Its content is the Dialog of the view model. -->
         <Border Name="DialogBackdrop" Background="#61101420" BackdropEffect="blur(6)" IsVisible="False">
-            <Border Name="Dialog" Classes="dialog" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <Border Name="Dialog" Classes="dialog" HorizontalAlignment="Center" VerticalAlignment="Center"
                     KeyboardNavigation.TabNavigation="Cycle">
                 <ContentControl Name="DialogHost" Content="{Binding Dialog}" />
             </Border>

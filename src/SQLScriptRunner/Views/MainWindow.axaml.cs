@@ -23,10 +23,14 @@ public partial class MainWindow : Window
     /// <summary>Gives the path of a folder, or null. The default is the OS folder picker.</summary>
     public Func<Task<string?>> PickFolder { get; set; }
 
+    /// <summary>Opens a file with the default program of the OS. Gives false when no program opened it.</summary>
+    public Func<string, Task<bool>> OpenInEditor { get; set; }
+
     public MainWindow()
     {
         InitializeComponent();
         PickWorkspaceFile = PickWithTheOs;
+        OpenInEditor = path => Launcher.LaunchFileInfoAsync(new System.IO.FileInfo(path));
         PickFolder = async () =>
             (await StorageProvider.OpenFolderPickerAsync(new() { Title = "Script folder" })).FirstOrDefault()?.TryGetLocalPath();
         DataContextChanged += (_, _) =>

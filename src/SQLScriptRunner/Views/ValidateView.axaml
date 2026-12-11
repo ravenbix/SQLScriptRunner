@@ -1,0 +1,111 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SQLScriptRunner.ViewModels"
+             xmlns:e="using:SQLScriptRunner.Engine"
+             x:Class="SQLScriptRunner.Views.ValidateView"
+             x:DataType="vm:ValidateViewModel"
+             Width="860" Height="480">
+
+    <UserControl.Styles>
+        <!-- Severity tags: filled with white text, as the Failed and Interrupted tags of the Script list -->
+        <Style Selector="Border.severity">
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="9,1" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Background" Value="{StaticResource Interrupted}" />
+        </Style>
+        <Style Selector="Border.severity.error">
+            <Setter Property="Background" Value="{StaticResource Failed}" />
+        </Style>
+        <Style Selector="Border.severity TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="ListBox.results">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="ListBox.results ListBoxItem">
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Validate" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12" />
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Name="CopyAll" Content="Copy all" Click="CopyAllClick" IsVisible="{Binding HasResults}" IsEnabled="{Binding !IsChecking}"
+                    ToolTip.Tip="Put all results on the clipboard as text" />
+            <Button Name="ValidateAgain" Content="Validate again" Command="{Binding CheckCommand}"
+                    ToolTip.Tip="Do the check again" />
+            <Button Name="CloseValidate" Content="Close" Command="{Binding CloseCommand}" IsCancel="True" />
+        </StackPanel>
+
+        <!-- During the check -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsChecking}">
+            <TextBlock Name="ValidatePhase" Text="{Binding Phase}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Name="ValidateProgress" Classes="quiet num" Text="{Binding Progress}" VerticalAlignment="Center" />
+            <Button Name="CancelValidate" Content="Cancel" Command="{Binding CancelCommand}" />
+        </StackPanel>
+
+        <TextBlock Name="ValidateMessage" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8" Text="{Binding Message}"
+                   IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+        <!-- After the check -->
+        <DockPanel IsVisible="{Binding !IsChecking}">
+            <StackPanel DockPanel.Dock="Top" Spacing="4"
+                        IsVisible="{Binding Report, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Name="ValidateTotals" Text="{Binding Totals}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Name="SyntaxNotChecked" Classes="quiet" Text="Syntax not checked"
+                           ToolTip.Tip="The server did not check the syntax of the Batches" />
+            </StackPanel>
+
+            <!-- The counters filter the list: one at a time, and a second click clears -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,10,0,8" IsVisible="{Binding HasResults}">
+                <ToggleButton Name="ErrorsCounter" Classes="tile" MinWidth="130" IsChecked="{Binding ErrorsOnly}"
+                              ToolTip.Tip="Show only the Validate errors">
+                    <StackPanel Spacing="3">
+                        <TextBlock Classes="label" Text="Errors" />
+                        <TextBlock Classes="value" Text="{Binding Report.ErrorCount, StringFormat={}{0:N0}}" />
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton Name="WarningsCounter" Classes="tile" MinWidth="130" IsChecked="{Binding WarningsOnly}"
+                              ToolTip.Tip="Show only the Validate warnings">
+                    <StackPanel Spacing="3">
+                        <TextBlock Classes="label" Text="Warnings" />
+                        <TextBlock Classes="value" Text="{Binding Report.WarningCount, StringFormat={}{0:N0}}" />
+                    </StackPanel>
+                </ToggleButton>
+            </StackPanel>
+
+            <ListBox Name="ValidateResults" Classes="results" ItemsSource="{Binding Rows}" IsVisible="{Binding HasResults}"
+                     AutomationProperties.Name="Results of Validate">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="e:ValidateResult">
+                        <Grid ColumnDefinitions="96,*,Auto">
+                            <Border Classes="severity" Classes.error="{Binding IsError}">
+                                <Panel>
+                                    <TextBlock Text="✕ Error" IsVisible="{Binding IsError}" />
+                                    <TextBlock Text="! Warning" IsVisible="{Binding !IsError}" />
+                                </Panel>
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Classes="mono" Text="{Binding Location}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding Location}"
+                                           IsVisible="{Binding Path, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Classes="link" Content="Open in editor" Click="OpenInEditorClick"
+                                    Margin="12,0,0,0" VerticalAlignment="Top"
+                                    IsVisible="{Binding Path, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                    ToolTip.Tip="Open this Script with the default program of the OS" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </DockPanel>
+</UserControl>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -11,7 +12,11 @@ namespace SQLScriptRunner.Engine;
 /// <paramref name="Path"/> is the relative path of the Script, null for a result of the script folder.
 /// <paramref name="Line"/> is the file line, null for a result of the whole file.
 /// </summary>
-public sealed record ValidateResult(bool IsError, string? Path, int? Line, string Message);
+public sealed record ValidateResult(bool IsError, string? Path, int? Line, string Message)
+{
+    /// <summary>The path with the line, for example "a/b.sql:12". Empty for a result of the script folder.</summary>
+    public string Location => Line is null ? Path ?? "" : string.Create(CultureInfo.InvariantCulture, $"{Path}:{Line}");
+}
 
 /// <summary>The results of one Validate, in Script order, with the errors before the warnings in each Script.</summary>
 public sealed record ValidateReport(int ScriptsChecked, IReadOnlyList<ValidateResult> Results)
