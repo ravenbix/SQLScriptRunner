@@ -333,6 +333,42 @@ public sealed class RunEngineTests : IAsyncLifetime
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM run_note"));
     }
 
+    [Fact]
+    public async Task Folder_by_folder_runs_one_folder_at_a_time_in_depth_first_order_and_its_Scripts_in_parallel()
+    {
+        Job("parallelism = 4, folder_by_folder = 1", "1.sql", "a/1.sql", "a/sub/x.sql", "a/z.sql", "b/2.sql");
+        var endedBeforeStart = new ConcurrentDictionary<string, int>();
+        var ended = 0;
+        var inFolderA = 0;
+        var bothInFolderA = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _executor.Run = async (script, _) =>
+        {
+            endedBeforeStart[script.RelativePath] = Volatile.Read(ref ended);
+            if (script.RelativePath is "a/1.sql" or "a/z.sql")
+            {
+                // The two Scripts of folder a are in flight at the same time.
+                if (Interlocked.Increment(ref inFolderA) == 2)
+                {
+                    bothInFolderA.SetResult();
+                }
+
+                await bothInFolderA.Task.WaitAsync(Limit, Token);
+            }
+
+            Interlocked.Increment(ref ended);
+            return Succeeded;
+        };
+
+        var runId = await RunToEndAsync();
+
+        Assert.Equal(
+            new Dictionary<string, int> { ["1.sql"] = 0, ["a/1.sql"] = 1, ["a/z.sql"] = 1, ["a/sub/x.sql"] = 3, ["b/2.sql"] = 4 },
+            endedBeforeStart);
+
+        // The Script order of the Run is the folder order, so the Run view shows the Scripts in the order that they run.
+        Assert.Equal(["1.sql|succeeded", "a/1.sql|succeeded", "a/z.sql|succeeded", "a/sub/x.sql|succeeded", "b/2.sql|succeeded"], States(runId));
+    }
+
     [Theory]
     [InlineData("stop", "pending")]
     [InlineData("continue", "failed")]

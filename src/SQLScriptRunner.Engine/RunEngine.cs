@@ -291,6 +291,7 @@ public sealed class RunEngine : IAsyncDisposable
         private int _parallelism;
         private bool _stopOnFailure;
         private int _deadlockRetryCount;
+        private bool _folderByFolder;
         private int _next = -1;
         private volatile string? _stopCause;
 
@@ -331,14 +332,20 @@ public sealed class RunEngine : IAsyncDisposable
                            j.failure_mode, j.deadlock_retry_count, j.time_limit_minutes, j.fallback_encoding, $now
                     FROM job j JOIN connection c ON c.id = j.connection_id
                     WHERE j.id = $job
-                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count
+                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count,
+                              folder_by_folder
                     """,
                     ("$machine", Environment.MachineName), ("$now", engine.Now()), ("$job", jobId)))
                 {
                     ReadSnapshot(run);
                 }
 
-                foreach (var script in discovery.Scripts)
+                // Folder-by-folder mode: the Script order is the folder order, so that the Run view shows the run order.
+                // The own Scripts of a folder come before its subfolders (depth first); the sort is stable.
+                var scripts = _folderByFolder
+                    ? discovery.Scripts.OrderBy(script => Folder(script.RelativePath), Comparer<string>.Create(ScriptDiscovery.ComparePaths))
+                    : discovery.Scripts.AsEnumerable();
+                foreach (var script in scripts)
                 {
                     var id = (long)engine.Execute(
                         "INSERT INTO run_script (run_id, ordinal, path) VALUES ($run, $ordinal, $path) RETURNING id",
@@ -412,14 +419,16 @@ public sealed class RunEngine : IAsyncDisposable
                         time_limit_minutes = j.time_limit_minutes, fallback_encoding = j.fallback_encoding
                     FROM job j, connection c
                     WHERE run.id = $run AND j.id = run.job_id AND c.id = run.connection_id
-                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count
+                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count,
+                              folder_by_folder
                     """,
                     ("$machine", Environment.MachineName), ("$run", runId));
                 ReadSnapshot(run);
             }).ConfigureAwait(false);
         }
 
-        // The columns: id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count.
+        // The columns: id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count,
+        // folder_by_folder.
         private void ReadSnapshot(SqliteCommand run)
         {
             using var reader = run.ExecuteReader();
@@ -430,7 +439,12 @@ public sealed class RunEngine : IAsyncDisposable
             _parallelism = reader.GetInt32(5);
             _stopOnFailure = reader.GetString(6) == "stop";
             _deadlockRetryCount = reader.GetInt32(7);
+            _folderByFolder = reader.GetBoolean(8);
         }
+
+        private static string Folder(string relativePath) => relativePath[..Math.Max(0, relativePath.LastIndexOf('/'))];
+
+        private bool IsDone(int index) => _states[index] is ScriptState.Succeeded or ScriptState.ResolvedManually or ScriptState.Skipped;
 
         public async Task RunAsync()
         {
@@ -438,10 +452,9 @@ public sealed class RunEngine : IAsyncDisposable
             var state = RunState.Unfinished;
             try
             {
-                var workers = Enumerable.Range(0, Math.Min(_parallelism, _todo.Length)).Select(_ => Task.Run(WorkAsync));
                 try
                 {
-                    await Task.WhenAll(workers).ConfigureAwait(false);
+                    await RunUnitsAsync().ConfigureAwait(false);
                 }
                 finally
                 {
@@ -472,6 +485,34 @@ public sealed class RunEngine : IAsyncDisposable
                 }
 
                 engine.RunStateChanged?.Invoke(new RunStateChange(RunId, jobId, state));
+            }
+        }
+
+        /// <summary>
+        /// Runs the Scripts of this start. In Folder-by-folder mode each folder is one unit, in Script order (section 11.5
+        /// of the spec): a complete folder is passed, and a folder that stays incomplete holds the later folders.
+        /// </summary>
+        private async Task RunUnitsAsync()
+        {
+            var units = _folderByFolder
+                ? Enumerable.Range(0, _scripts.Count).GroupBy(i => Folder(_scripts[i].Source.RelativePath)).Select(unit => unit.ToArray()).ToArray()
+                : [Enumerable.Range(0, _scripts.Count).ToArray()];
+            var todo = _todo.ToHashSet();
+            for (var u = 0; u < units.Length && _stopCause is null; u++)
+            {
+                if (units[u].All(IsDone))
+                {
+                    continue;
+                }
+
+                _todo = [.. units[u].Where(todo.Contains)];
+                _next = -1;
+                await Task.WhenAll(Enumerable.Range(0, Math.Min(_parallelism, _todo.Length)).Select(_ => Task.Run(WorkAsync)))
+                    .ConfigureAwait(false);
+                if (_stopCause is null && !units[u].All(IsDone) && units.Skip(u + 1).Any(unit => unit.Any(todo.Contains)))
+                {
+                    _stopCause = "folder hold";
+                }
             }
         }
 
