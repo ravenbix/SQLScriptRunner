@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL Script Runner: UI prototype</title>
+<!-- PROTOTYPE. Throwaway code for the ticket "Whole-app HTML prototype: visual design and screen flow".
+     All data is fake and in memory. Not production code. Open this file in a browser. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
+<style>
+/* Tokens: palette "soot-pale-lime" and pairing "epilogue" from the taste-skill deal, radius sharp. */
+:root {
+  --bg: #0f0f0f; --surface: #1a1a1a; --surface2: #262626; --line: #303030; --ink: #ffffff; --muted: #9a9a9a;
+  --action: #dafa9c; --action-ink: #0f0f0f;
+  --ok: #1f7a4d; --run: #2456d6; --fail: #c62828; --fail-h: #a61f1f; --intr: #b45309; --pend: #4a4a4a; --mark: #5a6672;
+  --warn: #6b1420; /* oxblood: Display warning, not the red of a failure */
+  --font: "Epilogue", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --r: 3px;
+}
+[data-theme=light] {
+  --bg: #ffffff; --surface: #f1f1ef; --surface2: #e4e4e1; --line: #d2d2ce; --ink: #0f0f0f; --muted: #5f5f5f;
+  --action: #0f0f0f; --action-ink: #ffffff; --pend: #8a8a8a;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 13px/1.45 var(--font); display: flex; flex-direction: column; overflow: hidden; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+[data-theme=light] :focus-visible { outline-color: var(--run); }
+
+/* Buttons: one pair. Run is the one primary. Force stop is red and set apart. */
+.btn { height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); cursor: pointer; font-weight: 500; white-space: nowrap; transition: background .12s, transform .08s; }
+.btn:hover:not(:disabled) { background: var(--surface2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn.primary { background: var(--action); color: var(--action-ink); border-color: var(--action); }
+.btn.primary:hover:not(:disabled) { background: var(--action); filter: brightness(.9); }
+[data-theme=light] .btn.primary:hover:not(:disabled) { filter: none; background: #333; }
+.btn.primary:disabled { background: var(--surface2); border-color: var(--line); color: var(--ink); }
+.btn.danger { background: var(--fail); color: #fff; border-color: var(--fail); }
+.btn.danger:hover:not(:disabled) { background: var(--fail-h); }
+.btn.link { border: 0; background: none; padding: 0; height: auto; text-decoration: underline; text-underline-offset: 3px; font-weight: 400; }
+.btn.link:hover:not(:disabled) { background: none; color: var(--muted); }
+
+/* Band: always present, fills with oxblood for Display warning */
+#band { height: 30px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+#band.warn { background: var(--warn); color: #fff; border-color: var(--warn); }
+#band.warn .muted { color: #e6c9cd; }
+#band b { font-weight: 600; }
+
+#win { flex: 1; display: flex; min-height: 0; }
+
+/* Sidebar */
+#side { width: 248px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--surface); }
+.side-head { padding: 14px 16px 10px; }
+.side-head .ws { font-family: var(--mono); font-size: 12px; }
+.caps { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+#jobs { flex: 1; overflow: auto; }
+.job { display: block; width: 100%; text-align: left; border: 0; border-left: 4px solid transparent; background: none; padding: 9px 12px 9px 12px; cursor: pointer; position: relative; }
+.job:hover { background: var(--surface2); }
+.job.sel { background: var(--bg); }
+.job.warn { border-left-color: var(--warn); }
+[data-theme=dark] .job.warn { border-left-color: #a3263a; }
+.job .n { font-weight: 600; display: block; padding-right: 14px; }
+.job .s { color: var(--muted); font-size: 12px; }
+.job .dot { position: absolute; right: 12px; top: 14px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.spin { display: inline-block; animation: spin 1.2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.side-foot { padding: 10px 12px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
+.side-foot .btn { flex: 1; }
+
+/* Run view */
+#main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#bar { padding: 18px 20px 0; }
+.title-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 22px; font-weight: 500; letter-spacing: -.03em; margin: 0; }
+.state { font-weight: 600; }
+.sel-wrap { position: relative; }
+.menu { position: absolute; top: 34px; left: 0; z-index: 5; min-width: 470px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 12px 32px rgba(0,0,0,.35); padding: 4px; }
+.menu button { display: grid; grid-template-columns: 110px 1fr 120px 60px; gap: 10px; width: 100%; text-align: left; border: 0; background: none; padding: 7px 8px; cursor: pointer; border-radius: 2px; }
+.menu button:hover, .menu button.cur { background: var(--surface2); }
+.btn-row { display: flex; gap: 8px; margin-top: 14px; align-items: center; flex-wrap: wrap; }
+.gap { flex: 1; }
+.sep { width: 20px; }
+.note-line { margin-top: 10px; min-height: 20px; font-size: 12px; }
+.older { display: inline-flex; gap: 10px; align-items: center; background: var(--surface2); padding: 3px 10px; border-radius: var(--r); }
+
+#counters { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1px; margin: 12px 20px 0; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.ctr { background: var(--bg); border: 0; text-align: left; padding: 10px 14px 12px; cursor: pointer; border-bottom: 3px solid transparent; }
+.ctr:hover { background: var(--surface); }
+.ctr.on { background: var(--surface); border-bottom-color: var(--ink); }
+.ctr:disabled { cursor: default; }
+.ctr .l { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+.ctr .sw { width: 10px; height: 10px; border-radius: 2px; }
+.ctr .v { font-size: 32px; font-weight: 400; letter-spacing: -.04em; line-height: 1.15; font-variant-numeric: tabular-nums; display: block; }
+
+#map { display: flex; gap: 1px; height: 22px; margin: 12px 20px 0; }
+#map i { flex: 1; border-radius: 1px; background: var(--pend); }
+.c-succeeded { background: var(--ok) !important; } .c-running { background: var(--run) !important; } .c-failed { background: var(--fail) !important; }
+.c-interrupted { background: var(--intr) !important; } .c-pending { background: var(--pend) !important; } .c-marked { background: var(--mark) !important; }
+[data-theme=dark] #map i.c-pending { background: var(--surface2) !important; }
+
+#listhead { display: flex; align-items: baseline; gap: 12px; padding: 16px 20px 8px; }
+#listhead b { font-weight: 600; }
+#list { flex: 1; overflow: auto; position: relative; border-top: 1px solid var(--line); min-height: 0; }
+.row { position: absolute; left: 0; right: 0; height: 30px; display: grid; grid-template-columns: 150px 1fr 70px; align-items: center; gap: 8px; padding: 0 20px; cursor: pointer; border-bottom: 1px solid var(--surface); }
+.row:hover { background: var(--surface); }
+.row.sel { background: var(--surface2); }
+.row .p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .t { text-align: right; color: var(--muted); }
+.tag { display: inline-block; padding: 1px 7px; border-radius: 2px; font-size: 12px; white-space: nowrap; }
+.tag.failed { background: var(--fail); color: #fff; } .tag.running { background: var(--run); color: #fff; } .tag.interrupted { background: var(--intr); color: #fff; }
+.tag.succeeded, .tag.pending { padding-left: 0; color: var(--muted); }
+.tag.resolved, .tag.skipped { border: 1px solid var(--muted); }
+.tag.error { background: var(--fail); color: #fff; } .tag.warning { background: var(--intr); color: #fff; }
+
+/* Detail pane */
+#detail { width: 360px; flex: none; border-left: 1px solid var(--line); background: var(--surface); padding: 18px 16px; overflow: auto; display: none; }
+#detail.open { display: block; }
+#detail h2 { font: 500 12px/1.5 var(--mono); margin: 0 0 10px; word-break: break-all; }
+.kv { display: grid; grid-template-columns: 96px 1fr; gap: 4px 10px; margin: 12px 0; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; }
+pre { font: 12px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 10px; white-space: pre-wrap; margin: 8px 0; }
+.inline-msg { border-left: 3px solid var(--intr); padding: 6px 10px; background: var(--bg); margin: 8px 0; font-size: 12px; }
+textarea, input[type=text], input[type=password], input[type=number], select { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 8px; }
+textarea { min-height: 60px; resize: vertical; }
+.stack { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+
+/* Pages: Connections, Job editor */
+.page { flex: 1; display: flex; min-width: 0; }
+.page .plist { width: 248px; border-right: 1px solid var(--line); background: var(--surface); padding: 14px 0; }
+.page .plist .back { margin: 0 12px 12px; }
+.page form { flex: 1; padding: 22px 28px; overflow: auto; max-width: 760px; }
+.f { display: grid; grid-template-columns: 180px 1fr; gap: 10px 16px; align-items: center; margin-top: 16px; }
+.f label.k { color: var(--muted); }
+.f .opts { display: flex; flex-direction: column; gap: 4px; }
+.ro { background: var(--surface2); padding: 8px 12px; border-radius: var(--r); margin-top: 12px; }
+.test { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; gap: 12px; align-items: center; }
+
+/* Modal */
+#scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 20; }
+#scrim.open { display: flex; }
+#modal { width: min(760px, 92vw); max-height: 86vh; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 22px 24px; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+#modal h2 { font-size: 20px; font-weight: 500; letter-spacing: -.03em; margin: 0 0 4px; }
+#modal h3 { font-size: 13px; font-weight: 600; margin: 18px 0 8px; }
+.box { border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; background: var(--surface); }
+.foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.vrow { display: grid; grid-template-columns: 76px 1fr 46px; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); align-items: start; }
+.vcount { display: flex; gap: 8px; margin: 10px 0; align-items: center; }
+.vcount .btn.on { border-color: var(--ink); }
+.big { font-size: 28px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+
+/* Prototype bar: not part of the app */
+#proto { flex: none; display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: repeating-linear-gradient(135deg, var(--surface) 0 10px, var(--surface2) 10px 20px); border-top: 1px dashed var(--muted); flex-wrap: wrap; }
+#proto .btn { height: 24px; padding: 0 8px; font-size: 12px; background: var(--bg); }
+</style>
+</head>
+<body>
+<div id="band"></div>
+<div id="win">
+  <nav id="side" aria-label="Jobs">
+    <div class="side-head"><div class="caps">Workspace</div><div class="ws">releases-2026.ssrw</div></div>
+    <div id="jobs"></div>
+    <div class="side-foot"><button class="btn" data-a="page" data-v="conns">Connections</button><button class="btn" data-a="noop">New Job</button></div>
+  </nav>
+  <main id="main"></main>
+  <aside id="detail" aria-label="Script detail"></aside>
+</div>
+<div id="proto" aria-label="Prototype controls">
+  <span class="caps">Prototype&nbsp;scenes</span>
+  <button class="btn" data-a="scene" data-v="running">Run in progress</button>
+  <button class="btn" data-a="scene" data-v="unfinished">Unfinished, a failed Script</button>
+  <button class="btn" data-a="scene" data-v="marks">Completed with marks</button>
+  <button class="btn" data-a="scene" data-v="older">Older Run</button>
+  <button class="btn" data-a="scene" data-v="resume">Resume summary (password)</button>
+  <button class="btn" data-a="scene" data-v="entra">New Run summary (Entra ID)</button>
+  <button class="btn" data-a="scene" data-v="validate">Validate result</button>
+  <button class="btn" data-a="scene" data-v="conns">Connections</button>
+  <button class="btn" data-a="scene" data-v="jobedit">Job editor, read-only</button>
+  <button class="btn" data-a="scene" data-v="close">Close with Active Runs</button>
+  <span class="gap"></span>
+  <button class="btn" data-a="theme">Light / dark</button>
+</div>
+<div id="scrim"><div id="modal" role="dialog" aria-modal="true"></div></div>
+
+<script>
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = n => n.toLocaleString('en-US');
+const put = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } }; // skip equal HTML so a click is not lost on re-render
+const txt = (el, s) => { if (el && el.textContent !== s) el.textContent = s; };
+const dur = ms => { const s = Math.floor(ms / 1000); return s < 60 ? (ms / 1000).toFixed(1) + ' s' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const clock = ms => { const s = Math.floor(ms / 1000); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(x => String(x).padStart(2, '0')).join(':'); };
+const hm = d => d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// ---------- fake data ----------
+const FOLDERS = ['010_schema', '020_tables', '030_views', '040_procs', '050_data', '060_grants'];
+const WORDS = ['customer', 'order_line', 'invoice', 'tax_code', 'region', 'price_list', 'stock_move', 'ledger', 'audit_log', 'shipment', 'usp_rebuild_totals', 'vw_open_orders'];
+const ERR = "Msg 2714, Level 16, State 6, Line 14\nThere is already an object named 'CustomerAddress' in the database.";
+function scripts(n, stateOf) {
+  return Array.from({ length: n }, (_, i) => {
+    const f = FOLDERS[Math.floor(i / (n / FOLDERS.length))] || FOLDERS[5];
+    const st = stateOf(i);
+    return { p: `${f}/${String(i + 1).padStart(4, '0')}_${WORDS[(i * 7) % WORDS.length]}.sql`, st, ms: st === 'pending' ? 0 : 300 + Math.floor(rnd() * 9000), err: st === 'failed' ? ERR : '' };
+  });
+}
+const CONNS = [
+  { name: 'Sales UAT', server: 'sql-uat-02.corp.example', db: 'SalesDb_UAT', auth: 'sql', login: 'deploy_uat', warn: false, par: 8, pw: 'saved' },
+  { name: 'Sales Production', server: 'sql-prod-01.corp.example', db: 'SalesDb', auth: 'sql', login: 'deploy_prod', warn: true, par: 32, pw: 'none' },
+  { name: 'Reference data', server: 'refdata.database.example', db: 'RefData', auth: 'entra', login: '', warn: false, par: 4, pw: '' },
+];
+const day = 864e5, now = Date.now();
+const run = (start, sc, extra) => Object.assign({ start: new Date(start), scripts: sc, active: false, stopping: false, queue: [], running: new Set(), elapsed: 0, machine: 'this' }, extra);
+const JOBS = [
+  { name: 'Release 2026.12 to UAT', conn: 0, par: 8, fail: 'continue', mode: 'All in parallel', folder: '../releases/2026.12', failRate: .004,
+    runs: [run(now - 96e3, scripts(2000, i => i < 412 ? 'succeeded' : 'pending'), { active: true, elapsed: 96e3 }),
+           run(now - 6 * day, scripts(1870, () => 'succeeded'), { elapsed: 1124e3 })] },
+  { name: 'Release 2026.12 to Production', conn: 1, par: 32, fail: 'stop', mode: 'Folder by folder', folder: '../releases/2026.12', failRate: 0,
+    runs: [run(now - 5 * 36e5, scripts(1204, i => i === 1183 || i === 1185 ? 'failed' : i === 1186 ? 'interrupted' : i < 1187 ? 'succeeded' : 'pending'), { elapsed: 412e3, changed: 2 }),
+           run(now - 30 * day, scripts(1150, () => 'succeeded'), { elapsed: 388e3 }),
+           run(now - 31 * day, scripts(1150, i => i === 700 ? 'failed' : i < 700 ? 'succeeded' : 'pending'), { elapsed: 201e3, machine: 'BUILD-07' })] },
+  { name: 'Nightly reference data', conn: 2, par: 4, fail: 'continue', mode: 'All in parallel', folder: '../refdata/nightly', failRate: 0, unseen: true,
+    runs: [run(now - day, scripts(318, () => 'succeeded'), { elapsed: 64e3 })] },
+  { name: 'Schema baseline', conn: 2, par: 4, fail: 'stop', mode: 'All in parallel', folder: '../baseline', failRate: 0, runs: [], n: 318,
+    findings: [
+      { sev: 'error', p: '020_tables/0007_order_line.sql', line: 41, msg: 'Statement on a GO line: "GO SELECT 1".' },
+      { sev: 'error', p: '040_procs/0031_usp_rebuild_totals.sql', line: 118, msg: "Batch 3, Msg 102: Incorrect syntax near ')'." },
+      { sev: 'error', p: '050_data/0002_region.sql', line: 1, msg: 'SQLCMD command line ":setvar". The app does not run SQLCMD commands.' },
+      { sev: 'warning', p: '050_data/0004_tax_code.sql', line: 12, msg: '$(Region) goes to the server unchanged.' },
+      { sev: 'warning', p: '010_schema/0003_ledger.sql', line: null, msg: 'File decoded with the fallback encoding (Windows-1252).' },
+    ] },
+];
+{ // marks on the completed Run of Job 3
+  const s = JOBS[2].runs[0].scripts;
+  [[40, 'resolved', 'Ran by hand with the corrected column name.'], [41, 'resolved', 'Ran by hand after 40.'], [200, 'skipped', 'Not for this night: the source table is empty.']]
+    .forEach(([i, st, note]) => Object.assign(s[i], { st, note, prev: st === 'resolved' ? 'failed' : 'pending', err: st === 'resolved' ? ERR : '' }));
+  JOBS[1].runs[0].scripts[12].changed = '14:02';
+  const r = JOBS[0].runs[0]; r.queue = r.scripts.map((_, i) => i).filter(i => i >= 412);
+}
+
+// ---------- state ----------
+const S = { page: 'jobs', job: 0, view: 0, filter: null, sel: null, menu: false, conn: 0, msg: '' };
+let F = null; // the open modal flow
+const job = () => JOBS[S.job], conn = j => CONNS[(j || job()).conn], cur = () => job().runs[S.view];
+const BAD = s => s === 'failed' || s === 'interrupted', MARK = s => s === 'resolved' || s === 'skipped';
+function counts(r) { const c = { succeeded: 0, running: 0, failed: 0, interrupted: 0, pending: 0, resolved: 0, skipped: 0 }; if (r) for (const s of r.scripts) c[s.st]++; return c; }
+const runState = (r, c) => r.active ? (r.stopping ? 'Stopping' : 'Running') : c.pending + c.failed + c.interrupted ? 'Unfinished' : 'Completed';
+function runText(r, c) {
+  const st = runState(r, c); if (st !== 'Completed') return st;
+  const m = [c.resolved && c.resolved + ' resolved manually', c.skipped && c.skipped + ' skipped'].filter(Boolean);
+  return m.length ? 'Completed, ' + m.join(', ') : 'Succeeded';
+}
+const badText = c => [c.failed && c.failed + ' failed', c.interrupted && c.interrupted + ' Interrupted'].filter(Boolean).join(', ');
+function stateLine(j) {
+  const r = j.runs[0]; if (!r) return 'No Runs';
+  const c = counts(r), st = runState(r, c), done = r.scripts.length - c.pending - c.running, b = badText(c);
+  if (st === 'Running') return `Running ${fmt(done)} / ${fmt(r.scripts.length)}` + (b ? ', ' + b : '');
+  if (st === 'Stopping') return 'Stopping';
+  if (st === 'Unfinished') return 'Unfinished' + (b ? ': ' + b : '');
+  return runText(r, c) + ', ' + hm(r.start).split(',')[0];
+}
+
+// ---------- fake engine ----------
+function endRun(j) {
+  const r = j.runs[0]; r.active = r.stopping = false; r.queue = [];
+  if (j !== job() || S.page !== 'jobs') j.unseen = true;            // unseen dot: the Run ended out of view
+  else { const c = counts(r); if (c.failed + c.interrupted) S.filter = 'bad'; } // automatic change to the Failed or Interrupted filter
+}
+function tick() {
+  for (const j of JOBS) {
+    const r = j.runs[0]; if (!r || !r.active) continue;
+    r.elapsed += 250;
+    for (const i of [...r.running]) {
+      const s = r.scripts[i];
+      if (--s.left > 0) continue;
+      r.running.delete(i); s.ms = Date.now() - s.t0;
+      if (rnd() < j.failRate) { s.st = 'failed'; s.err = ERR; if (j.fail === 'stop') r.stopping = true; } else s.st = 'succeeded';
+    }
+    while (!r.stopping && r.running.size < j.par && r.queue.length) {
+      const i = r.queue.shift(), s = r.scripts[i]; if (s.st !== 'pending') continue;
+      s.st = 'running'; s.t0 = Date.now(); s.left = 2 + Math.floor(rnd() * 14); r.running.add(i);
+    }
+    if (!r.running.size && (r.stopping || !r.queue.length)) endRun(j);
+  }
+  if (F && F.tick) F.tick();
+  render();
+}
+function forceStop(j, only) {
+  const r = j.runs[0];
+  for (const i of [...r.running]) if (only == null || only === i) { r.scripts[i].st = 'interrupted'; r.scripts[i].ms = Date.now() - r.scripts[i].t0; r.running.delete(i); }
+  if (only == null) endRun(j);
+}
+function startRun(j, kind) {
+  let r = j.runs[0];
+  if (kind === 'run') { r = run(Date.now(), scripts(j.n || (r ? r.scripts.length : 318), () => 'pending')); j.runs.unshift(r); r.queue = r.scripts.map((_, i) => i); }
+  else {
+    r.queue = [];
+    r.scripts.forEach((s, i) => { if (BAD(s.st)) { s.st = 'pending'; s.err = ''; r.queue.push(i); } else if (s.st === 'pending' && kind === 'resume') r.queue.push(i); });
+    r.queue.sort((a, b) => a - b);
+  }
+  r.active = true; S.view = 0; S.filter = null; S.sel = null; j.status = '';
+}
+
+// ---------- render ----------
+function renderBand() {
+  const c = S.page === 'conns' ? CONNS[S.conn] : conn();
+  $('band').className = c.warn ? 'warn' : '';
+  put($('band'), `${c.warn ? '<b>WARNING</b>' : ''}<span><span class="muted">Database</span> <b class="mono">${esc(c.db)}</b></span><span><span class="muted">Server</span> <span class="mono">${esc(c.server)}</span></span>`);
+}
+function renderSide() {
+  put($('jobs'), JOBS.map((j, i) => `<button class="job ${i === S.job && S.page !== 'conns' ? 'sel' : ''} ${CONNS[j.conn].warn ? 'warn' : ''}" data-a="job" data-v="${i}"${CONNS[j.conn].warn ? ' title="Display warning is on for the Connection of this Job"' : ''}>
+    <span class="n">${esc(j.name)}</span><span class="s">${j.runs[0] && j.runs[0].active ? '<span class="spin" aria-hidden="true">◠</span> ' : ''}<span id="sl${i}"></span></span>${j.unseen ? '<span class="dot" title="This Run ended while it was not in view"></span>' : ''}</button>`).join(''));
+  JOBS.forEach((j, i) => txt($('sl' + i), stateLine(j)));
+}
+const CTR = [['succeeded', 'Succeeded', 'ok'], ['running', 'Running', 'run'], ['bad', 'Failed or Interrupted', 'fail'], ['pending', 'Pending', 'pend'], ['marked', 'Resolved or Skipped', 'mark']];
+const inFilter = (s, f) => !f || (f === 'bad' ? BAD(s.st) : f === 'marked' ? MARK(s.st) : s.st === f);
+const TAG = { succeeded: 'Succeeded', pending: 'Pending', running: '▶ Running', failed: '✕ Failed', interrupted: '! Interrupted', resolved: '✓ Resolved manually', skipped: '– Skipped' };
+
+function shell() { // the Run view: built one time, then updated in place
+  if ($('bar')) return;
+  $('main')._h = null; $('main').innerHTML = `<div id="bar"></div>
+    <div id="counters">${CTR.map(([k, l, c]) => `<button class="ctr" data-a="filter" data-v="${k}"><span class="l"><span class="sw" style="background:var(--${c})"></span>${l}</span><span class="v" id="c-${k}">0</span></button>`).join('')}
+      <button class="ctr" disabled><span class="l">Elapsed</span><span class="v" id="c-elapsed">00:00:00</span></button></div>
+    <div id="map" role="img" aria-label="Run map"></div><div id="listhead"></div><div id="list"><div id="spacer"></div></div>`;
+  $('list').addEventListener('scroll', renderRows); rows = [];
+}
+function renderRun() {
+  shell();
+  const j = job(), r = cur(), c = counts(r), latest = S.view === 0, active = !!(r && r.active);
+  const st = r ? runText(r, c) : 'No Runs', unfinished = r && latest && !active && runState(r, c) === 'Unfinished';
+  const why = active ? 'title="This Job has an Active Run"' : '', old = latest ? '' : 'disabled title="Only the latest Run of a Job can change"';
+  put($('bar'), `<div class="title-row"><h1>${esc(j.name)}</h1><span class="state">${st}</span>${latest ? '' : '<span class="older">Older Run <button class="btn link" data-a="view" data-v="0">Go to newest</button></span>'}<span class="gap"></span><button class="btn" data-a="noop" ${r ? '' : 'disabled'}>Run report</button><button class="btn" data-a="page" data-v="jobedit">Edit Job</button></div>
+    <div class="btn-row">
+      ${r ? `<div class="sel-wrap"><button class="btn" data-a="menu" aria-expanded="${S.menu}">Run: ${hm(r.start)} ▾</button>${S.menu ? `<div class="menu">${j.runs.map((x, i) => { const xc = counts(x); return `<button class="${i === S.view ? 'cur' : ''}" data-a="view" data-v="${i}"><span class="num">${hm(x.start)}</span><span>${runText(x, xc)}${x.machine !== 'this' ? ' <span class="muted">on ' + x.machine + '</span>' : ''}</span><span class="num muted">${xc.failed + xc.interrupted} of ${fmt(x.scripts.length)} failed</span><span class="num muted">${x.active ? '' : dur(x.elapsed)}</span></button>`; }).join('')}</div>` : ''}</div>` : ''}
+      <button class="btn" data-a="flow" data-v="validate" ${active ? 'disabled ' + why : ''}>Validate</button>
+      <button class="btn primary" data-a="flow" data-v="run" ${active ? 'disabled ' + why : ''}>Run</button>
+      ${unfinished || !latest ? `<button class="btn" data-a="flow" data-v="resume" ${old}>Resume</button><button class="btn" data-a="flow" data-v="rerun" ${old} ${c.failed + c.interrupted ? '' : 'disabled'}>Rerun failed only</button>` : ''}
+      <button class="btn" data-a="stop" ${active && !r.stopping ? '' : 'disabled'}>Stop</button>
+      <span class="sep"></span><button class="btn danger" data-a="force" ${active ? '' : 'disabled'}>Force stop</button>
+      </div>
+    <div class="note-line muted">${j.status ? `<button class="btn link" data-a="reopen">${j.status}</button>` : `${j.mode}, parallelism ${j.par}, ${j.fail === 'stop' ? 'stop on first failure' : 'continue and collect failures'}`}</div>`);
+  const cv = { succeeded: c.succeeded, running: c.running, bad: c.failed + c.interrupted, pending: c.pending, marked: c.resolved + c.skipped };
+  for (const [k] of CTR) { txt($('c-' + k), fmt(cv[k])); $('c-' + k).parentNode.classList.toggle('on', S.filter === k); }
+  txt($('c-elapsed'), clock(r ? r.elapsed : 0));
+  // Run map: each cell shows the worst state of the Scripts it covers
+  const n = r ? r.scripts.length : 0, cells = Math.min(160, n), rank = ['succeeded', 'marked', 'pending', 'running', 'interrupted', 'failed'];
+  let m = '';
+  for (let k = 0; k < cells; k++) { let w = 0; for (let i = Math.floor(k * n / cells); i < Math.floor((k + 1) * n / cells); i++) { const s = r.scripts[i].st; w = Math.max(w, rank.indexOf(MARK(s) ? 'marked' : s)); } m += `<i class="c-${rank[w]}"></i>`; }
+  put($('map'), m);
+  shown = r ? r.scripts.map((s, i) => i).filter(i => inFilter(r.scripts[i], S.filter)) : [];
+  const fl = S.filter && CTR.find(x => x[0] === S.filter)[1];
+  put($('listhead'), r ? `<b>${fl || 'All Scripts'}</b><span class="muted num">${fmt(shown.length)} of ${fmt(n)}</span>${S.filter ? '<button class="btn link" data-a="filter" data-v="">Show all Scripts</button>' : ''}` : '<span class="muted">This Job has no Runs. Select Run to start the first one.</span>');
+  renderRows();
+}
+let rows = [], shown = [];
+const ROW = 30;
+function renderRows() { // virtualised: a fixed pool of row elements, updated in place
+  const L = $('list'); if (!L) return; const r = cur();
+  $('spacer').style.height = shown.length * ROW + 'px';
+  const need = Math.ceil(L.clientHeight / ROW) + 2;
+  while (rows.length < need) { const d = document.createElement('div'); d.className = 'row'; d.dataset.a = 'sel'; d.innerHTML = '<span><span class="tag"></span></span><span class="p mono"></span><span class="t num"></span>'; L.appendChild(d); rows.push(d); }
+  const first = Math.floor(L.scrollTop / ROW);
+  rows.forEach((d, k) => {
+    const i = shown[first + k]; if (i == null || !r) { d.style.display = 'none'; return; }
+    const s = r.scripts[i]; d.style.display = ''; d.style.top = (first + k) * ROW + 'px'; d.dataset.v = i;
+    d.classList.toggle('sel', S.sel === i);
+    const t = d.firstChild.firstChild; if (t.className !== 'tag ' + s.st) t.className = 'tag ' + s.st; txt(t, TAG[s.st]);
+    txt(d.children[1], s.p); txt(d.children[2], s.st === 'running' ? dur(Date.now() - s.t0) : s.ms ? dur(s.ms) : '');
+  });
+}
+function renderDetail(forceIt) {
+  const D = $('detail'), r = cur(), s = S.page === 'jobs' && r && S.sel != null ? r.scripts[S.sel] : null;
+  D.classList.toggle('open', !!s); if (!s) { D._k = null; return; }
+  const key = S.job + ':' + S.view + ':' + S.sel + ':' + s.st + ':' + S.msg; // do not re-render while the user types a note
+  if (D._k === key && !forceIt) { if (s.st === 'running') txt($('d-el'), dur(Date.now() - s.t0)); return; } D._k = key; // in place, so a click is not lost
+  const latest = S.view === 0, old = latest ? '' : 'disabled title="Only the latest Run of a Job can change"';
+  D.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px"><span class="tag ${s.st}">${TAG[s.st]}</span><button class="btn link" data-a="unsel">Close</button></div>
+    <h2 style="margin-top:12px">${esc(s.p)}</h2>
+    <dl class="kv"><dt>Elapsed</dt><dd class="num" id="d-el">${s.st === 'running' ? dur(Date.now() - s.t0) : s.ms ? dur(s.ms) : 'Not started'}</dd>
+      ${s.err ? '<dt>Failed Batch</dt><dd>Batch 3, file line 41</dd>' : ''}${s.changed ? `<dt>File</dt><dd>File changed after success, confirmed at ${s.changed}</dd>` : ''}
+      ${s.note ? `<dt>Note</dt><dd>${esc(s.note)}</dd>` : ''}</dl>
+    ${s.err ? `<pre>(1,204 rows affected)\n(3 rows affected)\n${esc(s.err)}</pre>` : s.st === 'interrupted' ? '<pre>Interrupted by Force stop. The connection was closed.</pre>' : ''}
+    <div class="stack"><button class="btn" data-a="open" data-v="No program opened the file. Set a default program for .sql files.">Open in editor</button><button class="btn" data-a="open" data-v="Prototype: the app opens the parent folder here.">Show in folder</button></div>
+    ${S.msg ? `<div class="inline-msg">${esc(S.msg)}</div>` : ''}
+    ${s.st === 'running' ? '<hr><button class="btn danger" data-a="force1">Force stop this Script</button>' : ''}
+    ${MARK(s.st) ? `<hr><button class="btn" data-a="undo" ${old}>Undo mark</button>` : ''}
+    ${BAD(s.st) || s.st === 'pending' ? `<hr><label for="note">Note (necessary for a mark)</label><textarea id="note" ${latest ? '' : 'disabled'}></textarea>
+      <div class="stack">${BAD(s.st) ? `<button class="btn" data-a="mark" data-v="resolved" ${old}>Mark Resolved manually</button>` : ''}<button class="btn" data-a="mark" data-v="skipped" ${old}>Mark Skipped</button></div>` : ''}`;
+}
+
+// ---------- pages ----------
+const dis = ro => ro ? 'disabled' : '';
+function renderConns() {
+  const c = CONNS[S.conn], user = JOBS.find(j => j.conn === S.conn && j.runs[0] && j.runs[0].active), ro = !!user;
+  put($('main'), `<div class="page"><div class="plist"><button class="btn back" data-a="page" data-v="jobs">← Jobs</button>
+      ${CONNS.map((x, i) => `<button class="job ${i === S.conn ? 'sel' : ''} ${x.warn ? 'warn' : ''}" data-a="conn" data-v="${i}"><span class="n">${esc(x.name)}</span><span class="s mono">${esc(x.db)}</span></button>`).join('')}
+      <div style="padding:12px"><button class="btn" data-a="noop">New Connection</button></div></div>
+    <form onsubmit="return false"><h1>${esc(c.name)}</h1>
+      ${ro ? `<div class="ro">Read-only: used by an Active Run of ${esc(user.name)}</div>` : ''}
+      <div class="f">
+        <label class="k" for="cn">Name</label><input id="cn" type="text" value="${esc(c.name)}" ${dis(ro)}>
+        <label class="k" for="cs">Server</label><input id="cs" class="mono" type="text" value="${esc(c.server)}" ${dis(ro)}>
+        <label class="k" for="cd">Database</label><input id="cd" class="mono" type="text" value="${esc(c.db)}" ${dis(ro)}>
+        <span class="k muted">Authentication</span><div class="opts">
+          <label><input type="radio" name="auth" ${c.auth === 'sql' ? 'checked' : ''} ${dis(ro)}> SQL Server login</label>
+          <label><input type="radio" name="auth" ${c.auth === 'entra' ? 'checked' : ''} ${dis(ro)}> Microsoft Entra ID</label>
+          <label class="muted"><input type="radio" name="auth" disabled> Windows integrated (Works on Windows only)</label></div>
+        ${c.auth === 'sql' ? `<label class="k" for="cl">Login</label><input id="cl" class="mono" type="text" value="${esc(c.login)}" ${dis(ro)}>
+          <span class="k muted">Password</span><div>${c.pw === 'saved' ? 'Saved in the macOS Keychain' : 'Not saved'} &nbsp; <button class="btn" data-a="forget" ${c.pw === 'saved' && !ro ? '' : 'disabled'}>Forget</button></div>`
+        : `<label class="k" for="cl">Account hint (optional)</label><input id="cl" type="text" value="" ${dis(ro)}>`}
+        <span class="k muted">Display warning</span><label><input type="checkbox" data-c="warn" ${c.warn ? 'checked' : ''} ${dis(ro)}> Fill the band with dark red and ask for the database name before each Run</label>
+        <label class="k" for="cp">Default parallelism</label><input id="cp" type="number" min="1" value="${c.par}" style="width:90px" ${dis(ro)}>
+        <span class="k muted">Certificate</span><label><input type="checkbox" ${dis(ro)}> Trust the server certificate</label>
+      </div>
+      <div class="test"><button class="btn" data-a="test">Test the Connection</button><span id="test" class="muted">${c.tested || ''}</span><span class="gap"></span><button class="btn" data-a="noop" ${dis(ro)} ${ro ? `title="Used by an Active Run of ${esc(user.name)}"` : ''}>Delete</button></div>
+    </form></div>`);
+}
+function renderJobEdit() {
+  const j = job(), ro = !!(j.runs[0] && j.runs[0].active), dup = JOBS.find(x => x !== j && x.folder === j.folder && x.conn === j.conn);
+  put($('main'), `<div class="page"><form onsubmit="return false"><button class="btn" data-a="page" data-v="jobs">← Run view</button><h1 style="margin-top:16px">${esc(j.name)}</h1>
+      ${ro ? '<div class="ro">Read-only: this Job has an Active Run</div>' : ''}${dup ? `<div class="ro">Duplicate Job: "${esc(dup.name)}" has the same script folder and Connection.</div>` : ''}
+      <div class="f">
+        <label class="k" for="jn">Name</label><input id="jn" type="text" value="${esc(j.name)}" ${dis(ro)}>
+        <label class="k" for="jf">Script folder</label><div style="display:flex;gap:8px"><input id="jf" class="mono" type="text" value="${esc(j.folder)}" ${dis(ro)}><button class="btn" data-a="noop" ${dis(ro)}>Browse</button></div>
+        <label class="k" for="jc">Connection</label><select id="jc" ${dis(ro)}>${CONNS.map((c, i) => `<option ${i === j.conn ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+        <label class="k" for="jp">Parallelism</label><div><input id="jp" type="number" min="1" value="${j.par}" style="width:90px" ${dis(ro)}> <span class="muted">Connection default: ${conn(j).par}</span></div>
+        <span class="k muted">Order</span><div class="opts"><label><input type="radio" name="mode" ${j.mode === 'All in parallel' ? 'checked' : ''} ${dis(ro)}> All in parallel</label><label><input type="radio" name="mode" ${j.mode !== 'All in parallel' ? 'checked' : ''} ${dis(ro)}> Folder by folder</label></div>
+        <span class="k muted">On failure</span><div class="opts"><label><input type="radio" name="fail" ${j.fail === 'stop' ? 'checked' : ''} ${dis(ro)}> Stop on first failure</label><label><input type="radio" name="fail" ${j.fail !== 'stop' ? 'checked' : ''} ${dis(ro)}> Continue and collect failures</label></div>
+        <label class="k" for="jt">Time limit for a Run</label><div><input id="jt" type="number" placeholder="None" style="width:90px" ${dis(ro)}> <span class="muted">minutes</span></div>
+        <label class="k" for="js">File size limit</label><div><input id="js" type="number" value="50" style="width:90px" ${dis(ro)}> <span class="muted">MB</span></div>
+        <label class="k" for="je">Fallback encoding</label><select id="je" ${dis(ro)}><option>Windows-1252</option><option>ISO-8859-1</option></select>
+      </div>
+      <div class="test"><span class="gap"></span><button class="btn" data-a="noop" ${dis(ro)} ${ro ? 'title="This Job has an Active Run"' : ''}>Delete</button></div></form></div>`);
+}
+function render() {
+  renderBand(); renderSide();
+  if (S.page === 'jobs') renderRun(); else { if ($('bar')) { $('main').innerHTML = ''; $('main')._h = null; } (S.page === 'conns' ? renderConns : renderJobEdit)(); }
+  renderDetail();
+}
+
+// ---------- modal: pre-run summary, Validate, close dialog ----------
+function closeModal() { F = null; $('scrim').classList.remove('open'); }
+function openClose() {
+  const act = JOBS.filter(j => j.runs[0] && j.runs[0].active); F = { kind: 'close' };
+  $('modal').innerHTML = act.length ? `<h2>Close with Active Runs?</h2><p>These Jobs have an Active Run. Force stop makes each Script in flight Interrupted.</p><ul>${act.map(j => `<li><b>${esc(j.name)}</b>, ${stateLine(j)}</li>`).join('')}</ul>
+    <div class="foot"><button class="btn" data-a="cancel">Cancel</button><button class="btn danger" data-a="forceall">Force stop and close</button></div>`
+    : '<h2>No Active Run</h2><p>With no Active Run the app closes with no dialog.</p><div class="foot"><button class="btn" data-a="cancel">OK</button></div>';
+  $('scrim').classList.add('open');
+}
+function openFlow(kind) {
+  const j = job(), c = conn(j), r = j.runs[0], rc = counts(r), isRun = kind !== 'validate';
+  const N = kind === 'run' || kind === 'validate' ? (j.n || r.scripts.length) : kind === 'resume' ? rc.pending + rc.failed + rc.interrupted : rc.failed + rc.interrupted;
+  const changed = kind === 'resume' || kind === 'rerun' ? (r.changed || 0) : 0;
+  F = { kind, j, N, n: 0, changed, vf: null, stage: c.auth === 'sql' && c.pw !== 'saved' ? 'password' : c.auth === 'entra' && !c.signedIn ? 'entra' : 'local', left: 180 };
+  const title = { run: 'Start a new Run', resume: 'Resume the Run from ' + (r ? hm(r.start) : ''), rerun: 'Rerun failed Scripts only', validate: 'Validate' }[kind];
+  $('modal').innerHTML = `<h2>${title}</h2><div class="muted">${esc(j.name)}</div>
+    ${isRun ? `<dl class="kv box" style="margin-top:14px"><dt>Server</dt><dd class="mono">${esc(c.server)}</dd><dt>Database</dt><dd class="mono"><b>${esc(c.db)}</b></dd>
+      <dt>Login</dt><dd class="mono">${c.auth === 'sql' ? esc(c.login) : 'Microsoft Entra ID'}</dd><dt>Scripts</dt><dd class="num">${fmt(N)}${kind === 'run' ? '' : ' to run, of ' + fmt(r.scripts.length)}</dd>
+      <dt>Parallelism</dt><dd class="num">${j.par}</dd><dt>Order</dt><dd>${j.mode}</dd><dt>On failure</dt><dd>${j.fail === 'stop' ? 'Stop on first failure' : 'Continue and collect failures'}</dd></dl>
+      ${kind === 'run' && r && runState(r, rc) === 'Unfinished' ? `<div class="inline-msg">The Run from ${hm(r.start)} is Unfinished. After this start you cannot Resume it.</div>` : ''}` : ''}
+    <div id="m-sign"></div>${isRun ? '<h3>Validate</h3>' : '<div style="height:14px"></div>'}<div id="m-val" class="box"></div>
+    ${isRun ? `<div id="m-confirm">${changed ? `<p><label><input type="checkbox" id="keep"> Keep the results of the ${changed} changed Scripts</label></p>` : ''}
+      ${c.warn ? `<h3><label for="typed">Type the database name to start</label></h3><input type="text" id="typed" class="mono" autocomplete="off" spellcheck="false">` : ''}</div>` : ''}
+    <div class="foot"><button class="btn" data-a="cancel">${isRun ? 'Cancel' : 'Close'}</button>${isRun ? '<button class="btn primary" id="go" data-a="go" disabled>Start Run</button>' : '<button class="btn" data-a="again">Validate again</button>'}</div>`;
+  $('modal').oninput = flowStart; F.tick = flowTick; $('scrim').classList.add('open'); flowRender();
+}
+function flowTick() {
+  if (F.stage === 'entra') { F.left -= .25; if (F.left <= 0) F.stage = 'timeout'; }
+  else if (F.stage === 'local' || F.stage === 'server') { F.n += F.N / (F.stage === 'local' ? 6 : 10); if (F.n >= F.N) { F.n = 0; F.stage = F.stage === 'local' ? 'server' : 'done'; if (F.stage === 'done') flowDone(); } }
+  flowRender();
+}
+function flowDone() {
+  F.find = [...(F.j.findings || [])];
+  for (let i = 0; i < F.changed; i++) F.find.push({ sev: 'warning', p: F.j.runs[0].scripts[40 + i * 300].p, line: null, msg: 'Changed Script: the file changed after the Script succeeded.' });
+  const e = F.find.filter(x => x.sev === 'error').length, w = F.find.length - e;
+  F.j.status = F.kind === 'validate' ? `Validate ${new Date().toTimeString().slice(0, 5)}: ${e} errors, ${w} warnings` : F.j.status;
+}
+function flowRender() {
+  const c = conn(F.j), sg = $('m-sign'), v = $('m-val');
+  const key = F.stage === 'entra' ? 'entra' : F.stage; // keep the password field while the user types
+  if (sg._k !== key) { sg._k = key; sg.innerHTML =
+    F.stage === 'password' ? `<h3>Sign-in</h3><div class="box"><label for="pw">Password for <span class="mono">${esc(c.login)}</span></label><div style="display:flex;gap:8px;margin:6px 0 8px"><input type="password" id="pw"><button class="btn" data-a="signin">Connect</button></div><label><input type="checkbox" id="savepw"> Save the password in the macOS Keychain</label></div>`
+    : F.stage === 'entra' ? `<h3>Sign-in</h3><div class="box"><div style="display:flex;gap:16px;align-items:center"><span class="big" id="cd"></span><div>Waiting for sign-in in your browser<br><span class="muted">If you closed it, select Cancel and start again.</span></div></div><div class="stack"><button class="btn link" data-a="signin">Prototype: complete the sign-in</button><button class="btn link" data-a="timeout">Prototype: go to 0:00</button></div></div>`
+    : F.stage === 'timeout' ? `<h3>Sign-in</h3><div class="box"><span class="tag error">✕ Timeout</span> No sign-in in 3 minutes. <div class="stack"><button class="btn" data-a="retry">Retry</button></div></div>` : ''; }
+  if (F.stage === 'entra') txt($('cd'), Math.floor(F.left / 60) + ':' + String(Math.floor(F.left % 60)).padStart(2, '0'));
+  let h;
+  if (F.stage === 'local' || F.stage === 'server') h = `<span class="spin" aria-hidden="true">◠</span> ${F.stage === 'local' ? 'Local phase' : 'Server phase'}: Script <span class="num">${fmt(Math.min(F.N, Math.ceil(F.n) + 1))}</span> of <span class="num">${fmt(F.N)}</span>`;
+  else if (F.stage !== 'done') h = '<span class="muted">Starts after the sign-in. The server checks the syntax of each Batch.</span>';
+  else if (!F.find.length) h = `No findings in ${fmt(F.N)} Scripts`;
+  else {
+    const e = F.find.filter(x => x.sev === 'error'), w = F.find.filter(x => x.sev === 'warning'), list = F.vf ? F.find.filter(x => x.sev === F.vf) : F.find;
+    h = `<div class="muted">${fmt(F.N)} Scripts checked, ${new Set(e.map(x => x.p)).size} with errors${e.length ? '. The Run cannot start.' : ''}</div>
+      <div class="vcount"><button class="btn ${F.vf === 'error' ? 'on' : ''}" data-a="vf" data-v="error"><b class="num">${e.length}</b> Errors</button><button class="btn ${F.vf === 'warning' ? 'on' : ''}" data-a="vf" data-v="warning"><b class="num">${w.length}</b> Warnings</button><span class="gap"></span><button class="btn" data-a="copy">Copy all</button></div>
+      ${list.map(x => `<div class="vrow"><span><span class="tag ${x.sev}">${x.sev === 'error' ? '✕ Error' : '! Warning'}</span></span><span><span class="mono">${esc(x.p)}${x.line ? ':' + x.line : ''}</span><br>${esc(x.msg)}</span><button class="btn link" data-a="noop">Open</button></div>`).join('')}`;
+  }
+  put(v, h); flowStart();
+}
+function flowStart() { // Start Run is available only when each condition holds
+  const g = $('go'); if (!g || !F) return; const c = conn(F.j), k = $('keep'), t = $('typed');
+  g.disabled = !(F.stage === 'done' && !F.find.some(x => x.sev === 'error') && (!k || k.checked) && (!t || t.value === c.db));
+}
+
+// ---------- actions ----------
+const A = {
+  noop() {}, theme() { const h = document.documentElement; h.dataset.theme = h.dataset.theme === 'dark' ? 'light' : 'dark'; },
+  job(v) { S.page = 'jobs'; S.job = +v; S.view = 0; S.sel = null; S.menu = false; S.msg = ''; JOBS[S.job].unseen = false; const r = cur(), c = counts(r); S.filter = r && !r.active && c.failed + c.interrupted ? 'bad' : null; if ($('list')) $('list').scrollTop = 0; },
+  page(v) { S.page = v; S.sel = null; }, conn(v) { S.conn = +v; },
+  menu() { S.menu = !S.menu; }, view(v) { S.view = +v; S.menu = false; S.sel = null; S.filter = null; },
+  filter(v) { S.filter = S.filter === v || !v ? null : v; $('list').scrollTop = 0; },
+  sel(v) { S.sel = +v; S.msg = ''; }, unsel() { S.sel = null; },
+  stop() { cur().stopping = true; }, force() { forceStop(job()); }, force1() { forceStop(job(), S.sel); },
+  open(v) { S.msg = v; },
+  mark(v) { const n = $('note'), s = cur().scripts[S.sel]; if (!n.value.trim()) { S.msg = 'Write a note first. Each mark needs a note.'; return; } Object.assign(s, { prev: s.st, st: v, note: n.value.trim() }); S.msg = ''; },
+  undo() { const s = cur().scripts[S.sel]; s.st = s.prev; s.note = ''; },
+  forget() { CONNS[S.conn].pw = 'none'; }, test() { CONNS[S.conn].tested = '✓ Connected in 0.4 s. SQL Server 2025, database ' + CONNS[S.conn].db; },
+  flow(v) { openFlow(v); }, reopen() { openFlow('validate'); F.stage = 'done'; flowDone(); flowRender(); },
+  cancel() { closeModal(); }, again() { openFlow('validate'); },
+  signin() { const c = conn(F.j); if (F.stage === 'password') { if (!$('pw').value) return; if ($('savepw').checked) c.pw = 'saved'; } else c.signedIn = true; F.stage = 'local'; },
+  timeout() { F.left = 0; }, retry() { F.left = 180; F.stage = 'entra'; },
+  vf(v) { F.vf = F.vf === v ? null : v; flowRender(); },
+  copy() { navigator.clipboard && navigator.clipboard.writeText(F.find.map(x => `${x.sev}\t${x.p}${x.line ? ':' + x.line : ''}\t${x.msg}`).join('\n')); },
+  go() { const f = F; closeModal(); startRun(f.j, f.kind); },
+  forceall() { JOBS.forEach(j => j.runs[0] && j.runs[0].active && forceStop(j)); closeModal(); },
+  scene(v) {
+    closeModal(); S.menu = false;
+    const pick = (i, f) => { A.job(i); f && f(); };
+    ({ running: () => pick(0), unfinished: () => pick(1, () => { S.sel = 1183; }), marks: () => pick(2, () => { S.filter = 'marked'; S.sel = 40; }),
+       older: () => pick(1, () => { A.view(2); S.menu = true; }), resume: () => pick(1, () => openFlow('resume')), entra: () => pick(3, () => { CONNS[2].signedIn = false; openFlow('run'); }),
+       validate: () => pick(3, () => A.reopen()), conns: () => { S.page = 'conns'; S.conn = 0; }, jobedit: () => pick(0, () => { S.page = 'jobedit'; }), close: openClose })[v]();
+  },
+};
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-a]');
+  if (!t || t.disabled) { if (S.menu && !e.target.closest('.sel-wrap')) { S.menu = false; render(); } return; }
+  A[t.dataset.a](t.dataset.v); render(); if (['mark', 'undo', 'open', 'sel'].includes(t.dataset.a)) renderDetail(true);
+});
+document.addEventListener('change', e => { if (e.target.dataset.c === 'warn') { CONNS[S.conn].warn = e.target.checked; render(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (F) closeModal(); else { S.menu = false; S.sel = null; } render(); } });
+window.addEventListener('resize', renderRows);
+// ?scene=<name>&theme=light opens a scene directly
+const Q = new URLSearchParams(location.search);
+if (Q.get('theme') === 'light') A.theme();
+if (A.scene && Q.get('scene')) A.scene(Q.get('scene'));
+render(); setInterval(tick, 250);
+</script>
+</body>
+</html>
