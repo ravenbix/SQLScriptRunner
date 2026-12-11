@@ -268,7 +268,7 @@ public sealed class RunEngineTests : IAsyncLifetime
             if (script.RelativePath == "a.sql")
             {
                 await bothInFlight.Task.WaitAsync(Limit, Token);
-                return new ScriptOutcome.Failed(208, 16, 2, 14, 3);
+                return new ScriptOutcome.Failed(208, 16, 2, 14, 3) { Hash = [0xAB, 0xCD] };
             }
 
             bothInFlight.TrySetResult();
@@ -280,8 +280,8 @@ public sealed class RunEngineTests : IAsyncLifetime
 
         Assert.Equal(["a.sql|failed", "b.sql|succeeded", "c.sql|pending", "d.sql|pending"], States(runId));
         Assert.Equal(
-            ["208|2|14|3"],
-            Rows("SELECT error_number, failed_batch, failed_line, go_repetition FROM run_script WHERE path = 'a.sql'"));
+            ["208|2|14|3|ABCD"],
+            Rows("SELECT error_number, failed_batch, failed_line, go_repetition, hex(hash) FROM run_script WHERE path = 'a.sql'"));
         Assert.Equal(RunState.Unfinished, await _engine.GetRunStateAsync(runId));
         Assert.Equal([$"{runId}|stop|failure"], Rows("SELECT run_id, kind, note FROM run_note"));
     }

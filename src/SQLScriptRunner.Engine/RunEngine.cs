@@ -407,12 +407,12 @@ public sealed class RunEngine : IAsyncDisposable
                             """
                             UPDATE run_script
                             SET state = $state, ended_at = $now, rows_affected = $rows, failed_batch = $batch,
-                                failed_line = $line, go_repetition = $go, error_number = $number
+                                failed_line = $line, go_repetition = $go, error_number = $number, hash = $hash
                             WHERE id = $id
                             """,
                             ("$state", ScriptTransition.StoredName(state)), ("$now", engine.Now()), ("$rows", sink.Rows),
                             ("$batch", failed?.Batch), ("$line", failed?.Line), ("$go", failed?.GoRepetition),
-                            ("$number", failed?.ErrorNumber), ("$id", id));
+                            ("$number", failed?.ErrorNumber), ("$hash", outcome?.Hash), ("$id", id));
                         foreach (var (message, rows) in sink.Entries)
                         {
                             engine.Execute(
