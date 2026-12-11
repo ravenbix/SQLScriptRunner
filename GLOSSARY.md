@@ -29,6 +29,7 @@ Use these terms exactly. Do not introduce synonyms.
 | Interrupted | Script state for work cut off by connection loss, crash or force stop. Distinct from failed. |
 | Resolved manually | Script state set by the user on a failed or Interrupted Script: the user did the work of the Script on the server by hand. Counts as done in its Run. |
 | Skipped | Script state set by the user on a pending, failed or Interrupted Script: the Script must not run in this Run. Counts as done in its Run. |
+| Changed Script | A succeeded Script whose file content does not match the hash recorded when it ran, or whose file is gone. Found at Resume. The user must confirm it; it never runs again in the same Run. |
 | Export file | A JSON file that holds Connections and Jobs for transfer to a different Workspace. Never contains a password or Run history. |
 | Import conflict | An item in an Export file with the same name as an item of the same type in the Workspace. The user selects Override or Rename for each one, or cancels the import. |
 | Run report | A CSV or HTML file that shows the result of one Run: target, login and the state of each Script. |
