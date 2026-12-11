@@ -23,9 +23,18 @@ public partial class MainWindow : Window
     /// <summary>Gives the path of a folder, or null. The default is the OS folder picker.</summary>
     public Func<Task<string?>> PickFolder { get; set; }
 
+    /// <summary>Gives the path of the Export file to write, or null. The default is the OS file picker.</summary>
+    public Func<Task<string?>> PickExportFile { get; set; }
+
     public MainWindow()
     {
         InitializeComponent();
+        PickExportFile = async () => (await StorageProvider.SaveFilePickerAsync(new()
+        {
+            Title = "Export to a file",
+            DefaultExtension = "json",
+            FileTypeChoices = [new("Export file") { Patterns = ["*.json"] }],
+        }))?.TryGetLocalPath();
         PickWorkspaceFile = PickWithTheOs;
         PickFolder = async () =>
             (await StorageProvider.OpenFolderPickerAsync(new() { Title = "Script folder" })).FirstOrDefault()?.TryGetLocalPath();
@@ -123,6 +132,15 @@ public partial class MainWindow : Window
         if (await PickWorkspaceFile(true) is { } path)
             ((MainViewModel)DataContext!).NewWorkspace(path);
     }
+
+    private async void ExportClick(object? sender, RoutedEventArgs e)
+    {
+        // With no file, the Export dialog stays open.
+        if (await PickExportFile() is { } path)
+            ((MainViewModel)DataContext!).Export(path);
+    }
+
+    private void CloseDialogClick(object? sender, RoutedEventArgs e) => ((MainViewModel)DataContext!).Dialog = null;
 
     private async Task<string?> PickWithTheOs(bool create)
     {
