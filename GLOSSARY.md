@@ -5,7 +5,8 @@ Use these terms exactly. Do not introduce synonyms.
 | Term | Meaning |
 |---|---|
 | Workspace | One SQLite file. Holds connections, jobs and run history. A user may have many. |
-| Connection | A saved target: server, database, auth mode, environment tag, default parallelism. Never contains a password. |
+| Connection | A saved target: server, database, auth mode, Display warning, default parallelism. Never contains a password. |
+| Display warning | A Connection setting. When on, the band of the main window fills with dark red and the user must type the database name before each Run. Replaces the environment tag. |
 | Workspace setting | A value stored in the Workspace that applies to all its Jobs. |
 | Job | A saved definition: a script folder, a connection, and settings. Can be run many times. |
 | Folder-by-folder mode | A Job setting. The Run completes all Scripts in one folder before it starts the next folder. |
