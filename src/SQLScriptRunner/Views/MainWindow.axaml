@@ -300,7 +300,7 @@
                             <!-- Not available while the editor has changes: the user saves or discards them first -->
                             <ListBox Name="JobList" Classes="side" ItemsSource="{Binding Jobs.Rows}"
                                      SelectedValueBinding="{Binding Job, x:DataType=vm:JobRow}" SelectedValue="{Binding Jobs.Selected}"
-                                     IsEnabled="{Binding !Jobs.IsDirty}"
+                                     IsEnabled="{Binding !Jobs.IsDirty}" Tapped="JobListTapped"
                                      IsVisible="{Binding #JobsTab.IsChecked}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:JobRow">
@@ -420,6 +420,12 @@
                                     </StackPanel>
                                     <!-- The pill stays next to the title. A long title is cut. -->
                                     <DockPanel HorizontalAlignment="Left">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                                    IsVisible="{Binding Jobs.IsOlderRun}">
+                                            <TextBlock Name="OlderRun" Classes="quiet" Text="Older Run" VerticalAlignment="Center" />
+                                            <Button Name="GoToNewest" Classes="link" Content="Go to newest" Command="{Binding Jobs.GoToNewestCommand}"
+                                                    ToolTip.Tip="Show the Active Run or the Latest Run of this Job" />
+                                        </StackPanel>
                                         <Border Name="RunPill" DockPanel.Dock="Right" Classes="pill" Margin="12,0" MaxWidth="340"
                                                 Classes.Running="{Binding Jobs.SelectedRow.IsRunning, FallbackValue=False}"
                                                 Classes.Unfinished="{Binding Jobs.SelectedRow.IsUnfinished, FallbackValue=False}"
@@ -427,7 +433,7 @@
                                                 VerticalAlignment="Center" IsVisible="{Binding Jobs.HasRuns}">
                                             <DockPanel>
                                                 <Arc Name="Spinner" DockPanel.Dock="Left" Classes="spinner" Margin="0,0,6,0"
-                                                     VerticalAlignment="Center" IsVisible="{Binding Jobs.HasActiveRun}" />
+                                                     VerticalAlignment="Center" IsVisible="{Binding Jobs.SelectedRow.IsRunning, FallbackValue=False}" />
                                                 <TextBlock Name="RunPillText" Text="{Binding Jobs.SelectedRow.StateText}"
                                                            TextTrimming="CharacterEllipsis" />
                                             </DockPanel>
@@ -437,25 +443,46 @@
                                     </DockPanel>
                                 </DockPanel>
 
-                                <!-- shortcut: Stop and Force stop are available for each Job that has a Run, and they stop nothing.
+                                <!-- shortcut: Stop and Force stop are available for the latest Run of each Job that has a Run, and they stop nothing.
                                      The ticket for Stop and Force stop (#55) gives the commands and the rules of section 12.4. -->
                                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Height="32" Margin="6,14,6,12">
+                                    <!-- The Run selector: the Runs of the Job, newest first. An older Run is view-only. -->
+                                    <ComboBox Name="RunSelector" ItemsSource="{Binding Jobs.RunList}" SelectedItem="{Binding Jobs.RunSelectorItem, Mode=TwoWay}"
+                                              IsVisible="{Binding Jobs.HasRuns}" VerticalAlignment="Stretch" ToolTip.Tip="Select a Run of this Job to view">
+                                        <ComboBox.SelectionBoxItemTemplate>
+                                            <DataTemplate x:DataType="vm:JobRow">
+                                                <TextBlock Name="RunSelectorText" Text="{Binding StartTime, StringFormat='Run: {0}'}" />
+                                            </DataTemplate>
+                                        </ComboBox.SelectionBoxItemTemplate>
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:JobRow">
+                                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                                    <TextBlock Text="{Binding StartTime}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding StateText}" />
+                                                    <TextBlock Classes="quiet" Text="{Binding FailuresText}" />
+                                                    <TextBlock Classes="mono" Text="{Binding Elapsed}" />
+                                                    <TextBlock Classes="quiet" Text="{Binding OtherMachine}"
+                                                               IsVisible="{Binding OtherMachine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                     <Button Name="ValidateCommand" Content="Validate" Command="{Binding Jobs.OpenValidateCommand}"
                                             ToolTip.Tip="{Binding Jobs.ValidateTip}" />
                                     <Button Name="RunCommand" Classes="accent" Content="Run" Padding="22,0"
                                             Command="{Binding Jobs.RunCommand}" ToolTip.Tip="{Binding Jobs.RunTip}" />
-                                    <!-- Resume and Rerun failed only show when the Latest Run is Unfinished and not Active -->
+                                    <!-- Resume and Rerun failed only show when the Latest Run is Unfinished and not Active, and on an older Run -->
                                     <Button Name="ResumeCommand" Content="Resume" Command="{Binding Jobs.ResumeCommand}"
-                                            IsVisible="{Binding Jobs.SelectedRow.IsUnfinished, FallbackValue=False}"
-                                            ToolTip.Tip="Run the pending, failed and Interrupted Scripts of this Run. Each starts again from its first Batch." />
+                                            IsVisible="{Binding Jobs.ShowsResume}"
+                                            ToolTip.Tip="{Binding Jobs.OlderTip, TargetNullValue='Run the pending, failed and Interrupted Scripts of this Run. Each starts again from its first Batch.'}" />
                                     <Button Name="RerunFailedCommand" Content="Rerun failed only" Command="{Binding Jobs.RerunFailedCommand}"
-                                            IsVisible="{Binding Jobs.SelectedRow.IsUnfinished, FallbackValue=False}"
-                                            ToolTip.Tip="Run the failed and Interrupted Scripts of this Run again. Pending Scripts stay pending." />
-                                    <Button Name="StopCommand" Content="Stop" IsEnabled="{Binding Jobs.HasRuns}"
-                                            ToolTip.Tip="Let the Scripts in flight finish. Start nothing new." />
+                                            IsVisible="{Binding Jobs.ShowsResume}"
+                                            ToolTip.Tip="{Binding Jobs.OlderTip, TargetNullValue='Run the failed and Interrupted Scripts of this Run again. Pending Scripts stay pending.'}" />
+                                    <Button Name="StopCommand" Content="Stop" IsEnabled="{Binding Jobs.CanStop}"
+                                            ToolTip.Tip="{Binding Jobs.OlderTip, TargetNullValue='Let the Scripts in flight finish. Start nothing new.'}" />
                                     <Button Name="ForceStopCommand" Classes="danger" Content="Force stop" Margin="20,0,0,0"
-                                            Command="{Binding OpenDialogCommand}" IsEnabled="{Binding Jobs.HasRuns}"
-                                            ToolTip.Tip="Cancel the Scripts in flight immediately. They become Interrupted." />
+                                            Command="{Binding OpenDialogCommand}" IsEnabled="{Binding Jobs.CanStop}"
+                                            ToolTip.Tip="{Binding Jobs.OlderTip, TargetNullValue='Cancel the Scripts in flight immediately. They become Interrupted.'}" />
                                 </StackPanel>
 
                                 <!-- The status line of Validate when there is one. If not, the settings of the Job: order, parallelism,

@@ -588,6 +588,99 @@ public sealed class RunTests : IDisposable
         Assert.Equal(TextTrimming.CharacterEllipsis, settings.TextTrimming);
     }
 
+    [AvaloniaFact]
+    public async Task The_Run_selector_shows_an_older_Run_view_only_and_the_view_goes_back_to_the_newest()
+    {
+        var window = Open(SalesUat with { AuthMode = AuthMode.Windows, Login = null }, jobs: "Release");
+        Assert.False(Shows(window, "RunSelector"));
+        _folder.Executor.Run = (script, _) => Task.FromResult(
+            script.RelativePath == "b.sql" ? new ScriptOutcome.Failed(50000, 16, 1, 1, 0) : Succeeded);
+        Click(window, "RunCommand");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Unfinished", "the first Run is Unfinished");
+        var main = MainOf(window);
+        await main.Engine!.WorkspaceAsync(w =>
+        {
+            using var command = w.Connection.CreateCommand();
+            command.CommandText = "UPDATE run SET machine_name = 'OTHER-PC'";
+            return command.ExecuteNonQuery();
+        });
+        _folder.Executor.Run = (_, _) => Task.FromResult(Succeeded);
+        Click(window, "RunCommand");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Succeeded", "the second Run is Completed");
+        var starts = (await main.Engine.WorkspaceAsync(w => w.Runs(1)))
+            .Select(run => DateTimeOffset.FromUnixTimeMilliseconds(run.CreatedAt).LocalDateTime.ToString("d MMM, HH:mm", CultureInfo.CurrentCulture))
+            .ToArray();
+        var newest = $"Release|Succeeded, {DateTime.Now:d}";
+
+        // The selector shows the Run in view. Its list has each Run, newest first. Only the other machine shows.
+        var selector = Find<ComboBox>(window, "RunSelector");
+        Assert.True(selector.IsEffectivelyEnabled);
+        Assert.Equal($"Run: {starts[0]}", Text(window, "RunSelectorText"));
+        selector.IsDropDownOpen = true;
+        Dispatcher.UIThread.RunJobs();
+        var items = Enumerable.Range(0, 2).Select(i => VisibleTexts(selector.ContainerFromIndex(i)!)).ToArray();
+        Assert.Equal([starts[0], "Succeeded", "0 of 3 failed or Interrupted"], items[0][..3]);
+        Assert.Equal([starts[1], "Unfinished", "1 of 3 failed or Interrupted"], items[1][..3]);
+        Assert.Matches(@"^\d\d:\d\d:\d\d$", items[0][3]);
+        Assert.Equal(4, items[0].Length);
+        Assert.Equal("OTHER-PC", items[1][4]);
+
+        // An older Run is view-only. The left list does not change.
+        selector.SelectedIndex = 1;
+        selector.IsDropDownOpen = false;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal($"Run: {starts[1]}", Text(window, "RunSelectorText"));
+        Assert.Equal("Unfinished", Text(window, "RunPillText"));
+        Assert.Equal("Older Run", Text(window, "OlderRun"));
+        Assert.True(Shows(window, "GoToNewest"));
+        Assert.Equal("1 0 1 1 0", Counters(window));
+        Assert.Equal(["Succeeded|a.sql", "Failed|b.sql", "Pending|c.sql"], ScriptRows(window));
+        Assert.Equal([newest], Rows(window));
+        foreach (var name in (string[])["ValidateCommand", "RunCommand", "ResumeCommand", "RerunFailedCommand", "StopCommand", "ForceStopCommand"])
+        {
+            var button = Find<Button>(window, name);
+            Assert.True(button.IsEffectivelyVisible, name);
+            Assert.False(button.IsEffectivelyEnabled, name);
+            Assert.Equal("Only the latest Run of a Job can change. Select Go to newest.", ToolTip.GetTip(button));
+        }
+
+        Assert.True(selector.IsEffectivelyEnabled);
+        Assert.True(Find<Button>(window, "EditJobCommand").IsEffectivelyEnabled);
+
+        Click(window, "GoToNewest");
+        Assert.False(Shows(window, "OlderRun"));
+        Assert.Equal($"Run: {starts[0]}", Text(window, "RunSelectorText"));
+        Assert.Equal("3 0 0 0 0", Counters(window));
+        Assert.True(Find<Button>(window, "RunCommand").IsEffectivelyEnabled);
+        Assert.Equal("Let the Scripts in flight finish. Start nothing new.", ToolTip.GetTip(Find<Button>(window, "StopCommand")));
+
+        // A click on the Job in the left list goes back to the newest Run.
+        selector.SelectedIndex = 1;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(Shows(window, "OlderRun"));
+        var job = JobRows(window).Single();
+        var at = job.TranslatePoint(new Point(job.Bounds.Width / 2, job.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(Shows(window, "OlderRun"));
+        Assert.Equal("Succeeded", Text(window, "RunPillText"));
+
+        // An Active Run that starts for the Job goes back to it.
+        selector.SelectedIndex = 1;
+        Dispatcher.UIThread.RunJobs();
+        HoldAfterTheFirstScript();
+        _ = main.Jobs!.StartRunAsync(main.Jobs.Selected!, password: null);
+        await Until(() => Text(window, "RunPillText") == "Running", "the Active Run shows");
+        Assert.False(Shows(window, "OlderRun"));
+        Assert.Equal([3, 3], new[] { main.Jobs.Rows.Single().Total, main.Jobs.SelectedRow!.Total });
+        Assert.Same(main.Jobs.Rows.Single(), main.Jobs.SelectedRow);
+    }
+
     private sealed class FakeSignIn : ISignIn
     {
         public List<(Connection Connection, string? Password)> Calls { get; } = [];

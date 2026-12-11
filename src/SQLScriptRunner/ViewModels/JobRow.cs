@@ -55,6 +55,7 @@ public sealed partial class JobRow(Job job) : ObservableObject
     private long _createdAt;
     private long _endedAt;
     private long _now;
+    private string _machine = "";
 
     public Job Job { get; private set; } = job;
 
@@ -69,6 +70,12 @@ public sealed partial class JobRow(Job job) : ObservableObject
     /// <summary>The local start time of the Run, as in "Resume the Run from 11 Dec, 14:02".</summary>
     public string StartTime =>
         DateTimeOffset.FromUnixTimeMilliseconds(_createdAt).LocalDateTime.ToString("d MMM, HH:mm", CultureInfo.CurrentCulture);
+
+    /// <summary>The machine of the Run when it is not this machine, or null.</summary>
+    public string? OtherMachine => _machine.Length == 0 || _machine == Environment.MachineName ? null : _machine;
+
+    /// <summary>For example "2 of 1,204 failed or Interrupted".</summary>
+    public string FailuresText => string.Create(CultureInfo.CurrentCulture, $"{FailedOrInterrupted:N0} of {Total:N0} failed or Interrupted");
 
     /// <summary>The Job has an Active Run. True from Start Run, before the Run has its ID.</summary>
     public bool IsActive { get; private set; }
@@ -220,6 +227,7 @@ public sealed partial class JobRow(Job job) : ObservableObject
             _createdAt = now;
         RunId = runId;
         IsActive = true;
+        _machine = Environment.MachineName;
         _startedAt = _now = now;
         _counts = new int[_counts.Length];
         foreach (var script in scripts)
@@ -282,6 +290,7 @@ public sealed partial class JobRow(Job job) : ObservableObject
         _counts = run?.Counts ?? new int[_counts.Length];
         _startedAt = _createdAt = run?.CreatedAt ?? 0;
         _endedAt = run?.EndedAt ?? _startedAt;
+        _machine = run?.MachineName ?? "";
         Scripts = null;
         States = null;
         Paths = null;
@@ -381,6 +390,7 @@ public sealed partial class JobRow(Job job) : ObservableObject
             nameof(HasFailures), nameof(IsRunning), nameof(IsUnfinished), nameof(IsCompleted), nameof(StateText),
             nameof(StateLine), nameof(Elapsed), nameof(Listed), nameof(SucceededOn), nameof(RunningOn),
             nameof(FailedOrInterruptedOn), nameof(PendingOn), nameof(ResolvedOrSkippedOn), nameof(IsFiltered), nameof(ListHeading),
+            nameof(StartTime), nameof(OtherMachine), nameof(FailuresText),
         ]).Select(name => new PropertyChangedEventArgs(name)),
     ];
 
