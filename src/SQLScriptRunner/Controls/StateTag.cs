@@ -1,7 +1,7 @@
 using System;
 using Avalonia;
 using Avalonia.Controls;
-using SQLScriptRunner.ViewModels;
+using SQLScriptRunner.Engine;
 
 namespace SQLScriptRunner.Controls;
 

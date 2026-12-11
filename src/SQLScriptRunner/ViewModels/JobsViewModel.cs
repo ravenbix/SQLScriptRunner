@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SQLScriptRunner.Engine;
@@ -10,18 +12,16 @@ using SQLScriptRunner.Engine;
 namespace SQLScriptRunner.ViewModels;
 
 /// <summary>
-/// The Jobs view: the left list, the band, and the Job editor (a page in place of the Run view).
-/// The editor changes the Workspace only with Save.
+/// The Jobs view: the left list, the band, the Run view and the Job editor (a page in place of the Run view).
+/// The editor changes the Workspace only with Save. The events of the Run engine come to the UI thread here.
 /// </summary>
-// shortcut: the calls to the Workspace are direct, on the UI thread. That is correct only while the app starts no Run.
-// Move them to the writer of the Run engine when the Jobs view starts Runs. Then also make the Job read-only and
-// disable Delete while the Job has an Active Run (section 7 of the spec).
 public partial class JobsViewModel : ViewModelBase
 {
     private static readonly Job Defaults = new(0, "", "", 0);
 
     private readonly Workspace _workspace;
     private readonly MainViewModel _main;
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private Job? _beforeNew;
     private bool _raising;
 
@@ -29,8 +29,20 @@ public partial class JobsViewModel : ViewModelBase
     {
         _workspace = workspace;
         _main = main;
-        ConnectionOptions = workspace.Connections();
+        ConnectionOptions = main.InWorkspace(w => w.Connections());
         Reload(select: null);
+
+        // The engine raises its events on worker threads.
+        main.Engine!.RunStateChanged += change => Dispatcher.UIThread.Post(() => OnRunStateChanged(change));
+        main.Engine.ScriptStateChanged += change => Dispatcher.UIThread.Post(() => OnScriptStateChanged(change));
+        _clock.Tick += (_, _) =>
+        {
+            foreach (var row in Rows)
+            {
+                if (row.IsActive)
+                    row.Tick(Now());
+            }
+        };
     }
 
     public IReadOnlyList<string> Encodings => ScriptFileReader.FallbackEncodings;
@@ -38,6 +50,10 @@ public partial class JobsViewModel : ViewModelBase
     /// <summary>The Jobs of the Workspace, as they are saved.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<Job> Items { get; private set; } = [];
+
+    /// <summary>The rows of the left list: one for each Job of <see cref="Items"/>, with its Run.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<JobRow> Rows { get; private set; } = [];
 
     [ObservableProperty]
     public partial IReadOnlyList<Connection> ConnectionOptions { get; private set; }
@@ -53,9 +69,6 @@ public partial class JobsViewModel : ViewModelBase
     /// <summary>The Job editor shows in place of the Run view.</summary>
     [ObservableProperty]
     public partial bool IsEditorOpen { get; private set; }
-
-    [ObservableProperty]
-    public partial bool HasRuns { get; private set; }
 
     [ObservableProperty]
     public partial string Name { get; set; } = "";
@@ -94,6 +107,34 @@ public partial class JobsViewModel : ViewModelBase
     public bool IsRunViewOpen => Selected is not null && !IsEditorOpen;
 
     public bool IsDirty => IsNew || (IsEditorOpen && Selected is not null && Form != Selected);
+
+    /// <summary>The row of the selected Job. The Run view shows its Run.</summary>
+    public JobRow? SelectedRow => Rows.FirstOrDefault(row => row.Job.Id == Selected?.Id);
+
+    public bool HasRuns => SelectedRow?.HasRuns == true;
+
+    /// <summary>The selected Job has an Active Run: the Job is read-only (section 7 of the spec).</summary>
+    public bool HasActiveRun => SelectedRow?.IsActive == true;
+
+    public string? ReadOnlyLine => HasActiveRun ? "Read-only: this Job has an Active Run" : null;
+
+    public string DeleteTip => ReadOnlyLine ?? "Delete this Job and all its Runs";
+
+    public string RunTip => HasActiveRun ? "This Job has an Active Run" : "Start a new Run of this Job";
+
+    /// <summary>The settings of the selected Job, as it is saved: order, parallelism, failure mode.</summary>
+    public string SettingsLine => Selected is { } job
+        ? string.Create(CultureInfo.CurrentCulture, $"{OrderText(job)} · Parallelism {ParallelismOf(job)} · {FailureModeText(job)}")
+        : "";
+
+    public static string OrderText(Job job) => job.FolderByFolder ? "Folder by folder" : "All in parallel";
+
+    public static string FailureModeText(Job job) =>
+        job.FailureMode == FailureMode.Continue ? "Continue and collect failures" : "Stop on first failure";
+
+    // The cascade: the Job, then the Connection, then the Workspace setting.
+    private int ParallelismOf(Job job) =>
+        job.Parallelism ?? ConnectionOptions.FirstOrDefault(c => c.Id == job.ConnectionId)?.DefaultParallelism ?? _workspace.DefaultParallelism;
 
     public string ParallelismHelp => Connection is null
         ? ""
@@ -150,7 +191,7 @@ public partial class JobsViewModel : ViewModelBase
     public void ConnectionsChanged()
     {
         var id = Connection?.Id;
-        ConnectionOptions = _workspace.Connections();
+        ConnectionOptions = _main.InWorkspace(w => w.Connections());
         Connection = ConnectionOptions.FirstOrDefault(c => c.Id == id);
     }
 
@@ -177,7 +218,8 @@ public partial class JobsViewModel : ViewModelBase
     {
         try
         {
-            Reload(_workspace.SaveJob(Form!));
+            var form = Form!;
+            Reload(_main.InWorkspace(w => w.SaveJob(form)));
         }
         catch (Exception e)
         {
@@ -186,7 +228,7 @@ public partial class JobsViewModel : ViewModelBase
         }
     }
 
-    private bool CanSave() => IsDirty && Form is { Name.Length: > 0, ScriptFolder.Length: > 0 };
+    private bool CanSave() => IsDirty && !HasActiveRun && Form is { Name.Length: > 0, ScriptFolder.Length: > 0 };
 
     [RelayCommand(CanExecute = nameof(IsDirty))]
     private void Discard()
@@ -214,7 +256,7 @@ public partial class JobsViewModel : ViewModelBase
                 {
                     try
                     {
-                        _workspace.DeleteJob(job.Id);
+                        _main.InWorkspace(w => w.DeleteJob(job.Id));
                     }
                     catch (Exception e)
                     {
@@ -227,7 +269,85 @@ public partial class JobsViewModel : ViewModelBase
             ]);
     }
 
-    private bool CanDelete() => Selected is not null;
+    private bool CanDelete() => Selected is not null && !HasActiveRun;
+
+    /// <summary>Opens the pre-run summary. Start Run in it starts the Run.</summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private void Run()
+    {
+        var job = Selected!;
+        _main.Dialog = new PreRunViewModel(
+            _main, job, BandConnection!, ParallelismOf(job), DuplicateLine, password => StartRunAsync(job, password));
+    }
+
+    private bool CanRun() => IsRunViewOpen && !HasActiveRun && BandConnection is not null;
+
+    /// <summary>Starts a new Run of the Job. The sign-in of its Connection works with the password.</summary>
+    public async Task StartRunAsync(Job job, string? password)
+    {
+        var row = Rows.First(r => r.Job.Id == job.Id);
+        if (row.IsActive)
+            return;
+
+        // Active from this click, so that no second start and no change of the Job comes in between.
+        row.SetActive(true);
+        RunsChanged();
+        _main.KeepSignIn(ConnectionOptions.First(c => c.Id == job.ConnectionId), password);
+        try
+        {
+            await _main.Engine!.StartRunAsync(job.Id);
+        }
+        catch (Exception e)
+        {
+            row.SetActive(false);
+            ForgetSignIn(job.ConnectionId);
+            RunsChanged();
+            _main.Dialog = new MessageDialog("The Run did not start", e.Message, [_main.Button("Close", isCancel: true)]);
+        }
+    }
+
+    private void OnRunStateChanged(RunStateChange change)
+    {
+        // An event can come after the close of the Workspace.
+        if (_main.Jobs != this || Rows.FirstOrDefault(r => r.Job.Id == change.JobId) is not { } row)
+            return;
+
+        if (change.State == RunState.Running)
+        {
+            // This event comes before the first Script event of the Run, so each Script is pending here.
+            row.Start(change.RunId, _main.InWorkspace(w => w.RunScripts(change.RunId)), Now());
+            _clock.Start();
+        }
+        else
+        {
+            // The stored state is the result: it also has the times of the engine.
+            var (run, scripts) = _main.InWorkspace(w => (w.LatestRuns(change.JobId).FirstOrDefault(), w.RunScripts(change.RunId)));
+            row.Load(run, scripts);
+            ForgetSignIn(row.Job.ConnectionId);
+            if (!Rows.Any(r => r.IsActive))
+                _clock.Stop();
+        }
+
+        RunsChanged();
+    }
+
+    private void OnScriptStateChanged(ScriptStateChange change) =>
+        Rows.FirstOrDefault(row => row.IsActive && row.RunId == change.RunId)?.Apply(change.Ordinal, change.State, Now());
+
+    private void ForgetSignIn(long connectionId)
+    {
+        if (!Rows.Any(row => row.IsActive && row.Job.ConnectionId == connectionId))
+            _main.ForgetSignIn(connectionId);
+    }
+
+    /// <summary>A Run started or ended: the commands and the read-only lines of the two views can change.</summary>
+    private void RunsChanged()
+    {
+        OnPropertyChanged(nameof(HasActiveRun));
+        _main.Connections?.RunsChanged();
+    }
+
+    private static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     [RelayCommand(CanExecute = nameof(CanGoToConnection))]
     private void GoToConnection() => _main.ShowConnection(BandConnection!.Id);
@@ -239,23 +359,41 @@ public partial class JobsViewModel : ViewModelBase
         IsNew = false;
         IsEditorOpen = false; // a different Job shows its Run view
         Load(value);
+        if (SelectedRow is { RunId: { } runId, Scripts: null } row)
+            row.LoadScripts(_main.InWorkspace(w => w.RunScripts(runId)));
     }
 
     /// <summary>Reads the list again, then shows the Job with the ID, or the first one. The editor stays open.</summary>
     private void Reload(long? select)
     {
         var editorOpen = IsEditorOpen;
-        Items = _workspace.Jobs();
+        Items = _main.InWorkspace(w => w.Jobs());
+        // A row keeps its Run. A new row gets the Latest Run of its Job: only the first read finds one.
+        var rows = Rows.ToDictionary(row => row.Job.Id);
+        var runs = rows.Count == 0 ? _main.InWorkspace(w => w.LatestRuns()).ToDictionary(run => run.JobId) : new();
+        Rows =
+        [
+            .. Items.Select(job =>
+            {
+                if (!rows.TryGetValue(job.Id, out var row))
+                {
+                    row = new JobRow(job);
+                    row.Load(runs.GetValueOrDefault(job.Id), scripts: null);
+                }
+
+                row.Update(job);
+                return row;
+            }),
+        ];
         IsNew = false;
         Selected = Items.FirstOrDefault(j => j.Id == select) ?? Items.FirstOrDefault();
         IsEditorOpen = editorOpen && Selected is not null;
         Load(Selected); // also when the selection did not change
-        _main.Connections?.JobsChanged();
+        _main.Connections?.JobsChanged(Rows);
     }
 
     private void Load(Job? job)
     {
-        HasRuns = job is not null && _workspace.HasRuns(job.Id);
         job ??= Defaults;
         Name = job.Name;
         ScriptFolder = job.ScriptFolder;
@@ -291,7 +429,8 @@ public partial class JobsViewModel : ViewModelBase
         foreach (var name in (string[])
                  [
                      nameof(IsEditing), nameof(IsRunViewOpen), nameof(IsDirty), nameof(ParallelismHelp), nameof(DuplicateLine),
-                     nameof(BandConnection), nameof(BandAuthentication), nameof(BandLogin),
+                     nameof(BandConnection), nameof(BandAuthentication), nameof(BandLogin), nameof(SelectedRow), nameof(HasRuns),
+                     nameof(HasActiveRun), nameof(ReadOnlyLine), nameof(DeleteTip), nameof(RunTip), nameof(SettingsLine),
                  ])
         {
             base.OnPropertyChanged(new PropertyChangedEventArgs(name));
@@ -304,6 +443,7 @@ public partial class JobsViewModel : ViewModelBase
         SaveCommand.NotifyCanExecuteChanged();
         DiscardCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
+        RunCommand.NotifyCanExecuteChanged();
         GoToConnectionCommand.NotifyCanExecuteChanged();
     }
 }

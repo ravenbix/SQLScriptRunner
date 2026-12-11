@@ -26,7 +26,7 @@ public sealed class MainWindowTests : IDisposable
 
     public void Dispose() => _folder.Dispose();
 
-    // The Run view shows its fake Run data for a Job that has a Run.
+    // The Run view shows a Run with 10,000 Scripts.
     private MainWindow OpenShell() => _folder.OpenRunView();
 
     private static Point CentreOf(Control control, Window window) =>
@@ -101,7 +101,7 @@ public sealed class MainWindowTests : IDisposable
     [AvaloniaFact]
     public async Task The_tooltip_shows_on_a_disabled_command_after_the_delay_of_400_ms()
     {
-        var window = OpenShell();
+        var window = await _folder.OpenActiveRunAsync();
         var run = window.FindControl<Button>("RunCommand")!;
         Assert.False(run.IsEffectivelyEnabled);
         Assert.Equal(400, ToolTip.GetShowDelay(run));
@@ -188,7 +188,7 @@ public sealed class MainWindowTests : IDisposable
     [InlineData(true, false)]
     public async Task The_spinner_does_not_turn_when_the_OS_asks_for_reduced_motion(bool reducedMotion, bool turns)
     {
-        var window = OpenShell();
+        var window = await _folder.OpenActiveRunAsync();
         window.Classes.Set("reduced-motion", reducedMotion);
         var spinner = window.FindControl<Arc>("Spinner")!;
         Assert.True(spinner.IsEffectivelyVisible);

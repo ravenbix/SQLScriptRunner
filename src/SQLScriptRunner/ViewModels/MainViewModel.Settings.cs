@@ -69,7 +69,7 @@ public partial class MainViewModel
         IsWholeNumber(HistoryRunCountText, 1000, out var historyRunCount);
         try
         {
-            Workspace!.SaveSettings(defaultParallelism, historyRunCount);
+            InWorkspace(workspace => workspace.SaveSettings(defaultParallelism, historyRunCount));
         }
         catch (Exception e)
         {

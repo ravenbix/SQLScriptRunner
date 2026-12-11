@@ -220,6 +220,10 @@
             <Setter Property="StrokeThickness" Value="2" />
             <Setter Property="Stroke" Value="White" />
         </Style>
+        <!-- In the left list: on the window ground or on the card -->
+        <Style Selector="ListBox.side Arc.spinner">
+            <Setter Property="Stroke" Value="{DynamicResource Quiet}" />
+        </Style>
         <Style Selector="Window:not(.reduced-motion) Arc.spinner">
             <Style.Animations>
                 <Animation Duration="0:0:1.2" IterationCount="INFINITE">

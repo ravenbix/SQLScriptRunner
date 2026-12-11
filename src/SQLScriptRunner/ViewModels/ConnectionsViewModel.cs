@@ -16,13 +16,12 @@ public record AuthOption(AuthMode Mode, string Text, bool IsEnabled = true);
 /// <summary>
 /// The Connections view: the left list, the form of one Connection and the band. The form changes the Workspace only with Save.
 /// </summary>
-// shortcut: the calls to the Workspace are direct, on the UI thread. That is correct only while the app starts no Run.
-// Move them to the writer of the Run engine when the Jobs view starts Runs.
 public partial class ConnectionsViewModel : ViewModelBase
 {
     private readonly Workspace _workspace;
     private readonly MainViewModel _main;
     private Connection? _beforeNew;
+    private IReadOnlyList<JobRow> _jobs = [];
     private bool _raising;
     private int _loads;
 
@@ -134,11 +133,17 @@ public partial class ConnectionsViewModel : ViewModelBase
     /// <summary>The Jobs that use the selected Connection.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(JobCount))]
-    public partial IReadOnlyList<Job> UsingJobs { get; private set; } = [];
+    public partial IReadOnlyList<JobRow> UsingJobs { get; private set; } = [];
 
     public int JobCount => UsingJobs.Count;
 
-    public string DeleteTip => JobCount switch
+    /// <summary>While a Job has an Active Run, its Connection is read-only (section 6.7 of the spec).</summary>
+    public string? ReadOnlyLine =>
+        UsingJobs.FirstOrDefault(row => row.IsActive) is { } row ? $"Read-only: used by an Active Run of {row.Job.Name}" : null;
+
+    public bool IsReadOnly => ReadOnlyLine is not null;
+
+    public string DeleteTip => ReadOnlyLine ?? JobCount switch
     {
         0 => "Delete this Connection. Its old Runs stay readable.",
         1 => "Used by 1 Job",
@@ -172,7 +177,8 @@ public partial class ConnectionsViewModel : ViewModelBase
     {
         try
         {
-            Reload(_workspace.SaveConnection(Form));
+            var form = Form;
+            Reload(_main.InWorkspace(w => w.SaveConnection(form)));
         }
         catch (Exception e)
         {
@@ -182,7 +188,7 @@ public partial class ConnectionsViewModel : ViewModelBase
     }
 
     private bool CanSave() =>
-        IsDirty && ParallelismIsValid
+        IsDirty && !IsReadOnly && ParallelismIsValid
         && !string.IsNullOrWhiteSpace(Name) && !string.IsNullOrWhiteSpace(Server) && !string.IsNullOrWhiteSpace(Database);
 
     [RelayCommand(CanExecute = nameof(IsDirty))]
@@ -210,7 +216,7 @@ public partial class ConnectionsViewModel : ViewModelBase
                 {
                     try
                     {
-                        _workspace.DeleteConnection(connection.Id);
+                        _main.InWorkspace(w => w.DeleteConnection(connection.Id));
                     }
                     catch (Exception e)
                     {
@@ -292,9 +298,15 @@ public partial class ConnectionsViewModel : ViewModelBase
             Selected = connection;
     }
 
-    /// <summary>Reads the Jobs of the selected Connection again. The form keeps its changes.</summary>
-    public void JobsChanged() =>
-        UsingJobs = Selected is null ? [] : [.. _workspace.Jobs().Where(j => j.ConnectionId == Selected.Id)];
+    /// <summary>The Jobs of the Workspace changed. The form keeps its changes.</summary>
+    public void JobsChanged(IReadOnlyList<JobRow> jobs)
+    {
+        _jobs = jobs;
+        UsingJobs = Selected is null ? [] : [.. jobs.Where(row => row.Job.ConnectionId == Selected.Id)];
+    }
+
+    /// <summary>A Run started or ended.</summary>
+    public void RunsChanged() => OnPropertyChanged(nameof(ReadOnlyLine));
 
     // The keyboard can select an item that is not enabled. Only the saved mode of the Connection can be such an item.
     partial void OnAuthenticationChanged(AuthOption oldValue, AuthOption newValue)
@@ -312,7 +324,7 @@ public partial class ConnectionsViewModel : ViewModelBase
     /// <summary>Reads the list again, then shows the Connection with the ID, or the first one.</summary>
     private void Reload(long? select)
     {
-        Items = _workspace.Connections();
+        Items = _main.InWorkspace(w => w.Connections());
         IsNew = false;
         Selected = Items.FirstOrDefault(c => c.Id == select) ?? Items.FirstOrDefault();
         Load(Selected); // also when the selection did not change
@@ -322,7 +334,7 @@ public partial class ConnectionsViewModel : ViewModelBase
     private void Load(Connection? connection)
     {
         _loads++;
-        JobsChanged();
+        JobsChanged(_jobs);
         Databases = connection is null ? [] : [connection.Database];
         DatabaseListStatus = "List not read";
         TestResult = "";
@@ -347,6 +359,7 @@ public partial class ConnectionsViewModel : ViewModelBase
                  [
                      nameof(IsEditing), nameof(IsDirty), nameof(HasLogin), nameof(LoginLabel), nameof(HasPassword),
                      nameof(BandAuthentication), nameof(BandLogin), nameof(DeleteTip), nameof(DefaultParallelismHelp),
+                     nameof(ReadOnlyLine), nameof(IsReadOnly),
                  ])
         {
             base.OnPropertyChanged(new PropertyChangedEventArgs(name));

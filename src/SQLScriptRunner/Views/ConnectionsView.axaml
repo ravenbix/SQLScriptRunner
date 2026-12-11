@@ -16,6 +16,10 @@
             <Setter Property="FontSize" Value="12" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
+        <!-- Read-only: each field is disabled -->
+        <Style Selector="StackPanel.readonly > Grid">
+            <Setter Property="IsEnabled" Value="False" />
+        </Style>
     </UserControl.Styles>
 
     <DockPanel>
@@ -46,7 +50,9 @@
 
                 <Border Name="ConnectionForm" Classes="card" Margin="2,4,4,12" Padding="24" MaxWidth="720"
                         HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding IsEditing}">
-                    <StackPanel Spacing="12">
+                    <StackPanel Spacing="12" Classes.readonly="{Binding IsReadOnly}">
+                        <TextBlock Name="ConnectionReadOnly" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding ReadOnlyLine}"
+                                   IsVisible="{Binding IsReadOnly}" />
                         <Grid ColumnDefinitions="160,*">
                             <TextBlock Classes="label" Text="Name" />
                             <TextBox Name="ConnectionName" Grid.Column="1" Text="{Binding Name}" AutomationProperties.Name="Name" />
@@ -133,13 +139,12 @@
                             <TextBlock Classes="quiet" Text="No Job uses this Connection." IsVisible="{Binding !JobCount}" />
                             <ItemsControl ItemsSource="{Binding UsingJobs}">
                                 <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="e:Job">
+                                    <DataTemplate x:DataType="vm:JobRow">
                                         <StackPanel Orientation="Horizontal" Spacing="12">
-                                            <Button Classes="link" Content="{Binding Name}" ToolTip.Tip="Go to this Job"
+                                            <Button Classes="link" Content="{Binding Job.Name}" ToolTip.Tip="Go to this Job"
                                                     Command="{Binding $parent[ItemsControl].((vm:ConnectionsViewModel)DataContext).OpenJobCommand}"
-                                                    CommandParameter="{Binding}" />
-                                            <!-- shortcut: no Run starts from the app yet. The Run ticket (#54) gives the state line of the newest Run. -->
-                                            <TextBlock Classes="quiet" Text="No Runs" FontSize="12" VerticalAlignment="Center" />
+                                                    CommandParameter="{Binding Job}" />
+                                            <TextBlock Classes="quiet" Text="{Binding StateLine}" FontSize="12" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

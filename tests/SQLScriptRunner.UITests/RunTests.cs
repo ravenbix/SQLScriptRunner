@@ -1,0 +1,392 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using Path = System.IO.Path;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using SQLScriptRunner.Controls;
+using SQLScriptRunner.Engine;
+using SQLScriptRunner.ViewModels;
+using SQLScriptRunner.Views;
+using Xunit;
+
+namespace SQLScriptRunner.UITests;
+
+/// <summary>The pre-run summary and the Run view, with a fake sign-in and the fake Executor.</summary>
+public sealed class RunTests : IDisposable
+{
+    private static readonly Connection SalesUat = new(
+        0, "Sales UAT", "sql-uat-02.corp.example", "SalesDb_UAT", AuthMode.Sql, "deploy_uat", false, null, false);
+
+    private static readonly ScriptOutcome Succeeded = new ScriptOutcome.Succeeded();
+
+    private readonly TestFolder _folder = new();
+    private readonly FakeSignIn _signIn = new();
+    private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void Dispose()
+    {
+        _gate.TrySetResult();
+        _folder.Dispose();
+    }
+
+    private string Scripts => _folder.PathOf("scripts");
+
+    /// <summary>App start with the Jobs "Release" and "Hotfix" on one Connection. They have the same 3 Scripts and parallelism 1.</summary>
+    private MainWindow Open(Connection? connection = null, string jobs = "Release,Hotfix")
+    {
+        foreach (var script in (string[])["a.sql", "b.sql", "c.sql"])
+        {
+            Directory.CreateDirectory(Scripts);
+            File.WriteAllText(Path.Combine(Scripts, script), "SELECT 1");
+        }
+
+        var path = _folder.PathOf("releases.ssrw");
+        using (var workspace = Workspace.Create(path))
+        {
+            var id = workspace.SaveConnection(connection ?? SalesUat);
+            foreach (var job in jobs.Split(','))
+                workspace.SaveJob(new(0, job, Scripts, id, Parallelism: 1));
+        }
+
+        var window = _folder.Start(path);
+        MainOf(window).SignIn = _signIn;
+        Select(window, jobs.Split(',')[0]);
+        return window;
+    }
+
+    private static MainViewModel MainOf(Window window) => (MainViewModel)window.DataContext!;
+
+    private static void Select(Window window, string job)
+    {
+        MainOf(window).Jobs!.Selected = MainOf(window).Jobs!.Items.Single(j => j.Name == job);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>The second Script and the third Script wait for the gate.</summary>
+    private void HoldAfterTheFirstScript() => _folder.Executor.Run = async (script, _) =>
+    {
+        if (script.RelativePath != "a.sql")
+            await _gate.Task;
+        return Succeeded;
+    };
+
+    private static T Find<T>(Window window, string name) where T : Control =>
+        window.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+
+    private static bool Shows(Window window, string name) =>
+        window.GetVisualDescendants().OfType<Control>().Any(c => c.Name == name && c.IsEffectivelyVisible);
+
+    private static string? Text(Window window, string name) => Find<TextBlock>(window, name).Text;
+
+    private static void Click(Window window, string name)
+    {
+        var control = Find<Control>(window, name);
+        Assert.True(control.IsEffectivelyVisible && control.IsEffectivelyEnabled, $"{name} is not available");
+        control.BringIntoView();
+        Dispatcher.UIThread.RunJobs();
+        var at = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static string[] VisibleTexts(Control control) =>
+        [.. control.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "")];
+
+    /// <summary>One entry for each row of the left list: the name and the state line.</summary>
+    private static string[] Rows(Window window) =>
+        [.. JobRows(window).Select(row => string.Join("|", VisibleTexts(row)))];
+
+    private static IEnumerable<ListBoxItem> JobRows(Window window) =>
+        window.FindControl<ListBox>("JobList")!.GetVisualDescendants().OfType<ListBoxItem>();
+
+    /// <summary>The state tag and the path of each row of the Script list.</summary>
+    private static string[] ScriptRows(Window window) =>
+    [
+        .. window.FindControl<ListBox>("ScriptList")!.GetVisualDescendants().OfType<ListBoxItem>()
+            .Select(row => $"{row.GetVisualDescendants().OfType<StateTag>().Single().State}|{VisibleTexts(row)[1]}"),
+    ];
+
+    /// <summary>Succeeded, Running, Failed or Interrupted, Pending, Resolved or Skipped.</summary>
+    private static string Counters(Window window) => string.Join(
+        " ", ((string[])["SucceededCount", "RunningCount", "FailedCount", "PendingCount", "MarkedCount"]).Select(name => Text(window, name)));
+
+    /// <summary>The work of a Run is not on the UI thread: let the UI thread work until the condition is true.</summary>
+    private static async Task Until(Func<bool> condition, string what)
+    {
+        var time = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.True(time.Elapsed < TimeSpan.FromSeconds(10), $"Not in 10 s: {what}");
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    /// <summary>Run, the sign-in with a password, then Start Run.</summary>
+    private async Task StartRunAsync(Window window)
+    {
+        Click(window, "RunCommand");
+        window.KeyTextInput("s3cret");
+        Click(window, "PreRunConnect");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        Click(window, "PreRunStart");
+    }
+
+    [AvaloniaFact]
+    public async Task Run_opens_the_pre_run_summary_and_Cancel_starts_nothing()
+    {
+        var window = Open(jobs: "Release");
+
+        Click(window, "RunCommand");
+
+        Assert.True(Shows(window, "DialogBackdrop"));
+        Assert.Equal("Start a new Run", Text(window, "PreRunTitle"));
+        Assert.Equal("Release", Text(window, "PreRunJob"));
+        await Until(() => VisibleTexts(Find<Control>(window, "PreRunBox")).Contains("3"), "the Script count shows");
+        Assert.Equal(
+            [
+                "Server", "sql-uat-02.corp.example", "Database", "SalesDb_UAT", "Login", "deploy_uat", "Script count", "3",
+                "Parallelism", "1", "Order", "All in parallel", "On failure", "Stop on first failure",
+            ],
+            VisibleTexts(Find<Control>(window, "PreRunBox")));
+        Assert.False(Shows(window, "PreRunDuplicate"));
+        Assert.Equal("Password for deploy_uat", Text(window, "PreRunSignInTitle"));
+        Assert.True(Find<TextBox>(window, "PreRunPassword").IsFocused);
+        Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+
+        Click(window, "PreRunCancel");
+
+        Assert.False(Shows(window, "DialogBackdrop"));
+        Assert.Equal(["Release|No Runs"], Rows(window));
+        Assert.Empty(_signIn.Calls);
+        Assert.Empty(_folder.Executor.Targets);
+        Assert.True(Find<Button>(window, "RunCommand").IsEffectivelyEnabled);
+    }
+
+    [AvaloniaFact]
+    public async Task Start_Run_is_available_only_after_the_sign_in_works_and_the_Run_goes_to_Completed()
+    {
+        var window = Open(jobs: "Release");
+        _signIn.Failures.Enqueue("Login failed for user 'deploy_uat'.");
+        _signIn.Gate = new TaskCompletionSource();
+        Assert.Equal("All in parallel · Parallelism 1 · Stop on first failure", Text(window, "JobSettings"));
+        Assert.Equal("Start a new Run of this Job", ToolTip.GetTip(Find<Button>(window, "RunCommand")));
+
+        Click(window, "RunCommand");
+        window.KeyTextInput("wrong");
+        Click(window, "PreRunConnect");
+
+        // A sign-in is in progress.
+        Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+        Assert.False(Find<TextBox>(window, "PreRunPassword").IsEffectivelyEnabled);
+        _signIn.Gate.SetResult();
+        await Until(() => Shows(window, "PreRunError"), "the failure shows");
+        Assert.Equal("Login failed for user 'deploy_uat'.", Text(window, "PreRunError"));
+        Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+
+        Click(window, "PreRunRetry");
+        window.KeyTextInput("s3cret");
+        Click(window, "PreRunConnect");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+
+        // The same sign-in as "Test the Connection". The sign-in section goes. No worker started.
+        Assert.Equal([(SalesUat with { Id = 1 }, "wrong"), (SalesUat with { Id = 1 }, "s3cret")], _signIn.Calls);
+        Assert.False(Shows(window, "PreRunSignIn"));
+        Assert.True(Find<Button>(window, "PreRunStart").IsFocused);
+        Assert.Empty(_folder.Executor.Targets);
+
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Succeeded", "the Run is Completed");
+
+        Assert.False(Shows(window, "DialogBackdrop"));
+        Assert.Equal([new RunTarget(1, "sql-uat-02.corp.example", "SalesDb_UAT", "deploy_uat")], _folder.Executor.Targets.Distinct());
+        Assert.Contains("Completed", Find<Border>(window, "RunPill").Classes);
+        Assert.False(Shows(window, "Spinner"));
+        Assert.Equal("3 0 0 0 0", Counters(window));
+        Assert.Matches(@"^\d\d:\d\d:\d\d$", Text(window, "Elapsed"));
+        Assert.DoesNotContain("alert", Find<Control>(window, "FailedTile").Classes);
+        Assert.Equal(["Succeeded|a.sql", "Succeeded|b.sql", "Succeeded|c.sql"], ScriptRows(window));
+        Assert.Equal(3, window.FindControl<RunMap>("RunMap")!.States!.Count);
+        Assert.Equal([$"Release|Succeeded, {DateTime.Now:d}"], Rows(window));
+        Assert.DoesNotContain(JobRows(window).Single().GetVisualDescendants().OfType<Shape>(), s => s.IsEffectivelyVisible);
+        Assert.True(Find<Button>(window, "RunCommand").IsEffectivelyEnabled);
+        Assert.False(Shows(window, "NoRuns"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_Run_with_a_failed_Script_goes_to_Unfinished_and_no_sign_in_section_shows_without_a_prompt()
+    {
+        var window = Open(SalesUat with { AuthMode = AuthMode.Windows, Login = null }, jobs: "Release");
+        _folder.Executor.Run = (script, _) => Task.FromResult(
+            script.RelativePath == "b.sql" ? new ScriptOutcome.Failed(50000, 16, 1, 1, 0) : Succeeded);
+
+        Click(window, "RunCommand");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        Assert.False(Shows(window, "PreRunSignIn"));
+        Assert.Equal([(SalesUat with { Id = 1, AuthMode = AuthMode.Windows, Login = null }, null)], _signIn.Calls);
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Unfinished", "the Run is Unfinished");
+
+        Assert.Contains("Unfinished", Find<Border>(window, "RunPill").Classes);
+        Assert.Equal("1 0 1 1 0", Counters(window));
+        Assert.Contains("alert", Find<Control>(window, "FailedTile").Classes);
+        Assert.Equal(["Succeeded|a.sql", "Failed|b.sql", "Pending|c.sql"], ScriptRows(window));
+        Assert.Equal(["Release|Unfinished: 1 failed, 1 pending"], Rows(window));
+        // The red dot shows, the spinner does not.
+        Assert.Equal(["FailureDot"], JobRows(window).Single().GetVisualDescendants().OfType<Shape>().Where(s => s.IsEffectivelyVisible).Select(s => s.Name));
+        Assert.True(Find<Button>(window, "RunCommand").IsEffectivelyEnabled);
+    }
+
+    [AvaloniaFact]
+    public async Task The_Run_view_and_the_left_list_show_an_Active_Run_and_a_second_Job_runs_at_the_same_time()
+    {
+        var window = Open();
+        HoldAfterTheFirstScript();
+
+        await StartRunAsync(window);
+        await Until(() => Rows(window).Contains("Release|Running 1 / 3"), "the first Script is done");
+
+        Assert.Equal("Running", Text(window, "RunPillText"));
+        Assert.Contains("Running", Find<Border>(window, "RunPill").Classes);
+        Assert.True(Shows(window, "Spinner"));
+        Assert.Equal("1 1 0 1 0", Counters(window));
+        Assert.Equal(["Succeeded|a.sql", "Running|b.sql", "Pending|c.sql"], ScriptRows(window));
+        var row = JobRows(window).Single(r => VisibleTexts(r)[0] == "Release");
+        Assert.Equal(["RowSpinner"], row.GetVisualDescendants().OfType<Shape>().Where(s => s.IsEffectivelyVisible).Select(s => s.Name));
+        Assert.Same(window.FindResource(window.ActualThemeVariant, "Quiet"), row.GetVisualDescendants().OfType<Arc>().Single().Stroke);
+        var run = Find<Button>(window, "RunCommand");
+        Assert.False(run.IsEffectivelyEnabled);
+        Assert.Equal("This Job has an Active Run", ToolTip.GetTip(run));
+
+        // The second Job has the same script folder and Connection.
+        Select(window, "Hotfix");
+        Assert.True(Shows(window, "NoRuns"));
+        Click(window, "RunCommand");
+        Assert.Equal("Duplicate Job: \"Release\" has the same script folder and Connection.", Text(window, "PreRunDuplicate"));
+        Click(window, "PreRunCancel");
+        await StartRunAsync(window);
+        await Until(() => Rows(window).SequenceEqual(["Hotfix|Running 1 / 3", "Release|Running 1 / 3"]), "the two Jobs run");
+        Assert.Equal("1 1 0 1 0", Counters(window));
+
+        _gate.SetResult();
+        await Until(
+            () => Rows(window).SequenceEqual([$"Hotfix|Succeeded, {DateTime.Now:d}", $"Release|Succeeded, {DateTime.Now:d}"]),
+            "the two Runs are Completed");
+        Assert.Equal("Succeeded", Text(window, "RunPillText"));
+        Select(window, "Release");
+        Assert.Equal("3 0 0 0 0", Counters(window));
+        Assert.Equal(["Succeeded|a.sql", "Succeeded|b.sql", "Succeeded|c.sql"], ScriptRows(window));
+    }
+
+    [AvaloniaFact]
+    public async Task A_Job_with_an_Active_Run_and_its_Connection_are_read_only()
+    {
+        var window = Open(jobs: "Release");
+        HoldAfterTheFirstScript();
+        await StartRunAsync(window);
+        await Until(() => Rows(window).Contains("Release|Running 1 / 3"), "the first Script is done");
+
+        Click(window, "EditJobCommand");
+
+        Assert.Equal("Read-only: this Job has an Active Run", Text(window, "JobReadOnly"));
+        Assert.False(Find<TextBox>(window, "JobName").IsEffectivelyEnabled);
+        Assert.False(Find<ComboBox>(window, "JobFallbackEncoding").IsEffectivelyEnabled);
+        var delete = Find<Button>(window, "DeleteJobCommand");
+        Assert.False(delete.IsEffectivelyEnabled);
+        Assert.Equal("Read-only: this Job has an Active Run", ToolTip.GetTip(delete));
+
+        window.FindControl<RadioButton>("ConnectionsTab")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("Read-only: used by an Active Run of Release", Text(window, "ConnectionReadOnly"));
+        Assert.False(Find<TextBox>(window, "ConnectionServer").IsEffectivelyEnabled);
+        Assert.False(Find<CheckBox>(window, "TrustServerCertificate").IsEffectivelyEnabled);
+        Assert.Equal("Read-only: used by an Active Run of Release", ToolTip.GetTip(Find<Button>(window, "DeleteCommand")));
+        Assert.Equal(["Jobs that use this Connection", "Release", "Running 1 / 3"], VisibleTexts(Find<Control>(window, "UsingJobs")));
+
+        _gate.SetResult();
+        await Until(() => !Shows(window, "ConnectionReadOnly"), "the Run ends");
+
+        Assert.True(Find<TextBox>(window, "ConnectionServer").IsEffectivelyEnabled);
+        Assert.Equal("Used by 1 Job", ToolTip.GetTip(Find<Button>(window, "DeleteCommand")));
+        window.FindControl<RadioButton>("JobsTab")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(Shows(window, "JobReadOnly"));
+        Assert.True(Find<TextBox>(window, "JobName").IsEffectivelyEnabled);
+        Assert.True(Find<Button>(window, "DeleteJobCommand").IsEffectivelyEnabled);
+    }
+
+    [AvaloniaFact]
+    public async Task A_Run_that_cannot_start_gives_a_dialog_and_the_Job_has_no_Active_Run()
+    {
+        var window = Open(jobs: "Release");
+        Directory.Delete(Scripts, recursive: true);
+
+        Click(window, "RunCommand");
+        await Until(() => VisibleTexts(Find<Control>(window, "PreRunBox")).Contains($"Script folder not found: {Scripts}"), "the count shows");
+        window.KeyTextInput("s3cret");
+        Click(window, "PreRunConnect");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        Click(window, "PreRunStart");
+        await Until(() => Shows(window, "DialogBackdrop"), "the dialog shows");
+
+        Assert.Equal(
+            ["The Run did not start", $"Script folder not found: {Scripts}", "Close"],
+            VisibleTexts(window.FindControl<Control>("Dialog")!));
+        Assert.Equal(["Release|No Runs"], Rows(window));
+        Assert.Empty(_folder.Executor.Targets);
+    }
+
+    [AvaloniaFact]
+    public void A_long_Job_name_is_cut_and_the_rows_above_the_Run_keep_their_height()
+    {
+        var window = Open(jobs: new string('W', 300));
+
+        var title = window.FindControl<TextBlock>("JobTitle")!;
+        var edit = window.FindControl<Button>("EditJobCommand")!;
+        var settings = window.FindControl<TextBlock>("JobSettings")!;
+
+        Assert.Equal(TextTrimming.CharacterEllipsis, title.TextTrimming);
+        Assert.Equal(34, ((Control)title.Parent!.Parent!).Bounds.Height);
+        Assert.True(title.TranslatePoint(new Point(title.Bounds.Width, 0), window)!.Value.X <= edit.TranslatePoint(default, window)!.Value.X);
+        Assert.True(edit.TranslatePoint(new Point(edit.Bounds.Width, 0), window)!.Value.X <= window.ClientSize.Width);
+        Assert.Equal(32, ((Control)window.FindControl<Button>("RunCommand")!.Parent!).Bounds.Height);
+        Assert.Equal(18, settings.Bounds.Height);
+        Assert.Equal(TextTrimming.CharacterEllipsis, settings.TextTrimming);
+    }
+
+    private sealed class FakeSignIn : ISignIn
+    {
+        public List<(Connection Connection, string? Password)> Calls { get; } = [];
+
+        /// <summary>One entry for each call, in order. No entry: the call succeeds.</summary>
+        public Queue<string> Failures { get; } = new();
+
+        /// <summary>When set, each call waits for it.</summary>
+        public TaskCompletionSource? Gate { get; set; }
+
+        public async Task TestAsync(Connection connection, string? password)
+        {
+            lock (Calls)
+                Calls.Add((connection, password));
+            if (Gate is { } gate)
+                await gate.Task;
+            if (Failures.TryDequeue(out var failure))
+                throw new InvalidOperationException(failure);
+        }
+
+        public Task<IReadOnlyList<string>> DatabasesAsync(Connection connection, string? password) => throw new NotSupportedException();
+    }
+}

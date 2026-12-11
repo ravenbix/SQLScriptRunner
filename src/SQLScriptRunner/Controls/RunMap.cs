@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using SQLScriptRunner.ViewModels;
+using SQLScriptRunner.Engine;
 
 namespace SQLScriptRunner.Controls;
 
@@ -13,10 +13,19 @@ public class RunMap : Control
     public static readonly StyledProperty<IReadOnlyList<ScriptState>?> StatesProperty =
         AvaloniaProperty.Register<RunMap, IReadOnlyList<ScriptState>?>(nameof(States));
 
+    /// <summary>A change of this value draws the map again: the states can change in place.</summary>
+    public static readonly StyledProperty<int> VersionProperty = AvaloniaProperty.Register<RunMap, int>(nameof(Version));
+
     static RunMap()
     {
         AffectsMeasure<RunMap>(StatesProperty);
-        AffectsRender<RunMap>(StatesProperty);
+        AffectsRender<RunMap>(StatesProperty, VersionProperty);
+    }
+
+    public int Version
+    {
+        get => GetValue(VersionProperty);
+        set => SetValue(VersionProperty, value);
     }
 
     public IReadOnlyList<ScriptState>? States

@@ -1,18 +1,14 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SQLScriptRunner.Engine;
 
 namespace SQLScriptRunner.ViewModels;
-
-// Fake data for the design C shell. The UI tickets replace it with the engine types.
-public enum ScriptState { Succeeded, Pending, Running, Failed, Interrupted, ResolvedManually, Skipped }
-
-public record FakeScript(string Path, ScriptState State, string Time);
 
 public record DialogButton(string Text, ICommand Command, bool IsCancel = false, bool IsDanger = false);
 
@@ -24,6 +20,10 @@ public partial class MainViewModel : ViewModelBase
     private readonly string _appStatePath;
     private readonly Func<string, Workspace> _open;
     private readonly Func<string, StorageProbeResult> _probe;
+
+    // The sign-in of each Connection that an Active Run uses. A password is here only while such a Run is active.
+    private readonly ConcurrentDictionary<long, (Connection Connection, string? Password)> _signIns = new();
+    private RunEngine? _engine;
 
     /// <summary>
     /// App start: the Workspace of the command line, then the last Workspace when the file exists and the lock is free,
@@ -37,9 +37,7 @@ public partial class MainViewModel : ViewModelBase
         _open = open ?? Workspace.Open;
         _probe = probe ?? StorageProbe.Probe;
         State = AppState.Load(appStatePath);
-
-        Scripts = [.. Enumerable.Range(0, 10_000).Select(FakeScriptAt)];
-        ScriptStates = [.. Scripts.Select(s => s.State)];
+        Executor = new SqlClientExecutor(ConnectionString);
 
         if (workspacePath is not null)
             OpenWorkspace(workspacePath);
@@ -68,6 +66,12 @@ public partial class MainViewModel : ViewModelBase
 
     /// <summary>The sign-in component of each connect of the UI. The UI tests set a fake.</summary>
     public ISignIn SignIn { get; set; } = new SqlSignIn();
+
+    /// <summary>The Executor of each Run. The UI tests set a fake.</summary>
+    public IExecutor Executor { get; set; }
+
+    /// <summary>The Run engine of the open Workspace.</summary>
+    public RunEngine? Engine => _engine;
 
     /// <summary>The Connections view of the open Workspace.</summary>
     [ObservableProperty]
@@ -101,8 +105,42 @@ public partial class MainViewModel : ViewModelBase
     {
         State.LeftListWidth = leftListWidth;
         State.Save(_appStatePath);
+        CloseWorkspace();
+    }
+
+    /// <summary>
+    /// Does work with the Workspace on the writer of the Run engine, and waits for it. All Workspace access of the UI goes
+    /// through here, so that it never uses the Workspace at the same time as a Run. The writer never waits for the UI thread.
+    /// </summary>
+    internal T InWorkspace<T>(Func<Workspace, T> work) => _engine!.WorkspaceAsync(work).GetAwaiter().GetResult();
+
+    internal void InWorkspace(Action<Workspace> work) => InWorkspace(workspace =>
+    {
+        work(workspace);
+        return true;
+    });
+
+    /// <summary>Keeps the sign-in of a Connection for the sessions of a Run that starts now.</summary>
+    internal void KeepSignIn(Connection connection, string? password) => _signIns[connection.Id] = (connection, password);
+
+    /// <summary>No Active Run uses the Connection now.</summary>
+    internal void ForgetSignIn(long connectionId) => _signIns.TryRemove(connectionId, out _);
+
+    // The target comes from the Run. The sign-in comes from the Connection.
+    private string ConnectionString(RunTarget target) => _signIns.TryGetValue(target.ConnectionId, out var signIn)
+        ? SqlSignIn.ConnectionString(
+            signIn.Connection with { Server = target.Server, Database = target.Database }, signIn.Password, OperatingSystem.IsWindows())
+        : throw new InvalidOperationException("There is no sign-in for this Connection.");
+
+    private void CloseWorkspace()
+    {
         Connections = null;
         Jobs = null;
+        // shortcut: the close waits for the Active Runs, and the window does not answer during the wait.
+        // The ticket for close with Active Runs (#73) asks the user first and does a Force stop.
+        _engine?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _engine = null;
+        _signIns.Clear();
         Workspace?.Dispose();
         Workspace = null;
     }
@@ -145,9 +183,9 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        Workspace?.Dispose();
+        CloseWorkspace();
+        _engine = new RunEngine(workspace, new CurrentExecutor(this));
         Workspace = workspace;
-        Jobs = null; // the Jobs of the Workspace before this one
         Connections = new ConnectionsViewModel(workspace, this);
         Jobs = new JobsViewModel(workspace, this);
         WorkspaceFileName = Path.GetFileName(path);
@@ -194,39 +232,16 @@ public partial class MainViewModel : ViewModelBase
             ]);
     }
 
-    // Fake Run data: the Run view shows it for a Job that has Runs. The Run ticket (#54) replaces it.
-    public IReadOnlyList<FakeScript> Scripts { get; }
-
-    public IReadOnlyList<ScriptState> ScriptStates { get; }
-
-    public int Succeeded => Count(ScriptState.Succeeded);
-    public int Running => Count(ScriptState.Running);
-    public int FailedOrInterrupted => Count(ScriptState.Failed) + Count(ScriptState.Interrupted);
-    public int Pending => Count(ScriptState.Pending);
-    public int ResolvedOrSkipped => Count(ScriptState.ResolvedManually) + Count(ScriptState.Skipped);
-
-    // Fake: the Run engine ticket replaces it.
+    // Fake: the ticket for Stop and Force stop (#55) replaces it.
     [RelayCommand]
     private void OpenDialog() => Dialog = new MessageDialog(
         "Force stop this Run?",
         "Force stop cancels the Scripts in flight immediately. Each Script in flight becomes Interrupted.",
         [Button("Cancel", isCancel: true), Button("Force stop", isDanger: true)]);
 
-    private int Count(ScriptState state) => ScriptStates.Count(s => s == state);
-
-    private static FakeScript FakeScriptAt(int i)
+    // The engine lives as long as the Workspace is open. The Executor can change (the UI tests set a fake).
+    private sealed class CurrentExecutor(MainViewModel main) : IExecutor
     {
-        var state = i switch
-        {
-            >= 6208 => ScriptState.Pending,
-            >= 6200 => ScriptState.Running,
-            _ when i % 997 == 500 => ScriptState.Failed,
-            _ when i % 1499 == 700 => ScriptState.Interrupted,
-            _ when i % 2003 == 900 => ScriptState.ResolvedManually,
-            _ when i % 2503 == 1100 => ScriptState.Skipped,
-            _ => ScriptState.Succeeded,
-        };
-        var time = state is ScriptState.Pending or ScriptState.Skipped ? "" : $"{i % 7}.{i % 10} s";
-        return new($"{i / 500 + 1:00}_folder/{i + 1:00000}_change.sql", state, time);
+        public Task<IExecutorSession> OpenAsync(RunTarget target) => main.Executor.OpenAsync(target);
     }
 }

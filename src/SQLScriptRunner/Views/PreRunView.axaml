@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SQLScriptRunner.ViewModels"
+             x:Class="SQLScriptRunner.Views.PreRunView"
+             x:DataType="vm:PreRunViewModel"
+             Width="460">
+
+    <UserControl.Styles>
+        <Style Selector="Grid#PreRunValues > TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="12">
+        <TextBlock Name="PreRunTitle" Text="Start a new Run" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock Name="PreRunJob" Text="{Binding JobName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+
+        <!-- The values in use for this start -->
+        <Border Name="PreRunBox" Background="{DynamicResource Surface}" CornerRadius="10" Padding="14,10">
+            <Grid Name="PreRunValues" ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+                <TextBlock Classes="quiet" Text="Server" />
+                <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Server}" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="1" Classes="quiet" Text="Database" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Classes="mono" Text="{Binding Database}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="2" Classes="quiet" Text="Login" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding Login}" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="3" Classes="quiet" Text="Script count" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Classes="num" Text="{Binding ScriptCount}" ToolTip.Tip="{Binding ScriptCount}" />
+                <TextBlock Grid.Row="4" Classes="quiet" Text="Parallelism" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Classes="num" Text="{Binding Parallelism}" />
+                <TextBlock Grid.Row="5" Classes="quiet" Text="Order" />
+                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Order}" />
+                <TextBlock Grid.Row="6" Classes="quiet" Text="On failure" />
+                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding FailureMode}" />
+            </Grid>
+        </Border>
+
+        <TextBlock Name="PreRunDuplicate" TextWrapping="Wrap" Text="{Binding DuplicateLine}"
+                   IsVisible="{Binding DuplicateLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+        <!-- The sign-in section: only when a prompt is necessary -->
+        <StackPanel Name="PreRunSignIn" Spacing="8" IsVisible="{Binding ShowsPrompt}">
+            <TextBlock Name="PreRunSignInTitle" Text="{Binding Prompt.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBox Name="PreRunPassword" Text="{Binding Prompt.Password}" PasswordChar="•"
+                     IsVisible="{Binding !Prompt.HasError, FallbackValue=False}" IsEnabled="{Binding Prompt.CanEdit, FallbackValue=False}"
+                     AutomationProperties.Name="{Binding Prompt.Title}" />
+            <TextBlock Classes="quiet" Text="Connecting" IsVisible="{Binding Prompt.IsConnecting, FallbackValue=False}" />
+            <TextBlock Name="PreRunError" Text="{Binding Prompt.Error}" TextWrapping="Wrap"
+                       IsVisible="{Binding Prompt.HasError, FallbackValue=False}" />
+            <!-- IsVisible is on each button: a default button that is only in a hidden panel takes the Enter key -->
+            <Panel HorizontalAlignment="Left">
+                <Button Name="PreRunConnect" Content="Connect" Command="{Binding Prompt.ConnectCommand}" IsDefault="True">
+                    <Button.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="ShowsPrompt" />
+                            <Binding Path="!Prompt.HasError" FallbackValue="False" />
+                        </MultiBinding>
+                    </Button.IsVisible>
+                </Button>
+                <Button Name="PreRunRetry" Content="Retry" Command="{Binding Prompt.RetryCommand}" IsDefault="True">
+                    <Button.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="ShowsPrompt" />
+                            <Binding Path="Prompt.HasError" FallbackValue="False" />
+                        </MultiBinding>
+                    </Button.IsVisible>
+                </Button>
+            </Panel>
+        </StackPanel>
+
+        <!-- A sign-in with no prompt -->
+        <TextBlock Name="PreRunSigningIn" Classes="quiet" Text="Signing in" IsVisible="{Binding IsSigningIn}" />
+        <StackPanel Spacing="8" IsVisible="{Binding SignInError, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Name="PreRunSignInError" Text="{Binding SignInError}" TextWrapping="Wrap" />
+            <Button Name="PreRunSignInRetry" Content="Retry" Command="{Binding RetryCommand}" HorizontalAlignment="Left" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,8,0,0">
+            <Button Name="PreRunCancel" Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+            <Button Name="PreRunStart" Classes="accent" Content="Start Run" Command="{Binding StartCommand}"
+                    ToolTip.Tip="Start the Run. Available after the sign-in works." />
+        </StackPanel>
+    </StackPanel>
+</UserControl>
