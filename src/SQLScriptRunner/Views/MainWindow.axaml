@@ -540,6 +540,8 @@
                                         <Border CornerRadius="6" ClipToBounds="True" Margin="0,14,0,0">
                                             <c:RunMap Name="RunMap" States="{Binding Jobs.SelectedRow.States}"
                                                       Version="{Binding Jobs.SelectedRow.Version, FallbackValue=0}"
+                                                      Paths="{Binding Jobs.SelectedRow.Paths}"
+                                                      SelectedIndex="{Binding Jobs.SelectedRow.SelectedIndex, FallbackValue=-1}"
                                                       AutomationProperties.Name="Run map: one cell for each Script" />
                                         </Border>
                                     </StackPanel>
@@ -555,7 +557,8 @@
                                                     IsVisible="{Binding Jobs.SelectedRow.IsFiltered, FallbackValue=False}" />
                                         </StackPanel>
                                         <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
-                                        <ListBox Name="ScriptList" Classes="scripts" ItemsSource="{Binding Jobs.SelectedRow.Listed}" Margin="0,4,0,0">
+                                        <ListBox Name="ScriptList" Classes="scripts" ItemsSource="{Binding Jobs.SelectedRow.Listed}" Margin="0,4,0,0"
+                                                 SelectedItem="{Binding Jobs.SelectedRow.SelectedScript}">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:ScriptRow">
                                                     <Grid ColumnDefinitions="150,*,Auto,70">
