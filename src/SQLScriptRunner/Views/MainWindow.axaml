@@ -455,8 +455,7 @@
 
                                 <TextBlock Classes="quiet" Text="Workspace file" Margin="0,6,0,0" />
                                 <TextBlock Classes="mono" Text="{Binding WorkspacePath}" TextWrapping="Wrap" />
-                                <!-- The storage probe ticket gives the result. -->
-                                <TextBlock Name="StorageProbeResult" Classes="quiet" FontSize="12" Text="Not checked" />
+                                <TextBlock Name="StorageProbeResult" Classes="quiet" FontSize="12" Text="{Binding StorageProbeText}" />
 
                                 <TextBlock Classes="quiet" Text="Default parallelism" Margin="0,6,0,0" />
                                 <TextBox Name="DefaultParallelism" Text="{Binding DefaultParallelismText}" Width="120" HorizontalAlignment="Left"

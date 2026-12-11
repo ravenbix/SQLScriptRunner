@@ -75,7 +75,6 @@ public sealed class SettingsViewTests : IDisposable
         var texts = Texts(window);
         Assert.Contains("These settings are stored in the Workspace and apply to all its Jobs.", texts);
         Assert.Contains(path, texts);
-        Assert.Contains("Not checked", texts);
         Assert.Contains("A Connection or a Job can set its own value", texts);
         Assert.Contains("1 to 1,000. Older Runs are removed at the start of a new Run", texts);
         Assert.Contains("Stored on this computer", texts);
@@ -83,6 +82,20 @@ public sealed class SettingsViewTests : IDisposable
         Assert.Equal("20", TextOf(window, "HistoryRunCount"));
         Assert.Equal("System", window.FindControl<ComboBox>("ThemeSelector")!.SelectedItem);
         Assert.Equal(["System", "Light", "Dark"], window.FindControl<ComboBox>("ThemeSelector")!.Items.Cast<string>());
+    }
+
+    [AvaloniaTheory]
+    [InlineData(StorageKind.Local, "On local storage")]
+    [InlineData(StorageKind.Network, "On network storage")]
+    [InlineData(StorageKind.Synced, "On synced storage")]
+    [InlineData(StorageKind.Unknown, "Storage type not known")]
+    public void The_form_shows_the_result_of_the_storage_probe(StorageKind kind, string expected)
+    {
+        var window = _folder.Start(NewWorkspaceFile(), probe: _ => new(kind, "The reason of the probe."));
+        window.FindControl<RadioButton>("SettingsTab")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(expected, window.FindControl<TextBlock>("StorageProbeResult")!.Text);
     }
 
     [AvaloniaFact]

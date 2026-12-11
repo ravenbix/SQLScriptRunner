@@ -28,6 +28,19 @@ public partial class MainViewModel
         }
     }
 
+    /// <summary>The result of the storage probe for the open Workspace file.</summary>
+    [ObservableProperty]
+    public partial string? StorageProbeText { get; private set; }
+
+    // A second probe after the one of the storage warning: the probe reads OS signals only.
+    partial void OnWorkspacePathChanged(string? value) => StorageProbeText = value is null ? null : _probe(value).Kind switch
+    {
+        StorageKind.Local => "On local storage",
+        StorageKind.Network => "On network storage",
+        StorageKind.Synced => "On synced storage",
+        _ => "Storage type not known",
+    };
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SettingsError))]
     [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand), nameof(DiscardSettingsCommand))]
