@@ -95,7 +95,7 @@ public static class ScriptDiscovery
         }
     }
 
-    private static int ComparePaths(string x, string y)
+    internal static int ComparePaths(string x, string y)
     {
         var xSegments = x.Split('/');
         var ySegments = y.Split('/');

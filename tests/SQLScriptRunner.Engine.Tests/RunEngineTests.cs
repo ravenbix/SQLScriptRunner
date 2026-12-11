@@ -9,7 +9,7 @@ using Xunit;
 
 namespace SQLScriptRunner.Engine.Tests;
 
-public sealed class RunEngineTests : IAsyncLifetime
+public sealed partial class RunEngineTests : IAsyncLifetime
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
 
@@ -102,7 +102,7 @@ public sealed class RunEngineTests : IAsyncLifetime
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnChange(RunStateChange change)
         {
-            if (change.State != RunState.Running)
+            if (change.State is RunState.Unfinished or RunState.Completed)
             {
                 ended.TrySetResult();
             }
@@ -331,6 +331,113 @@ public sealed class RunEngineTests : IAsyncLifetime
         Assert.Equal(["a.sql|failed", "b.sql|succeeded", "c.sql|succeeded"], States(runId));
         Assert.Equal(RunState.Unfinished, await _engine.GetRunStateAsync(runId));
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM run_note"));
+    }
+
+    [Fact]
+    public async Task Folder_by_folder_runs_one_folder_at_a_time_in_depth_first_order_and_its_Scripts_in_parallel()
+    {
+        Job("parallelism = 4, folder_by_folder = 1", "1.sql", "a/1.sql", "a/sub/x.sql", "a/z.sql", "b/2.sql");
+        var endedBeforeStart = new ConcurrentDictionary<string, int>();
+        var ended = 0;
+        var inFolderA = 0;
+        var bothInFolderA = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _executor.Run = async (script, _) =>
+        {
+            endedBeforeStart[script.RelativePath] = Volatile.Read(ref ended);
+            if (script.RelativePath is "a/1.sql" or "a/z.sql")
+            {
+                // The two Scripts of folder a are in flight at the same time.
+                if (Interlocked.Increment(ref inFolderA) == 2)
+                {
+                    bothInFolderA.SetResult();
+                }
+
+                await bothInFolderA.Task.WaitAsync(Limit, Token);
+            }
+
+            Interlocked.Increment(ref ended);
+            return Succeeded;
+        };
+
+        var runId = await RunToEndAsync();
+
+        Assert.Equal(
+            new Dictionary<string, int> { ["1.sql"] = 0, ["a/1.sql"] = 1, ["a/z.sql"] = 1, ["a/sub/x.sql"] = 3, ["b/2.sql"] = 4 },
+            endedBeforeStart);
+
+        // The Script order of the Run is the folder order, so the Run view shows the Scripts in the order that they run.
+        Assert.Equal(["1.sql|succeeded", "a/1.sql|succeeded", "a/z.sql|succeeded", "a/sub/x.sql|succeeded", "b/2.sql|succeeded"], States(runId));
+    }
+
+    /// <summary>
+    /// Job 1 in Folder-by-folder mode with "Continue and collect failures" and one Unfinished Run: 0.sql succeeded,
+    /// a/1.sql failed, a/2.sql succeeded, b/1.sql and c/1.sql pending (folder hold). After this, each Script succeeds.
+    /// </summary>
+    private async Task<long> FolderHoldRunAsync()
+    {
+        Job("parallelism = 1, failure_mode = 'continue', folder_by_folder = 1", "0.sql", "a/1.sql", "a/2.sql", "b/1.sql", "c/1.sql");
+        _executor.Run = (script, _) => Outcome(script.RelativePath == "a/1.sql" ? new ScriptOutcome.Failed(50000, 16, 1, 1, 1) : Succeeded);
+        var runId = await RunToEndAsync();
+        _executor.Run = (_, _) => Outcome(Succeeded);
+        while (_executor.Started.TryDequeue(out _))
+        {
+        }
+
+        return runId;
+    }
+
+    [Fact]
+    public async Task Folder_by_folder_with_continue_runs_the_other_Scripts_of_the_folder_then_stops_with_folder_hold()
+    {
+        var runId = await FolderHoldRunAsync();
+
+        Assert.Equal(["0.sql|succeeded", "a/1.sql|failed", "a/2.sql|succeeded", "b/1.sql|pending", "c/1.sql|pending"], States(runId));
+        Assert.Equal(RunState.Unfinished, await _engine.GetRunStateAsync(runId));
+        Assert.Equal(["stop|folder hold"], Rows("SELECT kind, note FROM run_note"));
+    }
+
+    [Fact]
+    public async Task Folder_by_folder_has_no_folder_hold_when_no_later_folder_is_to_run()
+    {
+        Job("parallelism = 1, failure_mode = 'continue', folder_by_folder = 1", "a/1.sql", "b/1.sql");
+        _executor.Run = (script, _) => Outcome(script.RelativePath == "b/1.sql" ? new ScriptOutcome.Failed(50000, 16, 1, 1, 1) : Succeeded);
+
+        await RunToEndAsync();
+
+        Assert.Equal(0L, Sql("SELECT COUNT(*) FROM run_note"));
+    }
+
+    [Fact]
+    public async Task Folder_by_folder_Resume_uses_the_value_of_the_Run_and_starts_at_the_first_folder_that_is_not_complete()
+    {
+        var runId = await FolderHoldRunAsync();
+        Sql("UPDATE job SET folder_by_folder = 0");
+        _executor.Run = (script, _) => Outcome(script.RelativePath == "a/1.sql" ? new ScriptOutcome.Failed(50000, 16, 1, 1, 1) : Succeeded);
+
+        await ResumeToEndAsync(runId);
+
+        // a/1.sql fails again: folder a holds the later folders.
+        Assert.Equal(["a/1.sql"], _executor.Started);
+        Assert.Equal(["stop|folder hold", "stop|folder hold"], Rows("SELECT kind, note FROM run_note"));
+
+        _executor.Run = (_, _) => Outcome(Succeeded);
+        _executor.Started.Clear();
+        await ResumeToEndAsync(runId);
+
+        Assert.Equal(["a/1.sql", "b/1.sql", "c/1.sql"], _executor.Started);
+        Assert.Equal(RunState.Completed, await _engine.GetRunStateAsync(runId));
+    }
+
+    [Fact]
+    public async Task Folder_by_folder_rerun_failed_only_continues_in_folder_order_and_leaves_the_pending_Scripts()
+    {
+        var runId = await FolderHoldRunAsync();
+
+        await ResumeToEndAsync(runId, failedOnly: true);
+
+        Assert.Equal(["a/1.sql"], _executor.Started);
+        Assert.Equal(["0.sql|succeeded", "a/1.sql|succeeded", "a/2.sql|succeeded", "b/1.sql|pending", "c/1.sql|pending"], States(runId));
+        Assert.Equal(["stop|folder hold"], Rows("SELECT kind, note FROM run_note"));
     }
 
     [Theory]

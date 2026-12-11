@@ -25,7 +25,7 @@ Use these terms exactly. Do not introduce synonyms.
 | Validate error | A result of Validate that blocks the Run. |
 | Validate warning | A result of Validate that does not block the Run. |
 | Stop | Let in-flight scripts finish, start nothing new. |
-| Force stop | Cancel in-flight scripts immediately. |
+| Force stop | Close the connection of each in-flight Script. The Script is Interrupted at once. The server can still run its Batch. Never a cancel. |
 | Resume | Continue an unfinished run, skipping scripts already done. |
 | Interrupted | Script state for work cut off by connection loss, crash or force stop. Distinct from failed. |
 | Resolved manually | Script state set by the user on a failed or Interrupted Script: the user did the work of the Script on the server by hand. Counts as done in its Run. |

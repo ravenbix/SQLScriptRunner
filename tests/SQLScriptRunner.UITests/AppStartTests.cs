@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -302,9 +303,9 @@ public sealed class AppStartTests : IDisposable
 
     // The shared dialog host and its four keyboard rules.
     [AvaloniaFact]
-    public void The_dialog_host_takes_the_focus_keeps_Tab_inside_closes_on_Escape_and_gives_the_focus_back()
+    public async Task The_dialog_host_takes_the_focus_keeps_Tab_inside_closes_on_Escape_and_gives_the_focus_back()
     {
-        var window = _folder.OpenRunView();
+        var window = await _folder.OpenActiveRunAsync(); // Force stop asks first
         var opener = window.FindControl<Button>("ForceStopCommand")!;
         opener.Focus(NavigationMethod.Tab);
         window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);

@@ -443,8 +443,6 @@
                                     </DockPanel>
                                 </DockPanel>
 
-                                <!-- shortcut: Stop and Force stop are available for the latest Run of each Job that has a Run, and they stop nothing.
-                                     The ticket for Stop and Force stop (#55) gives the commands and the rules of section 12.4. -->
                                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Height="32" Margin="6,14,6,12">
                                     <!-- The Run selector: the Runs of the Job, newest first. An older Run is view-only. -->
                                     <ComboBox Name="RunSelector" ItemsSource="{Binding Jobs.RunList}" SelectedItem="{Binding Jobs.RunSelectorItem, Mode=TwoWay}"
@@ -478,23 +476,39 @@
                                     <Button Name="RerunFailedCommand" Content="Rerun failed only" Command="{Binding Jobs.RerunFailedCommand}"
                                             IsVisible="{Binding Jobs.ShowsResume}"
                                             ToolTip.Tip="{Binding Jobs.OlderTip, TargetNullValue='Run the failed and Interrupted Scripts of this Run again. Pending Scripts stay pending.'}" />
-                                    <Button Name="StopCommand" Content="Stop" IsEnabled="{Binding Jobs.CanStop}"
+                                    <Button Name="StopCommand" Content="Stop" Command="{Binding Jobs.StopCommand}"
                                             ToolTip.Tip="{Binding Jobs.OlderTip, TargetNullValue='Let the Scripts in flight finish. Start nothing new.'}" />
                                     <Button Name="ForceStopCommand" Classes="danger" Content="Force stop" Margin="20,0,0,0"
-                                            Command="{Binding OpenDialogCommand}" IsEnabled="{Binding Jobs.CanStop}"
-                                            ToolTip.Tip="{Binding Jobs.OlderTip, TargetNullValue='Cancel the Scripts in flight immediately. They become Interrupted.'}" />
+                                            Command="{Binding Jobs.ForceStopCommand}"
+                                            ToolTip.Tip="{Binding Jobs.OlderTip, TargetNullValue='Close the connections of the Scripts in flight. They become Interrupted.'}" />
                                 </StackPanel>
 
-                                <!-- The status line of Validate when there is one. If not, the settings of the Job: order, parallelism,
-                                     failure mode. The height is fixed, so that the content below does not move. -->
+                                <!-- The status line of Validate when there is one. If not, the Force stop note after a Force stop
+                                     of this Run, or the settings of the Job: order, parallelism, failure mode.
+                                     The height is fixed, so that the content below does not move. -->
                                 <Panel DockPanel.Dock="Top" Height="22" Margin="8,0,8,4">
                                     <Button Name="ValidateStatus" Classes="link" Content="{Binding Jobs.ValidateStatus}"
                                             Command="{Binding Jobs.ShowValidateResultCommand}"
                                             IsVisible="{Binding Jobs.ValidateStatus, Converter={x:Static ObjectConverters.IsNotNull}}"
                                             ToolTip.Tip="Open the result of Validate again" />
+                                    <TextBlock Name="ForceStopNote" Height="18" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                               Text="The server can still run or roll back work. Scripts can wait on locks until it finishes.">
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding Path="Jobs.ValidateStatus" Converter="{x:Static ObjectConverters.IsNull}" />
+                                                <Binding Path="Jobs.SelectedRow.IsForceStopped" FallbackValue="False" />
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
                                     <TextBlock Name="JobSettings" Classes="quiet" Height="18" VerticalAlignment="Center"
-                                               Text="{Binding Jobs.SettingsLine}" TextTrimming="CharacterEllipsis"
-                                               IsVisible="{Binding Jobs.ValidateStatus, Converter={x:Static ObjectConverters.IsNull}}" />
+                                               Text="{Binding Jobs.SettingsLine}" TextTrimming="CharacterEllipsis">
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding Path="Jobs.ValidateStatus" Converter="{x:Static ObjectConverters.IsNull}" />
+                                                <Binding Path="!Jobs.SelectedRow.IsForceStopped" FallbackValue="True" />
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
                                 </Panel>
 
                                 <TextBlock Name="NoRuns" DockPanel.Dock="Top" Classes="quiet" Margin="8,0"

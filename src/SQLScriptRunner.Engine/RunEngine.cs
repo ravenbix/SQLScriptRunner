@@ -24,6 +24,9 @@ public enum ScriptState
 public enum RunState
 {
     Running,
+
+    /// <summary>Stop or Force stop is requested and Scripts are still in flight.</summary>
+    Stopping,
     Unfinished,
     Completed,
 }
@@ -78,6 +81,9 @@ public sealed class RunEngine : IAsyncDisposable
         Channel.CreateUnbounded<(Action, TaskCompletionSource, bool)>(new UnboundedChannelOptions { SingleReader = true });
 
     private readonly Dictionary<long, RunController> _activeRuns = []; // by Job ID
+
+    // The old Run task of each Script after a Force stop, by Job ID and path. It completes when the close returned.
+    private readonly Dictionary<(long JobId, string Path), Task> _closing = [];
     private readonly Task _writer;
 
     public RunEngine(Workspace workspace, IExecutor executor, TimeProvider? time = null)
@@ -146,17 +152,34 @@ public sealed class RunEngine : IAsyncDisposable
 
     public async Task<RunState> GetRunStateAsync(long runId)
     {
-        lock (_activeRuns)
+        if (Active(runId) is { } controller)
         {
-            if (_activeRuns.Values.Any(controller => controller.RunId == runId))
-            {
-                return RunState.Running;
-            }
+            return controller.IsStopping ? RunState.Stopping : RunState.Running;
         }
 
         var state = RunState.Unfinished;
         await WriteAsync(() => state = ReadRunState(runId)).ConfigureAwait(false);
         return state;
+    }
+
+    /// <summary>Stop: the Scripts in flight finish, and nothing new starts. Nothing happens when the Run is not active.</summary>
+    public void Stop(long runId) => Active(runId)?.Stop(force: false);
+
+    /// <summary>
+    /// Force stop: nothing new starts, and each Script in flight is Interrupted at once. Its connection closes in the
+    /// background. Nothing happens when the Run is not active.
+    /// </summary>
+    public void ForceStop(long runId) => Active(runId)?.Stop(force: true);
+
+    /// <summary>Force stop of one Script, by its ordinal. The Run continues. Nothing happens when it is not in flight.</summary>
+    public void ForceStop(long runId, int ordinal) => Active(runId)?.ForceStop(ordinal - 1);
+
+    private RunController? Active(long runId)
+    {
+        lock (_activeRuns)
+        {
+            return _activeRuns.Values.FirstOrDefault(controller => controller.RunId == runId);
+        }
     }
 
     /// <summary>
@@ -291,13 +314,83 @@ public sealed class RunEngine : IAsyncDisposable
         private int _parallelism;
         private bool _stopOnFailure;
         private int _deadlockRetryCount;
+        private bool _folderByFolder;
         private int _next = -1;
         private volatile string? _stopCause;
 
-        // shortcut: nothing cancels this yet. Stop and Force stop (#55) cancel it to end a deadlock retry wait.
+        // Stop and Force stop cancel it to end a deadlock retry wait.
         private readonly CancellationTokenSource _stopWait = new();
 
+        // Guards the stop state, the Scripts in flight and the end of the Run, so that Stopping is never raised after the end.
+        private readonly Lock _gate = new();
+        private readonly Dictionary<int, Flight> _flights = []; // by Script index
+        private bool _stopping;
+        private bool _ended;
+
         public long RunId { get; private set; }
+
+        public bool IsStopping => _stopping;
+
+        public void Stop(bool force)
+        {
+            List<Flight> inFlight;
+            lock (_gate)
+            {
+                if (_ended)
+                {
+                    return;
+                }
+
+                _stopCause = force && _stopCause is null or "stop" ? "force stop" : _stopCause ?? "stop";
+                inFlight = force ? [.. _flights.Values] : [];
+                if (!_stopping)
+                {
+                    _stopping = true;
+                    engine.RunStateChanged?.Invoke(new RunStateChange(RunId, jobId, RunState.Stopping));
+                }
+            }
+
+            _stopWait.Cancel();
+            foreach (var flight in inFlight)
+            {
+                Force(flight);
+            }
+        }
+
+        public void ForceStop(int index)
+        {
+            Flight? flight;
+            lock (_gate)
+            {
+                _flights.TryGetValue(index, out flight);
+            }
+
+            if (flight is not null)
+            {
+                Force(flight);
+            }
+        }
+
+        // Section 11.7 of the spec: the Script is Interrupted at the request. The close can take until the end of the
+        // Batch (measured on #55), so it runs in the background and nothing waits for it here.
+        private void Force(Flight flight)
+        {
+            IExecutorSession? session;
+            lock (_gate)
+            {
+                if (!flight.Forced.TrySetResult())
+                {
+                    return;
+                }
+
+                session = flight.Session;
+            }
+
+            if (session is not null)
+            {
+                _ = Task.Run(session.Abort);
+            }
+        }
 
         public Task Completion { get; set; } = Task.CompletedTask;
 
@@ -331,14 +424,20 @@ public sealed class RunEngine : IAsyncDisposable
                            j.failure_mode, j.deadlock_retry_count, j.time_limit_minutes, j.fallback_encoding, $now
                     FROM job j JOIN connection c ON c.id = j.connection_id
                     WHERE j.id = $job
-                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count
+                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count,
+                              folder_by_folder
                     """,
                     ("$machine", Environment.MachineName), ("$now", engine.Now()), ("$job", jobId)))
                 {
                     ReadSnapshot(run);
                 }
 
-                foreach (var script in discovery.Scripts)
+                // Folder-by-folder mode: the Script order is the folder order, so that the Run view shows the run order.
+                // The own Scripts of a folder come before its subfolders (depth first); the sort is stable.
+                var scripts = _folderByFolder
+                    ? discovery.Scripts.OrderBy(script => Folder(script.RelativePath), Comparer<string>.Create(ScriptDiscovery.ComparePaths))
+                    : discovery.Scripts.AsEnumerable();
+                foreach (var script in scripts)
                 {
                     var id = (long)engine.Execute(
                         "INSERT INTO run_script (run_id, ordinal, path) VALUES ($run, $ordinal, $path) RETURNING id",
@@ -398,8 +497,7 @@ public sealed class RunEngine : IAsyncDisposable
                 throw new InvalidOperationException("The Run has no Script to run.");
             }
 
-            // shortcut: a Script waits for nothing here. With Force stop (#55), a Script whose old connection is still in the
-            // close waits for that close before it starts again (owner decision on #38).
+            // A Script whose old connection is still in the close waits for it in WorkAsync (owner decision on #38).
             await engine.WriteAsync(() =>
             {
                 // The target and Folder-by-folder mode stay. The other settings are the values of this start.
@@ -412,14 +510,16 @@ public sealed class RunEngine : IAsyncDisposable
                         time_limit_minutes = j.time_limit_minutes, fallback_encoding = j.fallback_encoding
                     FROM job j, connection c
                     WHERE run.id = $run AND j.id = run.job_id AND c.id = run.connection_id
-                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count
+                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count,
+                              folder_by_folder
                     """,
                     ("$machine", Environment.MachineName), ("$run", runId));
                 ReadSnapshot(run);
             }).ConfigureAwait(false);
         }
 
-        // The columns: id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count.
+        // The columns: id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count,
+        // folder_by_folder.
         private void ReadSnapshot(SqliteCommand run)
         {
             using var reader = run.ExecuteReader();
@@ -430,7 +530,12 @@ public sealed class RunEngine : IAsyncDisposable
             _parallelism = reader.GetInt32(5);
             _stopOnFailure = reader.GetString(6) == "stop";
             _deadlockRetryCount = reader.GetInt32(7);
+            _folderByFolder = reader.GetBoolean(8);
         }
+
+        private static string Folder(string relativePath) => relativePath[..Math.Max(0, relativePath.LastIndexOf('/'))];
+
+        private bool IsDone(int index) => _states[index] is ScriptState.Succeeded or ScriptState.ResolvedManually or ScriptState.Skipped;
 
         public async Task RunAsync()
         {
@@ -438,10 +543,9 @@ public sealed class RunEngine : IAsyncDisposable
             var state = RunState.Unfinished;
             try
             {
-                var workers = Enumerable.Range(0, Math.Min(_parallelism, _todo.Length)).Select(_ => Task.Run(WorkAsync));
                 try
                 {
-                    await Task.WhenAll(workers).ConfigureAwait(false);
+                    await RunUnitsAsync().ConfigureAwait(false);
                 }
                 finally
                 {
@@ -466,12 +570,45 @@ public sealed class RunEngine : IAsyncDisposable
             }
             finally
             {
+                lock (_gate)
+                {
+                    _ended = true;
+                }
+
                 lock (engine._activeRuns)
                 {
                     engine._activeRuns.Remove(jobId);
                 }
 
                 engine.RunStateChanged?.Invoke(new RunStateChange(RunId, jobId, state));
+            }
+        }
+
+        /// <summary>
+        /// Runs the Scripts of this start. In Folder-by-folder mode each folder is one unit, in Script order (section 11.5
+        /// of the spec): a complete folder is passed, and a folder that stays incomplete holds the later folders.
+        /// </summary>
+        private async Task RunUnitsAsync()
+        {
+            var units = _folderByFolder
+                ? Enumerable.Range(0, _scripts.Count).GroupBy(i => Folder(_scripts[i].Source.RelativePath)).Select(unit => unit.ToArray()).ToArray()
+                : [Enumerable.Range(0, _scripts.Count).ToArray()];
+            var todo = _todo.ToHashSet();
+            for (var u = 0; u < units.Length && _stopCause is null; u++)
+            {
+                if (units[u].All(IsDone))
+                {
+                    continue;
+                }
+
+                _todo = [.. units[u].Where(todo.Contains)];
+                _next = -1;
+                await Task.WhenAll(Enumerable.Range(0, Math.Min(_parallelism, _todo.Length)).Select(_ => Task.Run(WorkAsync)))
+                    .ConfigureAwait(false);
+                if (_stopCause is null && !units[u].All(IsDone) && units.Skip(u + 1).Any(unit => unit.Any(todo.Contains)))
+                {
+                    _stopCause = "folder hold";
+                }
             }
         }
 
@@ -491,6 +628,38 @@ public sealed class RunEngine : IAsyncDisposable
 
                     var (id, source) = _scripts[index];
 
+                    // Owner decision on #38: a Script does not start again until the close of its old connection returned.
+                    // shortcut: the Script waits in its worker slot, so with parallelism 1 the Run waits too. Take the next
+                    // Script in the meantime if users see such waits.
+                    Task? closing;
+                    lock (engine._closing)
+                    {
+                        engine._closing.TryGetValue((jobId, source.RelativePath), out closing);
+                    }
+
+                    if (closing is not null)
+                    {
+                        try
+                        {
+                            await closing.WaitAsync(_stopWait.Token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            return; // a stop: the Script stays pending
+                        }
+                    }
+
+                    var flight = new Flight();
+                    lock (_gate)
+                    {
+                        if (_stopCause is not null)
+                        {
+                            return; // a stop came after the check above: the Script stays pending
+                        }
+
+                        _flights[index] = flight;
+                    }
+
                     // ADR 0001: "running" is durable before the session starts.
                     await TransitionAsync(index, ScriptState.Running, () => engine.Execute(
                         "UPDATE run_script SET state = 'running', attempt = attempt + 1, started_at = $now, ended_at = NULL WHERE id = $id",
@@ -502,9 +671,23 @@ public sealed class RunEngine : IAsyncDisposable
                     {
                         sink = new MessageSink();
                         outcome = null;
+                        var run = ExecuteAsync(source, sink, flight);
+                        if (await Task.WhenAny(run, flight.Forced.Task).ConfigureAwait(false) != run || flight.Forced.Task.IsCompleted)
+                        {
+                            // Force stop: no outcome, so the Script is Interrupted. The Run task is ignored (section 11.7).
+                            lock (engine._closing)
+                            {
+                                // The continuation observes a fault. A completed entry stays: a wait for it ends at once.
+                                engine._closing[(jobId, source.RelativePath)] =
+                                    run.ContinueWith(task => task.Exception, TaskScheduler.Default);
+                            }
+
+                            break;
+                        }
+
                         try
                         {
-                            outcome = await ExecuteAsync(source, sink).ConfigureAwait(false);
+                            outcome = await run.ConfigureAwait(false);
                         }
                         catch (Exception)
                         {
@@ -521,18 +704,23 @@ public sealed class RunEngine : IAsyncDisposable
                         await engine.WriteAsync(() => WriteMessages(id, attempt)).ConfigureAwait(false);
                         engine.ScriptStateChanged?.Invoke(new ScriptStateChange(
                             RunId, index + 1, source.RelativePath, ScriptState.Running, retry, _deadlockRetryCount));
-                        try
+
+                        // Stop or Force stop ends the wait: the Script is failed with this 1205 error (section 11.8).
+                        var wait = Task.Delay(DeadlockRetryDelay(retry), engine._time, _stopWait.Token);
+                        await Task.WhenAny(wait, flight.Forced.Task).ConfigureAwait(false);
+                        if (_stopWait.IsCancellationRequested || flight.Forced.Task.IsCompleted)
                         {
-                            await Task.Delay(DeadlockRetryDelay(retry), engine._time, _stopWait.Token).ConfigureAwait(false);
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            sink = new MessageSink(); // stored above; the Script is failed with this 1205 error
+                            sink = new MessageSink(); // stored above
                             break;
                         }
 
                         await engine.WriteAsync(() => engine.Execute(
                             "UPDATE run_script SET attempt = attempt + 1 WHERE id = $id", ("$id", id))).ConfigureAwait(false);
+                    }
+
+                    lock (_gate)
+                    {
+                        _flights.Remove(index);
                     }
 
                     var failed = outcome as ScriptOutcome.Failed;
@@ -596,7 +784,8 @@ public sealed class RunEngine : IAsyncDisposable
             }
         }
 
-        private async Task<ScriptOutcome> ExecuteAsync(ScriptSource source, MessageSink sink)
+        /// <summary>Completes when the session is closed. After a Force stop the caller ignores the outcome.</summary>
+        private async Task<ScriptOutcome> ExecuteAsync(ScriptSource source, MessageSink sink, Flight flight)
         {
             // An error before the first Batch. The engine has no server error here: 16 is its own error severity.
             ScriptOutcome BeforeFirstBatch(string text)
@@ -623,7 +812,27 @@ public sealed class RunEngine : IAsyncDisposable
 
             await using (session.ConfigureAwait(false))
             {
-                return await session.RunAsync(source, sink).ConfigureAwait(false);
+                lock (_gate)
+                {
+                    if (flight.Forced.Task.IsCompleted)
+                    {
+                        return new ScriptOutcome.ConnectionLost(); // forced while the session opened: run nothing
+                    }
+
+                    flight.Session = session;
+                }
+
+                try
+                {
+                    return await session.RunAsync(source, sink).ConfigureAwait(false);
+                }
+                finally
+                {
+                    lock (_gate)
+                    {
+                        flight.Session = null; // no Abort after the dispose
+                    }
+                }
             }
         }
 
@@ -641,12 +850,34 @@ public sealed class RunEngine : IAsyncDisposable
         }
     }
 
+    /// <summary>One Script in flight. The fields change under the gate of its controller.</summary>
+    private sealed class Flight
+    {
+        public TaskCompletionSource Forced { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>The open session while it runs the Script. Null before the open and after the run.</summary>
+        public IExecutorSession? Session { get; set; }
+    }
+
     private sealed class MessageSink : IMessageSink
     {
         private readonly Lock _lock = new();
 
-        /// <summary>In arrival order. Rows is null for a message.</summary>
-        public List<(ScriptMessage Message, long? Rows)> Entries { get; } = [];
+        private readonly List<(ScriptMessage Message, long? Rows)> _entries = [];
+
+        /// <summary>
+        /// A copy, in arrival order. Rows is null for a message. After a Force stop the session can still add entries.
+        /// </summary>
+        public List<(ScriptMessage Message, long? Rows)> Entries
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return [.. _entries];
+                }
+            }
+        }
 
         public long? Rows { get; private set; }
 
@@ -654,7 +885,7 @@ public sealed class RunEngine : IAsyncDisposable
         {
             lock (_lock)
             {
-                Entries.Add((message, null));
+                _entries.Add((message, null));
             }
         }
 
@@ -662,7 +893,7 @@ public sealed class RunEngine : IAsyncDisposable
         {
             lock (_lock)
             {
-                Entries.Add((new ScriptMessage(batch, 0, 0, 0, ""), count));
+                _entries.Add((new ScriptMessage(batch, 0, 0, 0, ""), count));
                 Rows = (Rows ?? 0) + count;
             }
         }
