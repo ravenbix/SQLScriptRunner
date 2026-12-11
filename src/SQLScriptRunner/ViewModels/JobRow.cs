@@ -72,6 +72,13 @@ public sealed partial class JobRow(Job job) : ObservableObject
 
     public int Version { get; private set; }
 
+    /// <summary>A Run ended while the Run view of the Job was not in view. In memory only.</summary>
+    public bool IsUnseen
+    {
+        get;
+        internal set => SetProperty(ref field, value);
+    }
+
     /// <summary>The Scripts of the Script list: <see cref="Scripts"/> with the filter of the counters that are on.</summary>
     public IReadOnlyList<ScriptRow>? Listed { get; private set; }
 

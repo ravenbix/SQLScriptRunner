@@ -76,6 +76,9 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>The keystore for the password of a SQL Server login. The UI tests set a fake.</summary>
     public IKeystore Keystore { get; set; } = new OsKeystore();
 
+    /// <summary>The sound at the end of each Active Run. The UI tests set a fake.</summary>
+    public ICompletionSound Sound { get; set; } = new CompletionSound();
+
     /// <summary>The Connections view of the open Workspace.</summary>
     [ObservableProperty]
     public partial ConnectionsViewModel? Connections { get; private set; }
@@ -83,6 +86,12 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>The Jobs view of the open Workspace.</summary>
     [ObservableProperty]
     public partial JobsViewModel? Jobs { get; private set; }
+
+    /// <summary>The Jobs view is the view of the window (not Connections or Settings).</summary>
+    [ObservableProperty]
+    public partial bool IsJobsViewOpen { get; set; } = true;
+
+    partial void OnIsJobsViewOpenChanged(bool value) => Jobs?.Seen();
 
     /// <summary>Asks the window for the Jobs view (true) or the Connections view (false).</summary>
     public event Action<bool>? ViewRequested;
