@@ -72,6 +72,29 @@ public sealed partial class JobRow(Job job) : ObservableObject
 
     public int Version { get; private set; }
 
+    /// <summary>The path of each Script, for the tooltip of the Run map.</summary>
+    public string[]? Paths { get; private set; }
+
+    /// <summary>The selected Script of the Script list and the Run map, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedIndex))]
+    public partial ScriptRow? SelectedScript { get; set; }
+
+    /// <summary>The index of the selected Script in Script order, or -1. A set from a click on the Run map selects that Script,
+    /// and clears the filter when the filter hides it.</summary>
+    public int SelectedIndex
+    {
+        get => (SelectedScript?.Ordinal ?? 0) - 1;
+        set
+        {
+            if (Scripts is null || value < 0 || value >= Scripts.Count)
+                return;
+            if (IsFiltered && !_filter[(int)Scripts[value].State])
+                ShowAll();
+            SelectedScript = Scripts[value];
+        }
+    }
+
     /// <summary>The Scripts of the Script list: <see cref="Scripts"/> with the filter of the counters that are on.</summary>
     public IReadOnlyList<ScriptRow>? Listed { get; private set; }
 
@@ -184,6 +207,8 @@ public sealed partial class JobRow(Job job) : ObservableObject
         _counts[(int)ScriptState.Pending] = scripts.Count;
         Scripts = [.. scripts.Select((script, i) => new ScriptRow(script.Path, i + 1))];
         States = new ScriptState[scripts.Count];
+        Paths = [.. scripts.Select(script => script.Path)];
+        SelectedScript = null;
         Refilter();
     }
 
@@ -239,6 +264,8 @@ public sealed partial class JobRow(Job job) : ObservableObject
         _endedAt = run?.EndedAt ?? _startedAt;
         Scripts = null;
         States = null;
+        Paths = null;
+        SelectedScript = null; // the Script rows are new
         if (ended && HasFailures)
             _filter = Mask(2);
         if (scripts is not null)
@@ -258,6 +285,7 @@ public sealed partial class JobRow(Job job) : ObservableObject
             }),
         ];
         States = [.. scripts.Select(script => script.State)];
+        Paths = [.. scripts.Select(script => script.Path)];
         Refilter();
     }
 
@@ -328,7 +356,7 @@ public sealed partial class JobRow(Job job) : ObservableObject
     [
         .. ((string[])
         [
-            nameof(Job), nameof(DisplayWarning), nameof(HasRuns), nameof(IsActive), nameof(Scripts), nameof(States), nameof(Version), nameof(Total),
+            nameof(Job), nameof(DisplayWarning), nameof(HasRuns), nameof(IsActive), nameof(Scripts), nameof(States), nameof(Paths), nameof(Version), nameof(Total),
             nameof(Succeeded), nameof(Running), nameof(FailedOrInterrupted), nameof(Pending), nameof(ResolvedOrSkipped),
             nameof(HasFailures), nameof(IsRunning), nameof(IsUnfinished), nameof(IsCompleted), nameof(StateText),
             nameof(StateLine), nameof(Elapsed), nameof(Listed), nameof(SucceededOn), nameof(RunningOn),
