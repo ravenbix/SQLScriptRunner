@@ -44,14 +44,17 @@ public static class Validate
     /// <summary>
     /// The local phase: discovery, the size check, the decode and the Splitter scans. It uses no connection and executes nothing.
     /// <paramref name="progress"/> gets the number of the Script in work and the Script count, on the thread of the caller.
+    /// <paramref name="only"/>: for a Resume and a rerun-failed-only, the relative paths of the Scripts that will run. Null checks
+    /// the full script folder.
     /// </summary>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
-    public static ValidateReport Local(Job job, Action<int, int>? progress = null, CancellationToken cancel = default)
+    public static ValidateReport Local(
+        Job job, Action<int, int>? progress = null, CancellationToken cancel = default, IReadOnlyList<string>? only = null)
     {
         ScriptDiscoveryResult discovery;
         try
         {
-            discovery = ScriptDiscovery.Discover(job.ScriptFolder);
+            discovery = Find(job, only);
         }
         catch (DirectoryNotFoundException)
         {
@@ -111,16 +114,18 @@ public static class Validate
     /// <summary>
     /// The server phase: the server checks the syntax of each Batch, one time also for <c>GO n</c>, on the connection of
     /// <paramref name="session"/>. Nothing executes. It skips each Script with an error in <paramref name="local"/>.
-    /// The result is <paramref name="local"/> with no change when the connection fails or drops.
+    /// The result is <paramref name="local"/> with no change when the connection fails or drops. <paramref name="only"/> is the
+    /// scope of <see cref="Local"/>.
     /// </summary>
     /// <exception cref="OperationCanceledException">The token was cancelled. The cancel closes the connection.</exception>
     public static async Task<ValidateReport> ServerAsync(
-        Job job, ValidateReport local, IExecutorSession session, Action<int, int>? progress = null, CancellationToken cancel = default)
+        Job job, ValidateReport local, IExecutorSession session, Action<int, int>? progress = null, CancellationToken cancel = default,
+        IReadOnlyList<string>? only = null)
     {
         ScriptDiscoveryResult discovery;
         try
         {
-            discovery = ScriptDiscovery.Discover(job.ScriptFolder);
+            discovery = Find(job, only);
         }
         catch (DirectoryNotFoundException)
         {
@@ -212,6 +217,12 @@ public static class Validate
             SyntaxChecked = true,
         };
     }
+
+    // A Resume does no discovery: it reads the stored paths in the script folder, as the Run engine does.
+    private static ScriptDiscoveryResult Find(Job job, IReadOnlyList<string>? only) =>
+        only is null ? ScriptDiscovery.Discover(job.ScriptFolder)
+        : Directory.Exists(job.ScriptFolder) ? new([.. only.Select(path => new DiscoveredScript(path, Path.Combine(job.ScriptFolder, path)))], [], [])
+        : throw new DirectoryNotFoundException();
 
     // Error 911 has the name in single quotation marks. Error 916 has the login, then the name, in double quotation marks.
     // shortcut: a name that contains the quotation mark, or a server message in a different form, gives a wrong name or "?".

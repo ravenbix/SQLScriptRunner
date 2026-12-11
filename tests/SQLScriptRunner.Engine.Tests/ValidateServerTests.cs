@@ -82,6 +82,24 @@ public sealed class ValidateServerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Resume_sends_only_the_Scripts_that_will_run_to_the_server()
+    {
+        Add("1.sql", "SELECT 1;");
+        Add("2.sql", "SELECT 2;");
+        Add("3.sql", "SELECT 3;");
+        string[] only = ["3.sql", "2.sql"];
+        var local = Validate.Local(Job, cancel: TestContext.Current.CancellationToken, only: only);
+        ServerGives("SELECT 2", new ServerError(102, 15, 1, "Incorrect syntax."));
+        await using var session = await _executor.OpenAsync(new RunTarget(1, "server", "db", null));
+
+        var report = await Validate.ServerAsync(Job, local, session, null, TestContext.Current.CancellationToken, only);
+
+        Assert.Equal(["SELECT 3;", "SELECT 2;"], _executor.Checked.Where(batch => !batch.StartsWith("SET ", StringComparison.Ordinal)));
+        Assert.Equal(["Error|2.sql:1|1|102|Incorrect syntax."], Lines(report));
+        Assert.Equal(2, report.ScriptsChecked);
+    }
+
+    [Fact]
     public async Task A_Script_that_got_a_local_error_after_the_local_phase_does_not_go_to_the_server()
     {
         Add("1.sql", "SELECT 1;");

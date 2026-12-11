@@ -153,4 +153,26 @@ public sealed class ValidateTests : IDisposable
 
         Assert.Equal([(1, 3), (2, 3)], seen);
     }
+
+    [Fact]
+    public void A_Resume_checks_only_the_Scripts_that_will_run_with_the_current_size_limit_and_a_missing_file_is_an_error()
+    {
+        Add("done.sql", "GO;");
+        Add("added.sql", "GO;");
+        Add("large.sql", "SELECT 1;\n" + new string(' ', 1024 * 1024));
+        Add("warn.sql", "SELECT $(Name);");
+        var gone = Path.Combine(_folder.FullName, "gone.sql");
+
+        var report = Validate.Local(
+            Job with { FileSizeLimitMb = 1 }, cancel: TestContext.Current.CancellationToken, only: ["large.sql", "gone.sql", "warn.sql"]);
+
+        Assert.Equal(
+            [
+                "Error|large.sql|The file is larger than the file size limit of the Job (1 MB)",
+                "Error|gone.sql|Not readable: Could not find file '" + gone + "'.",
+                "Warning|warn.sql:1|Script contains $(Name); v1 does not substitute variables",
+            ],
+            Lines(report));
+        Assert.Equal(3, report.ScriptsChecked);
+    }
 }
