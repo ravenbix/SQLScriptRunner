@@ -201,4 +201,157 @@ public class SplitterTests
         Assert.Equal("SELECT 1", result.Batches[0].Text);
         Assert.Equal(new Batch("SELECT 2", 6, 1), result.Batches[^1]);
     }
+
+    [Theory]
+    [InlineData(":r file.sql")]
+    [InlineData(":setvar Name value")]
+    [InlineData(":connect server")]
+    [InlineData(":on error exit")]
+    [InlineData(":out file.txt")]
+    [InlineData(":error file.txt")]
+    [InlineData(":perftrace file.txt")]
+    [InlineData(":quit")]
+    [InlineData(":exit")]
+    [InlineData(":exit(SELECT 1)")]
+    [InlineData(":ed")]
+    [InlineData(":list")]
+    [InlineData(":listvar")]
+    [InlineData(":reset")]
+    [InlineData(":xml on")]
+    [InlineData(":help")]
+    [InlineData(":serverlist")]
+    [InlineData("!!dir")]
+    [InlineData("!! dir")]
+    [InlineData("  \t:R file.sql")]
+    [InlineData(":SETVAR Name 'it /* [")]
+    public void A_SQLCMD_command_line_gives_an_error_finding_with_its_line(string line)
+    {
+        var result = Splitter.Split($"SELECT 1\n{line}\nSELECT 2");
+
+        var finding = Assert.Single(result.Findings);
+        Assert.Equal((FindingKind.SqlcmdCommand, 2, false), (finding.Kind, finding.Line, finding.IsWarning));
+        Assert.NotEmpty(finding.Message);
+    }
+
+    [Theory]
+    [InlineData("SELECT '\n:r file.sql\n'")]
+    [InlineData("SELECT [\n!!dir\n]")]
+    [InlineData("/*\n:r file.sql\n*/ SELECT 1")]
+    [InlineData("-- :r file.sql")]
+    [InlineData("/* note */ :r file.sql")]
+    [InlineData("SELECT 1 :r file.sql")]
+    [InlineData(":rx file.sql")]
+    [InlineData(":other")]
+    [InlineData("SELECT *\nFROM\n::fn_helpcollations()")]
+    [InlineData("SELECT 1\n! !dir")]
+    public void A_line_that_is_not_a_SQLCMD_command_line_gives_no_finding(string script)
+    {
+        Assert.Empty(Splitter.Split(script).Findings);
+    }
+
+    [Theory]
+    [InlineData("SELECT 'a\nb")]
+    [InlineData("SELECT 'it''s")]
+    [InlineData("SELECT [a\nb")]
+    [InlineData("SELECT [a]]")]
+    [InlineData("SELECT \"a\nb")]
+    [InlineData("/* a\nb")]
+    [InlineData("/* /* a */\n")]
+    [InlineData("GO /* a")]
+    public void A_construct_still_open_at_the_end_gives_an_error_finding_with_its_start_line(string open)
+    {
+        var result = Splitter.Split($"SELECT 1\n{open}");
+
+        var finding = Assert.Single(result.Findings);
+        Assert.Equal((FindingKind.OpenConstruct, 2, false), (finding.Kind, finding.Line, finding.IsWarning));
+        Assert.NotEmpty(finding.Message);
+    }
+
+    [Fact]
+    public void A_block_comment_that_starts_on_a_GO_line_and_never_ends_gives_two_findings()
+    {
+        var result = Splitter.Split("SELECT 1\nGO /* a\nb");
+
+        Assert.Equal(
+            [(FindingKind.BlockCommentOnGoLine, 2), (FindingKind.OpenConstruct, 2)],
+            result.Findings.Select(finding => (finding.Kind, finding.Line)));
+    }
+
+    [Theory]
+    [InlineData("SET PARSEONLY ON")]
+    [InlineData("set parseonly off")]
+    [InlineData("SET PARSEONLY;")]
+    [InlineData("SET/**/PARSEONLY ON")]
+    [InlineData("SET QUOTED_IDENTIFIER,PARSEONLY ON")]
+    public void A_PARSEONLY_token_gives_an_error_finding_with_its_line(string statement)
+    {
+        var result = Splitter.Split($"SELECT 1\n{statement}");
+
+        var finding = Assert.Single(result.Findings);
+        Assert.Equal((FindingKind.ParseOnly, 2, false), (finding.Kind, finding.Line, finding.IsWarning));
+        Assert.Equal("SET PARSEONLY is not permitted in a Script", finding.Message);
+    }
+
+    [Fact]
+    public void Each_PARSEONLY_token_gives_one_finding()
+    {
+        var result = Splitter.Split("SET PARSEONLY ON\nGO\nSET\nPARSEONLY OFF");
+
+        Assert.Equal([1, 4], result.Findings.Select(finding => finding.Line));
+    }
+
+    [Theory]
+    [InlineData("SELECT 'SET PARSEONLY ON'")]
+    [InlineData("SELECT [PARSEONLY]")]
+    [InlineData("SELECT \"PARSEONLY\"")]
+    [InlineData("-- SET PARSEONLY ON")]
+    [InlineData("/* SET PARSEONLY ON */ SELECT 1")]
+    [InlineData("SELECT PARSEONLY2")]
+    [InlineData("SELECT MYPARSEONLY")]
+    [InlineData("SELECT PARSEONLY_X")]
+    [InlineData("SELECT @PARSEONLY")]
+    [InlineData("SELECT #PARSEONLY")]
+    [InlineData("SELECT PARSEONLY$")]
+    public void PARSEONLY_that_is_not_a_token_in_code_gives_no_finding(string script)
+    {
+        Assert.Empty(Splitter.Split(script).Findings);
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM $(Name)")]
+    [InlineData("SELECT '$(Name)'")]
+    [InlineData("SELECT [$(Name)]")]
+    [InlineData("SELECT \"$(Name)\"")]
+    [InlineData("SELECT Table$(Name)")]
+    [InlineData("SELECT $($(Name))")]
+    public void A_variable_outside_a_comment_gives_a_warning_finding_and_stays_in_the_Batch(string statement)
+    {
+        var result = Splitter.Split($"SELECT 1\n{statement}");
+
+        var finding = Assert.Single(result.Findings);
+        Assert.Equal((FindingKind.Variable, 2, true), (finding.Kind, finding.Line, finding.IsWarning));
+        Assert.Equal("Script contains $(Name); v1 does not substitute variables", finding.Message);
+        Assert.Equal([$"SELECT 1\n{statement}"], result.Batches.Select(batch => batch.Text));
+    }
+
+    [Fact]
+    public void A_Script_gets_one_variable_finding_with_the_first_line()
+    {
+        var result = Splitter.Split("SELECT 1\nGO\nSELECT $(A)\nGO\nSELECT $(B)");
+
+        Assert.Equal([3], result.Findings.Select(finding => finding.Line));
+    }
+
+    [Theory]
+    [InlineData("-- $(Name)")]
+    [InlineData("/* $(Name) */ SELECT 1")]
+    [InlineData("SELECT $Name")]
+    [InlineData("SELECT $()")]
+    [InlineData("SELECT $(a b)")]
+    [InlineData("SELECT $(Name")]
+    [InlineData("SELECT $ (Name)")]
+    public void Text_that_is_not_a_variable_outside_a_comment_gives_no_finding(string script)
+    {
+        Assert.Empty(Splitter.Split(script).Findings);
+    }
 }

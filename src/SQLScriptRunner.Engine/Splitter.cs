@@ -31,6 +31,12 @@ public static class Splitter
 {
     private enum State { Code, String, BracketIdentifier, QuotedIdentifier, LineComment, BlockComment }
 
+    private static readonly HashSet<string> SqlcmdCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "r", "setvar", "connect", "on", "out", "error", "perftrace", "quit", "exit", "ed", "list", "listvar",
+        "reset", "xml", "help", "serverlist",
+    };
+
     /// <summary>Splits the decoded text of a Script into Batches. Lines count by LF only, as on the server.</summary>
     public static SplitResult Split(string text)
     {
@@ -38,6 +44,8 @@ public static class Splitter
         var findings = new List<Finding>();
         var state = State.Code;
         var depth = 0;
+        var openLine = 0;
+        var variableFound = false;
         var line = 1;
         var batchStart = 0;
         var batchLine = 1;
@@ -70,18 +78,43 @@ public static class Splitter
                     i = end;
                     continue;
                 }
+
+                if (IsSqlcmdCommand(first))
+                {
+                    findings.Add(new Finding(FindingKind.SqlcmdCommand, line, "SQLCMD command lines are not permitted in a Script"));
+                    hasContent = true;
+                    i = LineEnd(first);
+                    continue;
+                }
+            }
+
+            if (!variableFound && state is not (State.LineComment or State.BlockComment) && IsVariable(i))
+            {
+                variableFound = true;
+                findings.Add(new Finding(FindingKind.Variable, line, "Script contains $(Name); v1 does not substitute variables"));
             }
 
             switch (state)
             {
                 case State.Code:
                     if (At(i, "--")) { state = State.LineComment; i += 2; }
-                    else if (At(i, "/*")) { state = State.BlockComment; depth = 1; i += 2; }
+                    else if (At(i, "/*")) { state = State.BlockComment; depth = 1; openLine = line; i += 2; }
+                    else if (IsWordStart(c))
+                    {
+                        var wordEnd = i + 1;
+                        while (wordEnd < text.Length && (IsWordStart(text[wordEnd]) || char.IsDigit(text[wordEnd]) || text[wordEnd] == '$') && !IsVariable(wordEnd))
+                            wordEnd++;
+                        if (text.AsSpan(i, wordEnd - i).Equals("PARSEONLY", StringComparison.OrdinalIgnoreCase))
+                            findings.Add(new Finding(FindingKind.ParseOnly, line, "SET PARSEONLY is not permitted in a Script"));
+                        hasContent = true;
+                        i = wordEnd;
+                    }
                     else
                     {
                         if (c == '\'') state = State.String;
                         else if (c == '[') state = State.BracketIdentifier;
                         else if (c == '"') state = State.QuotedIdentifier;
+                        if (state != State.Code) openLine = line;
                         if (!char.IsWhiteSpace(c)) hasContent = true;
                         i++;
                     }
@@ -111,8 +144,40 @@ public static class Splitter
             }
         }
 
+        if (state is not (State.Code or State.LineComment))
+        {
+            var construct = state switch
+            {
+                State.String => "string",
+                State.BracketIdentifier => "bracketed identifier",
+                State.QuotedIdentifier => "quoted identifier",
+                _ => "block comment",
+            };
+            findings.Add(new Finding(FindingKind.OpenConstruct, openLine, $"A {construct} that starts on this line is still open at the end of the file"));
+        }
+
         EndBatch(text.Length, 1);
         return new SplitResult(batches, findings);
+
+        static bool IsWordStart(char value) => char.IsLetter(value) || value is '_' or '@' or '#';
+
+        // $(Name): the name has no white space, no quote and no closing parenthesis.
+        bool IsVariable(int index)
+        {
+            if (!At(index, "$(")) return false;
+            var end = index + 2;
+            while (end < text.Length && !char.IsWhiteSpace(text[end]) && text[end] is not ('\'' or '"' or ')')) end++;
+            return end > index + 2 && end < text.Length && text[end] == ')';
+        }
+
+        bool IsSqlcmdCommand(int index)
+        {
+            if (At(index, "!!")) return true;
+            if (index == text.Length || text[index] != ':') return false;
+            var end = index + 1;
+            while (end < text.Length && char.IsAsciiLetter(text[end])) end++;
+            return SqlcmdCommands.Contains(text[(index + 1)..end]);
+        }
 
         bool At(int index, string token) => string.CompareOrdinal(text, index, token, 0, token.Length) == 0;
 
@@ -162,6 +227,7 @@ public static class Splitter
                             findings.Add(new Finding(FindingKind.BlockCommentOnGoLine, line, "A block comment starts on a GO line and ends on a later line"));
                         state = State.BlockComment;
                         depth = commentDepth;
+                        openLine = line;
                         break;
                     }
                     continue;
