@@ -79,8 +79,9 @@ public partial class MainWindow : Window
             if (open)
             {
                 UpdateLayout();
-                Dialog.GetVisualDescendants().OfType<InputElement>()
-                    .FirstOrDefault(c => c.Focusable && c.IsEffectivelyEnabled && c.IsEffectivelyVisible)?.Focus();
+                // A dialog with a new view (not the first dialog) gets its view after this handler: try again then.
+                if (!FocusDialog())
+                    Dispatcher.UIThread.Post(() => FocusDialog());
             }
             else
             {
@@ -89,6 +90,10 @@ public partial class MainWindow : Window
             }
         };
     }
+
+    private bool FocusDialog() =>
+        DialogHost.Content is not null && Dialog.GetVisualDescendants().OfType<InputElement>()
+            .FirstOrDefault(c => c.Focusable && c.IsEffectivelyEnabled && c.IsEffectivelyVisible)?.Focus() == true;
 
     private void ApplyTheme() => Application.Current!.RequestedThemeVariant = (DataContext as MainViewModel)?.Theme switch
     {
