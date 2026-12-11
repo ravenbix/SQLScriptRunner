@@ -80,7 +80,11 @@
                         </Grid>
                         <Grid ColumnDefinitions="160,*" IsVisible="{Binding HasPassword}">
                             <TextBlock Classes="label" Text="Password status" />
-                            <TextBlock Name="PasswordStatus" Grid.Column="1" Text="Not saved" Margin="0,7,0,0" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+                                <TextBlock Name="PasswordStatus" Text="{Binding PasswordStatus}" Margin="0,7,0,0" />
+                                <Button Name="ForgetCommand" Content="Forget" Command="{Binding ForgetCommand}"
+                                        ToolTip.Tip="Remove the saved password from the keystore" />
+                            </StackPanel>
                         </Grid>
                         <Grid ColumnDefinitions="160,*">
                             <TextBlock Classes="label" Text="Database" />

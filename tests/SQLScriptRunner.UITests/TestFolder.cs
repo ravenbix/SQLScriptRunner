@@ -27,7 +27,7 @@ internal sealed class TestFolder : IDisposable
     {
         var window = new MainWindow
         {
-            DataContext = new MainViewModel(AppStatePath, argument, open, probe),
+            DataContext = new MainViewModel(AppStatePath, argument, open, probe) { Keystore = new FakeKeystore() },
             PickWorkspaceFile = _ => Task.FromResult(picked),
         };
         _windows.Add(window);
