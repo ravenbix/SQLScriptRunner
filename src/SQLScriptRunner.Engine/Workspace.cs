@@ -117,9 +117,9 @@ public sealed class Workspace : IDisposable
 
     public Guid Id { get; }
 
-    public int DefaultParallelism { get; }
+    public int DefaultParallelism { get; private set; }
 
-    public int HistoryRunCount { get; }
+    public int HistoryRunCount { get; private set; }
 
     /// <summary>The Upgrade backup that this open made, or null when the open did no upgrade.</summary>
     public string? UpgradeBackupPath { get; }
@@ -139,6 +139,19 @@ public sealed class Workspace : IDisposable
 
     internal static Workspace Open(string path, IReadOnlyList<string> migrations, TimeProvider time) =>
         new(path, create: false, migrations, time);
+
+    /// <summary>Stores the Workspace settings. Deletes no Run: the prune occurs at the start of the next Run of each Job.</summary>
+    public void SaveSettings(int defaultParallelism, int historyRunCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(defaultParallelism, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(historyRunCount, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(historyRunCount, 1000);
+        Execute(string.Create(
+            CultureInfo.InvariantCulture,
+            $"UPDATE workspace_setting SET default_parallelism = {defaultParallelism}, history_run_count = {historyRunCount}"));
+        DefaultParallelism = defaultParallelism;
+        HistoryRunCount = historyRunCount;
+    }
 
     /// <summary>A clean close: SQLite merges the -wal file into the Workspace, and the lock file goes.</summary>
     public void Dispose()
