@@ -225,6 +225,8 @@ public sealed class MainWindowTests : IDisposable
     [InlineData("Dark", "Marked", "#5a6672")]
     [InlineData("Light", "TopBar", "#15171c")]
     [InlineData("Dark", "TopBar", "#15171c")]
+    [InlineData("Light", "DisplayWarning", "#7d1827")] // no gradient (owner decision of 2026-12-11)
+    [InlineData("Dark", "DisplayWarning", "#7d1827")]
     public void The_themes_use_the_reference_values(string theme, string key, string colour)
     {
         var window = OpenShell();
