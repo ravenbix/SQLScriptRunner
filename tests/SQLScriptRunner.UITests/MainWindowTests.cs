@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -200,22 +201,24 @@ public class MainWindowTests
     [AvaloniaTheory]
     [InlineData(false, true)]
     [InlineData(true, false)]
-    public void The_spinner_does_not_turn_when_the_OS_asks_for_reduced_motion(bool reducedMotion, bool turns)
+    public async Task The_spinner_does_not_turn_when_the_OS_asks_for_reduced_motion(bool reducedMotion, bool turns)
     {
         var window = OpenShell();
         window.Classes.Set("reduced-motion", reducedMotion);
         var spinner = window.FindControl<Arc>("Spinner")!;
         Assert.True(spinner.IsEffectivelyVisible);
 
-        var transforms = Enumerable.Range(0, 5).Select(_ =>
+        // Task.Delay gives the UI thread back, so that the dispatcher timers of the animation clock fire.
+        var transforms = new HashSet<Matrix>();
+        for (var i = 0; i < 5; i++)
         {
-            System.Threading.Thread.Sleep(30);
+            await Task.Delay(30);
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
-            return spinner.RenderTransform?.Value ?? Matrix.Identity;
-        }).Distinct().Count();
+            transforms.Add(spinner.RenderTransform?.Value ?? Matrix.Identity);
+        }
 
-        Assert.Equal(turns, transforms > 1);
+        Assert.Equal(turns, transforms.Count > 1);
     }
 
     [AvaloniaTheory]
