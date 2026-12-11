@@ -38,6 +38,37 @@
                 </ItemsControl>
             </StackPanel>
         </DataTemplate>
+        <DataTemplate DataType="vm:ExportDialog">
+            <StackPanel Spacing="8" MinWidth="360">
+                <TextBlock Text="Export to a file" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Classes="quiet" TextWrapping="Wrap"
+                           Text="Select the Jobs and the Connections for the Export file. The Export file always includes the Connection of each selected Job. It contains no password and no Run history." />
+                <TextBlock Classes="quiet" Text="Jobs" />
+                <ScrollViewer MaxHeight="150">
+                    <ItemsControl ItemsSource="{Binding Jobs}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:ExportItem">
+                                <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <TextBlock Classes="quiet" Text="Connections" />
+                <ScrollViewer MaxHeight="150">
+                    <ItemsControl ItemsSource="{Binding Connections}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:ExportItem">
+                                <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,8,0,0">
+                    <Button Content="Cancel" IsCancel="True" Click="CloseDialogClick" />
+                    <Button Classes="accent" Content="Export" IsEnabled="{Binding CanExport}" Click="ExportClick" />
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
     </Window.DataTemplates>
 
     <Window.Styles>
@@ -382,9 +413,9 @@
 
                                 <!-- shortcut: Stop and Force stop are available for each Job that has a Run, and they stop nothing.
                                      The ticket for Stop and Force stop (#55) gives the commands and the rules of section 12.4. -->
-                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Height="32" Margin="6,14,6,8">
-                                    <Button Name="ValidateCommand" Content="Validate" IsEnabled="{Binding !Jobs.HasActiveRun}"
-                                            ToolTip.Tip="Check all Scripts of this Job. Executes nothing. Not available while this Job has an Active Run." />
+                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Height="32" Margin="6,14,6,12">
+                                    <Button Name="ValidateCommand" Content="Validate" Command="{Binding Jobs.OpenValidateCommand}"
+                                            ToolTip.Tip="{Binding Jobs.ValidateTip}" />
                                     <Button Name="RunCommand" Classes="accent" Content="Run" Padding="22,0"
                                             Command="{Binding Jobs.RunCommand}" ToolTip.Tip="{Binding Jobs.RunTip}" />
                                     <Button Name="StopCommand" Content="Stop" IsEnabled="{Binding Jobs.HasRuns}"
@@ -394,9 +425,17 @@
                                             ToolTip.Tip="Cancel the Scripts in flight immediately. They become Interrupted." />
                                 </StackPanel>
 
-                                <!-- The settings of the Job: order, parallelism, failure mode -->
-                                <TextBlock Name="JobSettings" DockPanel.Dock="Top" Classes="quiet" Height="18" Margin="8,0,8,8"
-                                           Text="{Binding Jobs.SettingsLine}" TextTrimming="CharacterEllipsis" />
+                                <!-- The status line of Validate when there is one. If not, the settings of the Job: order, parallelism,
+                                     failure mode. The height is fixed, so that the content below does not move. -->
+                                <Panel DockPanel.Dock="Top" Height="22" Margin="8,0,8,4">
+                                    <Button Name="ValidateStatus" Classes="link" Content="{Binding Jobs.ValidateStatus}"
+                                            Command="{Binding Jobs.ShowValidateResultCommand}"
+                                            IsVisible="{Binding Jobs.ValidateStatus, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                            ToolTip.Tip="Open the result of Validate again" />
+                                    <TextBlock Name="JobSettings" Classes="quiet" Height="18" VerticalAlignment="Center"
+                                               Text="{Binding Jobs.SettingsLine}" TextTrimming="CharacterEllipsis"
+                                               IsVisible="{Binding Jobs.ValidateStatus, Converter={x:Static ObjectConverters.IsNull}}" />
+                                </Panel>
 
                                 <TextBlock Name="NoRuns" DockPanel.Dock="Top" Classes="quiet" Margin="8,0"
                                            Text="This Job has no Runs. Select Run to start the first one."
@@ -535,11 +574,18 @@
                                           AutomationProperties.Name="Theme" />
                                 <TextBlock Classes="quiet" FontSize="12" Text="Stored on this computer" />
 
-                                <TextBlock Classes="quiet" Text="Workspace" Margin="0,12,0,0" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Name="OpenDifferentWorkspaceCommand" Content="Open a different Workspace" Click="OpenWorkspaceClick" />
-                                    <Button Name="NewWorkspaceFromSettingsCommand" Content="New Workspace" Click="NewWorkspaceClick" />
-                                </StackPanel>
+                                <!-- Two groups in one row, so that the whole form is in view at the minimum window size -->
+                                <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,12,0,0">
+                                    <TextBlock Classes="quiet" Text="Jobs and Connections" Margin="0,0,0,6" />
+                                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,0,24,0">
+                                        <Button Name="ExportCommand" Content="Export to a file" Command="{Binding OpenExportCommand}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Classes="quiet" Text="Workspace" Margin="0,0,0,6" />
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                        <Button Name="OpenDifferentWorkspaceCommand" Content="Open a different Workspace" Click="OpenWorkspaceClick" />
+                                        <Button Name="NewWorkspaceFromSettingsCommand" Content="New Workspace" Click="NewWorkspaceClick" />
+                                    </StackPanel>
+                                </Grid>
                             </StackPanel>
                         </Border>
                     </ScrollViewer>

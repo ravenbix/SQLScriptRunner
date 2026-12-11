@@ -17,22 +17,14 @@ public partial class PreRunView : UserControl
     {
         base.OnDataContextChanged(e);
         if (DataContext is PreRunViewModel summary)
-        {
             summary.PropertyChanged += MoveFocus;
-            if (summary.Prompt is { } prompt)
-                prompt.PropertyChanged += MoveFocus;
-        }
     }
 
-    // The control that has the focus goes away at each step of the sign-in. Keep the focus in the dialog:
-    // the field, Retry after a failure, or Start Run after the sign-in.
+    // The prompt that has the focus goes away after the sign-in. Keep the focus in the dialog: Start Run, or Retry after a failure.
     private void MoveFocus(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(PasswordPromptViewModel.Error) or nameof(PasswordPromptViewModel.IsConnecting)
-            or nameof(PreRunViewModel.IsSignedIn) or nameof(PreRunViewModel.SignInError)))
-        {
+        if (e.PropertyName is not (nameof(PreRunViewModel.IsSignedIn) or nameof(PreRunViewModel.CanRetry)))
             return;
-        }
 
         Dispatcher.UIThread.Post(() =>
         {
@@ -41,10 +33,8 @@ public partial class PreRunView : UserControl
                 return;
             if (summary.IsSignedIn)
                 PreRunStart.Focus();
-            else if (summary.SignInError is not null)
+            else if (summary.CanRetry)
                 PreRunSignInRetry.Focus();
-            else if (summary.Prompt is { IsConnecting: false } prompt)
-                (prompt.HasError ? (Control)PreRunRetry : PreRunPassword).Focus();
         });
     }
 }

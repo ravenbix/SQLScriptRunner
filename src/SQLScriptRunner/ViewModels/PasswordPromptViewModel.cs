@@ -15,8 +15,24 @@ public static class SignInPrompt
     /// <summary>
     /// Does <paramref name="work"/> with the sign-in of the Connection, off the UI thread. SQL Server login: the prompt
     /// asks for the password first, and shows a failure with Retry and Cancel. The other modes have no prompt.
+    /// A password that the user saved in the keystore connects with no prompt.
     /// </summary>
-    public static async Task<SignInResult> RunAsync(MainViewModel main, Connection connection, Func<string?, Task> work)
+    public static Task<SignInResult> RunAsync(MainViewModel main, Connection connection, Func<string?, Task> work) =>
+        RunAsync(main, connection, work, prompt => main.Dialog = prompt, prompt =>
+        {
+            if (main.Dialog == prompt)
+                main.Dialog = null;
+            if (prompt.SaveError is { } error)
+                main.Dialog = new MessageDialog("The password was not saved", error, [main.Button("Close", isCancel: true)]);
+        });
+
+    /// <summary>
+    /// The same sign-in for a prompt that is not a dialog of its own: the caller shows and hides the prompt, and shows its
+    /// <see cref="PasswordPromptViewModel.SaveError"/>.
+    /// </summary>
+    public static async Task<SignInResult> RunAsync(
+        MainViewModel main, Connection connection, Func<string?, Task> work, Action<PasswordPromptViewModel> show,
+        Action<PasswordPromptViewModel> hide)
     {
         if (connection.AuthMode != AuthMode.Sql)
         {
@@ -31,17 +47,47 @@ public static class SignInPrompt
             }
         }
 
-        var prompt = new PasswordPromptViewModel(connection.Login ?? "", work);
-        main.Dialog = prompt;
+        // The key needs a saved Connection.
+        var workspace = connection.Id == 0 ? null : main.Workspace;
+        var key = workspace?.KeystoreKey(connection.Id);
+        var prompt = new PasswordPromptViewModel(connection.Login ?? "", work, main.Keystore, key is null ? null : async password =>
+        {
+            await main.Keystore.SaveAsync(key, password);
+            main.InWorkspace(w => w.SetUseKeystore(connection.Id, true));
+        });
+        if (key is not null && main.InWorkspace(w => w.UsesKeystore(connection.Id)))
+        {
+            try
+            {
+                var password = await main.Keystore.ReadAsync(key);
+                try
+                {
+                    await Task.Run(() => work(password));
+                    return new(true, null);
+                }
+                catch (Exception e)
+                {
+                    prompt.ShowFailedSavedPassword(e.Message);
+                }
+            }
+            catch (Exception e)
+            {
+                // The saved entry stays.
+                prompt.Notice = $"The saved password was not read. {e.Message} Type the password.";
+            }
+        }
+
+        show(prompt);
         var result = await prompt.Result;
-        if (main.Dialog == prompt)
-            main.Dialog = null;
+        hide(prompt);
         return result;
     }
 }
 
 /// <summary>The password prompt of a SQL Server login. The password stays in the prompt only until the connect starts.</summary>
-public partial class PasswordPromptViewModel(string login, Func<string?, Task> work) : ViewModelBase
+/// <remarks>The check box is the only place where the user saves the password. A null <paramref name="save"/>: the Connection is not saved.</remarks>
+public partial class PasswordPromptViewModel(
+    string login, Func<string?, Task> work, IKeystore? keystore = null, Func<string, Task>? save = null) : ViewModelBase
 {
     private readonly TaskCompletionSource<SignInResult> _result = new();
 
@@ -58,7 +104,7 @@ public partial class PasswordPromptViewModel(string login, Func<string?, Task> w
     public partial string? Error { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEdit))]
+    [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanSave))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(CancelCommand))]
     public partial bool IsConnecting { get; private set; }
 
@@ -66,15 +112,80 @@ public partial class PasswordPromptViewModel(string login, Func<string?, Task> w
 
     public bool CanEdit => !IsConnecting;
 
+    /// <summary>The read of the saved password failed. Shows above the password field.</summary>
+    public string? Notice { get; set; }
+
+    /// <summary>Save the password in the keystore after a good connect.</summary>
+    [ObservableProperty]
+    public partial bool Save { get; set; }
+
+    public string SaveLabel => $"Save the password in the {keystore?.Name ?? "keystore"}";
+
+    public bool CanSave => SaveReason is null && CanEdit;
+
+    /// <summary>Why the check box is disabled. Null: it is enabled.</summary>
+    public string? SaveReason =>
+        keystore is null || keystore.IsAvailable == false ? "No keystore on this machine"
+        : save is null ? "Save the Connection first"
+        : null;
+
+    /// <summary>The connect was good and the save failed.</summary>
+    public string? SaveError { get; private set; }
+
+    /// <summary>The login with the saved password failed. A new password replaces the saved one, if the user does not clear the check box.</summary>
+    public void ShowFailedSavedPassword(string error)
+    {
+        Error = error;
+        Save = true;
+    }
+
+    // The first save in an app session checks that the machine has a keystore.
+    partial void OnSaveChanged(bool value)
+    {
+        if (value)
+            _ = CheckLaterAsync();
+    }
+
+    private async Task CheckLaterAsync()
+    {
+        await Task.Yield(); // the check box cannot take a new value while it sets this one
+        await CheckKeystoreAsync();
+    }
+
+    private async Task<bool> CheckKeystoreAsync()
+    {
+        var available = keystore is not null && await keystore.CheckAsync();
+        if (!available)
+            Save = false;
+        OnPropertyChanged(nameof(SaveReason));
+        OnPropertyChanged(nameof(CanSave));
+        return available;
+    }
+
     [RelayCommand(CanExecute = nameof(CanEdit))]
     private async Task ConnectAsync()
     {
-        var password = Password;
-        Password = "";
         IsConnecting = true;
         try
         {
+            // No keystore: the check box shows the reason, and the user connects again.
+            if (Save && !await CheckKeystoreAsync())
+                return;
+            var password = Password;
+            Password = "";
             await Task.Run(() => work(password));
+            if (Save)
+            {
+                try
+                {
+                    await save!(password);
+                }
+                catch (Exception e)
+                {
+                    SaveError = e.Message;
+                }
+            }
+
             _result.TrySetResult(new(true, null));
         }
         catch (Exception e)

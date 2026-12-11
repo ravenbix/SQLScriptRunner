@@ -139,7 +139,7 @@ public sealed class RunTests : IDisposable
     {
         Click(window, "RunCommand");
         window.KeyTextInput("s3cret");
-        Click(window, "PreRunConnect");
+        Click(window, "PromptConnect");
         await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
         Click(window, "PreRunStart");
     }
@@ -162,8 +162,8 @@ public sealed class RunTests : IDisposable
             ],
             VisibleTexts(Find<Control>(window, "PreRunBox")));
         Assert.False(Shows(window, "PreRunDuplicate"));
-        Assert.Equal("Password for deploy_uat", Text(window, "PreRunSignInTitle"));
-        Assert.True(Find<TextBox>(window, "PreRunPassword").IsFocused);
+        Assert.Equal("Password for deploy_uat", Text(window, "PromptTitle"));
+        Assert.True(Find<TextBox>(window, "PromptPassword").IsFocused);
         Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
 
         Click(window, "PreRunCancel");
@@ -186,19 +186,19 @@ public sealed class RunTests : IDisposable
 
         Click(window, "RunCommand");
         window.KeyTextInput("wrong");
-        Click(window, "PreRunConnect");
+        Click(window, "PromptConnect");
 
         // A sign-in is in progress.
         Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
-        Assert.False(Find<TextBox>(window, "PreRunPassword").IsEffectivelyEnabled);
+        Assert.False(Find<TextBox>(window, "PromptPassword").IsEffectivelyEnabled);
         _signIn.Gate.SetResult();
-        await Until(() => Shows(window, "PreRunError"), "the failure shows");
-        Assert.Equal("Login failed for user 'deploy_uat'.", Text(window, "PreRunError"));
+        await Until(() => Shows(window, "PromptError"), "the failure shows");
+        Assert.Equal("Login failed for user 'deploy_uat'.", Text(window, "PromptError"));
         Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
 
-        Click(window, "PreRunRetry");
+        Click(window, "PromptRetry");
         window.KeyTextInput("s3cret");
-        Click(window, "PreRunConnect");
+        Click(window, "PromptConnect");
         await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
 
         // The same sign-in as "Test the Connection". The sign-in section goes. No worker started.
@@ -329,6 +329,31 @@ public sealed class RunTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task A_saved_password_needs_no_prompt_and_Cancel_of_the_prompt_closes_the_summary()
+    {
+        var window = Open(jobs: "Release");
+
+        Click(window, "RunCommand");
+        Click(window, "PromptCancel");
+        Assert.False(Shows(window, "DialogBackdrop"));
+
+        var main = MainOf(window);
+        await main.Keystore.SaveAsync(main.Workspace!.KeystoreKey(1), "s3cret");
+        await main.Engine!.WorkspaceAsync(workspace =>
+        {
+            workspace.SetUseKeystore(1, true);
+            return true;
+        });
+        Click(window, "RunCommand");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+
+        Assert.False(Shows(window, "PreRunSignIn"));
+        Assert.Equal([(SalesUat with { Id = 1 }, "s3cret")], _signIn.Calls);
+        Click(window, "PreRunCancel");
+        Assert.Equal(["Release|No Runs"], Rows(window));
+    }
+
+    [AvaloniaFact]
     public async Task A_Run_that_cannot_start_gives_a_dialog_and_the_Job_has_no_Active_Run()
     {
         var window = Open(jobs: "Release");
@@ -337,7 +362,7 @@ public sealed class RunTests : IDisposable
         Click(window, "RunCommand");
         await Until(() => VisibleTexts(Find<Control>(window, "PreRunBox")).Contains($"Script folder not found: {Scripts}"), "the count shows");
         window.KeyTextInput("s3cret");
-        Click(window, "PreRunConnect");
+        Click(window, "PromptConnect");
         await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
         Click(window, "PreRunStart");
         await Until(() => Shows(window, "DialogBackdrop"), "the dialog shows");

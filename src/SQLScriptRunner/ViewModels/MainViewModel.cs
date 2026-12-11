@@ -73,6 +73,9 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>The Run engine of the open Workspace.</summary>
     public RunEngine? Engine => _engine;
 
+    /// <summary>The keystore for the password of a SQL Server login. The UI tests set a fake.</summary>
+    public IKeystore Keystore { get; set; } = new OsKeystore();
+
     /// <summary>The Connections view of the open Workspace.</summary>
     [ObservableProperty]
     public partial ConnectionsViewModel? Connections { get; private set; }

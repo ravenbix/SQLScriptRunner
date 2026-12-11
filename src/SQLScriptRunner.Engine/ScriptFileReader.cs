@@ -34,6 +34,9 @@ public static class ScriptFileReader
     /// <summary>The names of all code pages that .NET supplies, in name order. A Job stores one as its fallback encoding.</summary>
     public static IReadOnlyList<string> FallbackEncodings { get; }
 
+    /// <summary>The code page of a fallback encoding of <see cref="FallbackEncodings"/>.</summary>
+    public static int CodePage(string fallbackEncoding) => Encoding.GetEncoding(fallbackEncoding).CodePage;
+
     /// <summary>Reads a Script file: a BOM wins, then strict UTF-8, then the fallback code page of the Job.</summary>
     public static ScriptText Read(string path, int fallbackCodePage) =>
         Decode(File.ReadAllBytes(path), fallbackCodePage);

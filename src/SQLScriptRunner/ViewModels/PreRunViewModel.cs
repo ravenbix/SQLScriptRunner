@@ -1,5 +1,4 @@
 using System;
-using System.ComponentModel;
 using System.Globalization;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -34,17 +33,7 @@ public partial class PreRunViewModel : ViewModelBase
         FailureMode = JobsViewModel.FailureModeText(job);
         DuplicateLine = duplicateLine;
         _ = CountScriptsAsync(job.ScriptFolder);
-
-        if (connection.AuthMode == AuthMode.Sql)
-        {
-            Prompt = new PasswordPromptViewModel(connection.Login ?? "", SignInAsync);
-            Prompt.PropertyChanged += (_, _) => StateChanged();
-            _ = AfterThePromptAsync(Prompt);
-        }
-        else
-        {
-            _ = RetryAsync();
-        }
+        _ = SignInAsync();
     }
 
     public string JobName { get; }
@@ -67,22 +56,27 @@ public partial class PreRunViewModel : ViewModelBase
 
     public string? DuplicateLine { get; }
 
-    /// <summary>The password prompt of a SQL Server login. Null: the sign-in has no prompt.</summary>
-    public PasswordPromptViewModel? Prompt { get; }
-
-    /// <summary>The sign-in section shows only when a prompt is necessary.</summary>
-    public bool ShowsPrompt => Prompt is not null && !IsSignedIn;
+    /// <summary>The password prompt of a SQL Server login. Null: no prompt is necessary now.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsSigningIn))]
+    public partial PasswordPromptViewModel? Prompt { get; private set; }
 
     /// <summary>The sign-in connection works.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyPropertyChangedFor(nameof(CanRetry))]
     public partial bool IsSignedIn { get; private set; }
 
-    /// <summary>A sign-in with no prompt is in progress.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsSigningIn))]
     public partial bool IsSigningIn { get; private set; }
 
-    /// <summary>The message of a failed sign-in that has no prompt.</summary>
+    /// <summary>A sign-in with no prompt is in progress.</summary>
+    public bool ShowsSigningIn => IsSigningIn && Prompt is null;
+
+    /// <summary>The message of a failed sign-in that has no prompt, or of a password that the keystore did not save.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRetry))]
     public partial string? SignInError { get; private set; }
 
     [RelayCommand(CanExecute = nameof(IsSignedIn))]
@@ -99,38 +93,43 @@ public partial class PreRunViewModel : ViewModelBase
     private void Cancel()
     {
         _password = null;
-        _main.Dialog = null;
+        if (_main.Dialog == this)
+            _main.Dialog = null;
     }
 
-    /// <summary>The sign-in with no prompt.</summary>
+    /// <summary>The same sign-in as "Test the Connection": the saved password, the prompt, or no prompt.</summary>
     [RelayCommand]
-    private async Task RetryAsync()
+    private async Task SignInAsync()
     {
         SignInError = null;
         IsSigningIn = true;
-        try
-        {
-            await Task.Run(() => SignInAsync(null));
+        var result = await SignInPrompt.RunAsync(
+            _main,
+            _connection,
+            // The workers of the Run sign in with the same values after this one connection works.
+            async password =>
+            {
+                await _main.SignIn.TestAsync(_connection, password);
+                _password = password;
+            },
+            show: prompt => Prompt = prompt,
+            hide: prompt =>
+            {
+                Prompt = null;
+                if (prompt.SaveError is { } error)
+                    SignInError = $"The password was not saved: {error}";
+            });
+        IsSigningIn = false;
+        if (result.Done)
             IsSignedIn = true;
-        }
-        catch (Exception e)
-        {
-            SignInError = e.Message;
-        }
-        finally
-        {
-            IsSigningIn = false;
-        }
+        else if (_connection.AuthMode == AuthMode.Sql)
+            Cancel(); // Cancel of the prompt
+        else
+            SignInError = result.Error;
     }
 
-    // The workers of the Run sign in with the same values after this one connection works.
-    private async Task SignInAsync(string? password)
-    {
-        await _main.SignIn.TestAsync(_connection, password);
-        _password = password;
-    }
-
-    private async Task AfterThePromptAsync(PasswordPromptViewModel prompt) => IsSignedIn = (await prompt.Result).Done;
+    /// <summary>Retry is for a sign-in that failed. A password that was not saved needs no Retry.</summary>
+    public bool CanRetry => SignInError is not null && !IsSignedIn;
 
     private async Task CountScriptsAsync(string folder)
     {
@@ -144,18 +143,5 @@ public partial class PreRunViewModel : ViewModelBase
             // Not a block: the start of the Run reads the folder again and gives the error.
             ScriptCount = e.Message;
         }
-    }
-
-    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
-    {
-        base.OnPropertyChanged(e);
-        if (e.PropertyName == nameof(IsSignedIn))
-            StateChanged();
-    }
-
-    private void StateChanged()
-    {
-        base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(ShowsPrompt)));
-        StartCommand.NotifyCanExecuteChanged();
     }
 }

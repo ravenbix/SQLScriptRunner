@@ -106,6 +106,16 @@ public partial class ConnectionsViewModel : ViewModelBase
     /// <summary>Password status is for SQL Server login only.</summary>
     public bool HasPassword => Authentication.Mode == AuthMode.Sql;
 
+    /// <summary>The user saved the password of the selected Connection in the keystore.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ForgetCommand))]
+    public partial bool PasswordIsSaved { get; private set; }
+
+    public string PasswordStatus =>
+        _main.Keystore.IsAvailable == false ? "No keystore on this machine"
+        : PasswordIsSaved ? $"Saved in the {_main.Keystore.Name}"
+        : "Not saved";
+
     public string DefaultParallelismHelp =>
         string.Create(CultureInfo.CurrentCulture, $"Empty uses the Workspace setting: {_workspace.DefaultParallelism}");
 
@@ -216,7 +226,14 @@ public partial class ConnectionsViewModel : ViewModelBase
                 {
                     try
                     {
-                        _main.InWorkspace(w => w.DeleteConnection(connection.Id));
+                        var usesKeystore = _main.InWorkspace(w =>
+                        {
+                            w.DeleteConnection(connection.Id);
+                            return w.UsesKeystore(connection.Id);
+                        });
+                        // The saved password must not stay in the keystore with no Connection. A failure leaves only an entry.
+                        if (usesKeystore)
+                            _ = _main.Keystore.ForgetAsync(_workspace.KeystoreKey(connection.Id)).ContinueWith(t => t.Exception, TaskScheduler.Default);
                     }
                     catch (Exception e)
                     {
@@ -229,6 +246,33 @@ public partial class ConnectionsViewModel : ViewModelBase
     }
 
     private bool CanDelete() => Selected is not null && JobCount == 0;
+
+    /// <summary>Removes the saved password from the keystore. The app asks for the password at the next connect.</summary>
+    [RelayCommand(CanExecute = nameof(PasswordIsSaved))]
+    private async Task ForgetAsync()
+    {
+        var connection = Selected!;
+        try
+        {
+            await _main.Keystore.ForgetAsync(_workspace.KeystoreKey(connection.Id));
+        }
+        catch (Exception e)
+        {
+            _main.Dialog = new MessageDialog("The password was not removed", e.Message, [_main.Button("Close", isCancel: true)]);
+            // With no keystore there is no entry to keep track of.
+            if (_main.Keystore.IsAvailable != false)
+                return;
+        }
+
+        _main.InWorkspace(w => w.SetUseKeystore(connection.Id, false));
+        ReadPasswordStatus();
+    }
+
+    private void ReadPasswordStatus()
+    {
+        PasswordIsSaved = Selected is { } selected && !IsNew && _main.InWorkspace(w => w.UsesKeystore(selected.Id));
+        OnPropertyChanged(nameof(PasswordStatus)); // the keystore check can have a new result
+    }
 
     /// <summary>Connects with the values of the form, saved or not.</summary>
     [RelayCommand(CanExecute = nameof(CanConnect), AllowConcurrentExecutions = true)]
@@ -285,6 +329,7 @@ public partial class ConnectionsViewModel : ViewModelBase
         finally
         {
             IsConnecting = false;
+            ReadPasswordStatus();
         }
     }
 
@@ -346,6 +391,7 @@ public partial class ConnectionsViewModel : ViewModelBase
         DisplayWarning = connection?.DisplayWarning ?? false;
         DefaultParallelism = connection?.DefaultParallelism?.ToString(CultureInfo.InvariantCulture) ?? "";
         TrustServerCertificate = connection?.TrustServerCertificate ?? false;
+        ReadPasswordStatus();
     }
 
     // Each change can change the derived values and the commands.

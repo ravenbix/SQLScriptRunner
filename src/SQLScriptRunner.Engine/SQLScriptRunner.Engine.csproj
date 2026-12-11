@@ -2,6 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" />
     <InternalsVisibleTo Include="SQLScriptRunner.Engine.Tests" />
     <InternalsVisibleTo Include="SQLScriptRunner.UITests" />
   </ItemGroup>
