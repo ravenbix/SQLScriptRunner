@@ -325,6 +325,12 @@ canvas#map { display: block; width: calc(100% - 40px); margin: 12px 20px 0; curs
 #grip:hover::before, #grip.drag::before { opacity: 1; background: var(--action); height: 64px; margin-top: -32px; }
 [data-design=c] #grip { width: 12px; }
 [data-design=c] #grip::after { left: 5px; }
+
+/* ---------- Round 4 (owner, 2026-12-11): tooltips; Display warning in the list is an icon, not a red bar ---------- */
+#tip { position: fixed; z-index: 50; max-width: 300px; padding: 6px 10px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12px; line-height: 1.4; pointer-events: none; opacity: 0; transform: translateY(3px); transition: opacity .12s, transform .12s; box-shadow: 0 8px 24px rgba(0,0,0,.28); }
+#tip.on { opacity: 1; transform: none; }
+.dw { display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--muted); }
+.fdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--fail); margin-right: 5px; }
 </style>
 </head>
 <body>
@@ -339,7 +345,7 @@ canvas#map { display: block; width: calc(100% - 40px); margin: 12px 20px 0; curs
     <div id="jobs"></div>
     <div class="side-foot" id="side-foot"></div>
   </nav>
-  <div id="grip" role="separator" aria-orientation="vertical" title="Drag to change the width of the list"></div>
+  <div id="grip" role="separator" aria-orientation="vertical" data-tip="Drag to change the width of the list"></div>
   <div id="content"><div id="band"></div><div id="panes">
     <main id="main"></main>
     <aside id="detail" aria-label="Script detail"></aside>
@@ -360,6 +366,7 @@ canvas#map { display: block; width: calc(100% - 40px); margin: 12px 20px 0; curs
   <span class="gap"></span>
   <button class="btn" data-a="design" id="dz"></button><button class="btn" data-a="theme">Light / dark</button>
 </div>
+<div id="tip" role="tooltip"></div>
 <div id="scrim"><div id="modal" role="dialog" aria-modal="true"></div></div>
 
 <script>
@@ -492,41 +499,43 @@ function renderBand() {
 function renderSide() {
   const jobsView = S.page === 'jobs' || S.page === 'jobedit';
   $('side').style.display = $('grip').style.display = S.page === 'settings' ? 'none' : '';
-  put($('top-nav'), [['jobs', 'Jobs'], ['conns', 'Connections'], ['settings', 'Settings']].map(([k, l]) => `<button class="tab ${(k === 'jobs' ? jobsView : S.page === k) ? 'on' : ''}" data-a="page" data-v="${k}">${l}${k === 'jobs' && !jobsView && JOBS.some(j => j.unseen) ? '<span class="dot" title="A Run ended while it was not in view"></span>' : ''}</button>`).join(''));
+  put($('top-nav'), [['jobs', 'Jobs'], ['conns', 'Connections'], ['settings', 'Settings']].map(([k, l]) => `<button class="tab ${(k === 'jobs' ? jobsView : S.page === k) ? 'on' : ''}" data-a="page" data-v="${k}">${l}${k === 'jobs' && !jobsView && JOBS.some(j => j.unseen) ? '<span class="dot" data-tip="A Run ended while it was not in view"></span>' : ''}</button>`).join(''));
   put($('side-foot'), `<button class="btn" data-a="noop">${jobsView ? 'New Job' : 'New Connection'}</button>`);
-  if (!jobsView) { put($('jobs'), CONNS.map((x, i) => `<button class="job ${i === S.conn ? 'sel' : ''} ${x.warn ? 'warn' : ''}" data-a="conn" data-v="${i}"><span class="n">${esc(x.name)}</span><span class="s mono">${esc(x.db)}</span></button>`).join('')); return; }
-  put($('jobs'), JOBS.map((j, i) => `<button class="job ${i === S.job ? 'sel' : ''} ${CONNS[j.conn].warn ? 'warn' : ''}" data-a="job" data-v="${i}"${CONNS[j.conn].warn ? ' title="Display warning is on for the Connection of this Job"' : ''}>
-    <span class="n">${esc(j.name)}</span><span class="s">${j.runs[0] && j.runs[0].active ? '<span class="spin" aria-hidden="true">◠</span> ' : ''}<span id="sl${i}"></span></span>${j.unseen ? '<span class="dot" title="This Run ended while it was not in view"></span>' : ''}</button>`).join(''));
+  if (!jobsView) { put($('jobs'), CONNS.map((x, i) => `<button class="job ${i === S.conn ? 'sel' : ''}" data-a="conn" data-v="${i}"><span class="n">${esc(x.name)}${x.warn ? DW : ''}</span><span class="s mono">${esc(x.db)}</span></button>`).join('')); return; }
+  put($('jobs'), JOBS.map((j, i) => `<button class="job ${i === S.job ? 'sel' : ''}" data-a="job" data-v="${i}">
+    <span class="n">${esc(j.name)}${CONNS[j.conn].warn ? DW : ''}</span><span class="s">${(c => c.failed + c.interrupted ? `<span class="fdot" ${T('This Run has failed or Interrupted Scripts')}></span>` : '')(counts(j.runs[0]))}${j.runs[0] && j.runs[0].active ? '<span class="spin" aria-hidden="true">◠</span> ' : ''}<span id="sl${i}"></span></span>${j.unseen ? '<span class="dot" data-tip="This Run ended while it was not in view"></span>' : ''}</button>`).join(''));
   JOBS.forEach((j, i) => txt($('sl' + i), stateLine(j)));
 }
 const CTR = [['succeeded', 'Succeeded', 'ok'], ['running', 'Running', 'run'], ['bad', 'Failed or Interrupted', 'fail'], ['pending', 'Pending', 'pend'], ['marked', 'Resolved or Skipped', 'mark']];
 const inFilter = (s, f) => !f || (f === 'bad' ? BAD(s.st) : f === 'marked' ? MARK(s.st) : s.st === f);
+const T = s => `data-tip="${s}"`;
+const DW = `<span class="dw" ${T('Display warning is on for this Connection. The band is dark red and the app asks for the database name before each Run.')}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-label="Display warning"><path d="M8 2 1.5 13.5h13z"/><path d="M8 6.5v3.5M8 12v.2"/></svg></span>`;
 const TAG = { succeeded: 'Succeeded', pending: 'Pending', running: '▶ Running', failed: '✕ Failed', interrupted: '! Interrupted', resolved: '✓ Resolved manually', skipped: '– Skipped' };
 
 function shell() { // the Run view: built one time, then updated in place
   if ($('bar')) return;
   $('main')._h = null; $('main').innerHTML = `<div id="bar"></div>
-    <section id="status"><div id="counters">${CTR.map(([k, l, c]) => `<button class="ctr" data-a="filter" data-v="${k}"><span class="l"><span class="sw" style="background:var(--${c})"></span>${l}</span><span class="v" id="c-${k}">0</span></button>`).join('')}
+    <section id="status"><div id="counters">${CTR.map(([k, l, c]) => `<button class="ctr" data-a="filter" data-v="${k}" ${T('Show only these Scripts. Select again to show all.')}><span class="l"><span class="sw" style="background:var(--${c})"></span>${l}</span><span class="v" id="c-${k}">0</span></button>`).join('')}
       <button class="ctr" disabled><span class="l">Elapsed</span><span class="v" id="c-elapsed">00:00:00</span></button></div>
     <canvas id="map" role="img" aria-label="Run map: one cell for each Script"></canvas></section><section id="scripts"><div id="listhead"></div><div id="list"><div id="spacer"></div></div></section>`;
   $('list').addEventListener('scroll', renderRows); rows = [];
   const cv = $('map'), at = e => { const b = cv.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / M.s), i = Math.floor((e.clientY - b.top) / M.s) * M.cols + x; return x < M.cols && i < M.n ? i : null; };
-  cv.onmousemove = e => { const i = at(e), r = cur(); cv.title = i == null || !r ? '' : r.scripts[i].p + ': ' + TAG[r.scripts[i].st]; };
+  cv.onmousemove = e => { const i = at(e), r = cur(); cv.dataset.tip = i == null || !r ? '' : r.scripts[i].p + ': ' + TAG[r.scripts[i].st]; };
   cv.onclick = e => { const i = at(e), r = cur(); if (i == null || !r) return; if (!inFilter(r.scripts[i], S.filter)) S.filter = null; S.sel = i; S.msg = ''; render(); $('list').scrollTop = Math.max(0, shown.indexOf(i) * ROW - 90); renderRows(); };
 }
 function renderRun() {
   shell();
   const j = job(), r = cur(), c = counts(r), latest = S.view === 0, active = !!(r && r.active);
   const st = r ? runText(r, c) : 'No Runs', unfinished = r && latest && !active && runState(r, c) === 'Unfinished';
-  const why = active ? 'title="This Job has an Active Run"' : '', old = latest ? '' : 'disabled title="Only the latest Run of a Job can change"';
-  put($('bar'), `<div class="title-row"><h1>${esc(j.name)}</h1><span class="state" data-st="${r ? runState(r, c) : ''}">${st}</span>${latest ? '' : '<span class="older">Older Run <button class="btn link" data-a="view" data-v="0">Go to newest</button></span>'}<span class="gap"></span><button class="btn" data-a="noop" ${r ? '' : 'disabled'}>Run report</button><button class="btn" data-a="page" data-v="jobedit">Edit Job</button></div>
+  const why = active ? 'title="This Job has an Active Run"' : '', old = latest ? '' : 'disabled data-tip="Only the latest Run of a Job can change"';
+  put($('bar'), `<div class="title-row"><h1>${esc(j.name)}</h1><span class="state" data-st="${r ? runState(r, c) : ''}">${st}</span>${latest ? '' : '<span class="older">Older Run <button class="btn link" data-a="view" data-v="0">Go to newest</button></span>'}<span class="gap"></span><button class="btn" data-a="noop" ${T('Save the result of this Run as a CSV or HTML file')} ${r ? '' : 'disabled'}>Run report</button><button class="btn" data-a="page" data-v="jobedit" ${T('Change the settings of this Job')}>Edit Job</button></div>
     <div class="btn-row">
-      ${r ? `<div class="sel-wrap"><button class="btn" data-a="menu" aria-expanded="${S.menu}">Run: ${hm(r.start)} ▾</button>${S.menu ? `<div class="menu">${j.runs.map((x, i) => { const xc = counts(x); return `<button class="${i === S.view ? 'cur' : ''}" data-a="view" data-v="${i}"><span class="num">${hm(x.start)}</span><span>${runText(x, xc)}${x.machine !== 'this' ? ' <span class="muted">on ' + x.machine + '</span>' : ''}</span><span class="num muted">${xc.failed + xc.interrupted} of ${fmt(x.scripts.length)} failed</span><span class="num muted">${x.active ? '' : dur(x.elapsed)}</span></button>`; }).join('')}</div>` : ''}</div>` : ''}
-      <button class="btn" data-a="flow" data-v="validate" ${active ? 'disabled ' + why : ''}>Validate</button>
-      <button class="btn primary" data-a="flow" data-v="run" ${active ? 'disabled ' + why : ''}>Run</button>
-      ${unfinished || !latest ? `<button class="btn" data-a="flow" data-v="resume" ${old}>Resume</button><button class="btn" data-a="flow" data-v="rerun" ${old} ${c.failed + c.interrupted ? '' : 'disabled'}>Rerun failed only</button>` : ''}
-      <button class="btn" data-a="stop" ${active && !r.stopping ? '' : 'disabled'}>Stop</button>
-      <span class="sep"></span><button class="btn danger" data-a="force" ${active ? '' : 'disabled'}>Force stop</button>
+      ${r ? `<div class="sel-wrap"><button class="btn" data-a="menu" aria-expanded="${S.menu}" ${T('Show a different Run of this Job')}>Run: ${hm(r.start)} ▾</button>${S.menu ? `<div class="menu">${j.runs.map((x, i) => { const xc = counts(x); return `<button class="${i === S.view ? 'cur' : ''}" data-a="view" data-v="${i}"><span class="num">${hm(x.start)}</span><span>${runText(x, xc)}${x.machine !== 'this' ? ' <span class="muted">on ' + x.machine + '</span>' : ''}</span><span class="num muted">${xc.failed + xc.interrupted} of ${fmt(x.scripts.length)} failed</span><span class="num muted">${x.active ? '' : dur(x.elapsed)}</span></button>`; }).join('')}</div>` : ''}</div>` : ''}
+      <button class="btn" data-a="flow" data-v="validate" ${active ? 'disabled ' + why : T('Check all Scripts of this Job. Executes nothing.')}>Validate</button>
+      <button class="btn primary" data-a="flow" data-v="run" ${active ? 'disabled ' + why : T('Start a new Run of this Job. The pre-run summary opens first.')}>Run</button>
+      ${unfinished || !latest ? `<button class="btn" data-a="flow" data-v="resume" ${old || T('Continue this Run. Scripts that are done do not run again.')}>Resume</button><button class="btn" data-a="flow" data-v="rerun" ${old || T('Run only the failed and Interrupted Scripts of this Run')} ${c.failed + c.interrupted ? '' : 'disabled'}>Rerun failed only</button>` : ''}
+      <button class="btn" data-a="stop" ${T('Let the Scripts in flight finish. Start nothing new.')} ${active && !r.stopping ? '' : 'disabled'}>Stop</button>
+      <span class="sep"></span><button class="btn danger" data-a="force" ${T('Cancel the Scripts in flight immediately. They become Interrupted.')} ${active ? '' : 'disabled'}>Force stop</button>
       </div>
     <div class="note-line muted">${j.status ? `<button class="btn link" data-a="reopen">${j.status}</button>` : `${j.mode}, parallelism ${j.par}, ${j.fail === 'stop' ? 'stop on first failure' : 'continue and collect failures'}`}</div>`);
   const cv = { succeeded: c.succeeded, running: c.running, bad: c.failed + c.interrupted, pending: c.pending, marked: c.resolved + c.skipped };
@@ -574,19 +583,19 @@ function renderDetail(forceIt) {
   D.classList.toggle('open', !!s); if (!s) { D._k = null; return; }
   const key = S.job + ':' + S.view + ':' + S.sel + ':' + s.st + ':' + S.msg; // do not re-render while the user types a note
   if (D._k === key && !forceIt) { if (s.st === 'running') txt($('d-el'), dur(Date.now() - s.t0)); return; } D._k = key; // in place, so a click is not lost
-  const latest = S.view === 0, old = latest ? '' : 'disabled title="Only the latest Run of a Job can change"';
+  const latest = S.view === 0, old = latest ? '' : 'disabled data-tip="Only the latest Run of a Job can change"';
   D.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px"><span class="tag ${s.st}">${TAG[s.st]}</span><button class="btn link" data-a="unsel">Close</button></div>
     <h2 style="margin-top:12px">${esc(s.p)}</h2>
     <dl class="kv"><dt>Elapsed</dt><dd class="num" id="d-el">${s.st === 'running' ? dur(Date.now() - s.t0) : s.ms ? dur(s.ms) : 'Not started'}</dd>
       ${s.err ? '<dt>Failed Batch</dt><dd>Batch 3, file line 41</dd>' : ''}${s.changed ? `<dt>File</dt><dd>File changed after success, confirmed at ${s.changed}</dd>` : ''}
       ${s.note ? `<dt>Note</dt><dd>${esc(s.note)}</dd>` : ''}</dl>
     ${s.err ? `<pre>(1,204 rows affected)\n(3 rows affected)\n${esc(s.err)}</pre>` : s.st === 'interrupted' ? '<pre>Interrupted by Force stop. The connection was closed.</pre>' : ''}
-    <div class="stack"><button class="btn" data-a="open" data-v="No program opened the file. Set a default program for .sql files.">Open in editor</button><button class="btn" data-a="open" data-v="Prototype: the app opens the parent folder here.">Show in folder</button></div>
+    <div class="stack"><button class="btn" data-a="open" data-v="No program opened the file. Set a default program for .sql files." ${T('Open the file in the default program for .sql files')}>Open in editor</button><button class="btn" data-a="open" data-v="Prototype: the app opens the parent folder here.">Show in folder</button></div>
     ${S.msg ? `<div class="inline-msg">${esc(S.msg)}</div>` : ''}
     ${s.st === 'running' ? '<hr><button class="btn danger" data-a="force1">Force stop this Script</button>' : ''}
-    ${MARK(s.st) ? `<hr><button class="btn" data-a="undo" ${old}>Undo mark</button>` : ''}
+    ${MARK(s.st) ? `<hr><button class="btn" data-a="undo" ${old || T('Put the Script back in the state it had before the mark')}>Undo mark</button>` : ''}
     ${BAD(s.st) || s.st === 'pending' ? `<hr><label for="note">Note (necessary for a mark)</label><textarea id="note" ${latest ? '' : 'disabled'}></textarea>
-      <div class="stack">${BAD(s.st) ? `<button class="btn" data-a="mark" data-v="resolved" ${old}>Mark Resolved manually</button>` : ''}<button class="btn" data-a="mark" data-v="skipped" ${old}>Mark Skipped</button></div>` : ''}`;
+      <div class="stack">${BAD(s.st) ? `<button class="btn" data-a="mark" data-v="resolved" ${old || T('You did the work of this Script on the server by hand. It counts as done.')}>Mark Resolved manually</button>` : ''}<button class="btn" data-a="mark" data-v="skipped" ${old || T('This Script must not run in this Run. It counts as done.')}>Mark Skipped</button></div>` : ''}`;
 }
 
 // ---------- pages ----------
@@ -757,6 +766,17 @@ const Q = new URLSearchParams(location.search);
 if ('abc'.includes(Q.get('design') || 'x')) { document.documentElement.dataset.design = Q.get('design'); document.documentElement.dataset.theme = Q.get('design') === 'a' ? 'dark' : 'light'; }
 if (Q.get('theme')) document.documentElement.dataset.theme = Q.get('theme');
 if (A.scene && Q.get('scene')) A.scene(Q.get('scene'));
+// one styled tooltip for each element with data-tip; it also works on disabled buttons
+let tipEl = null, tipT = 0;
+function showTip(el, x, y) { const t = $('tip'); t.textContent = el.dataset.tip; const b = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+  const left = Math.min(innerWidth - w - 8, Math.max(8, (x == null ? b.left + b.width / 2 : x) - w / 2)), below = (y == null ? b.bottom : y + 14) + 8;
+  t.style.left = left + 'px'; t.style.top = (below + h > innerHeight - 8 ? (y == null ? b.top : y) - h - 8 : below) + 'px'; t.classList.add('on'); }
+function hideTip() { clearTimeout(tipT); tipEl = null; $('tip').classList.remove('on'); }
+document.addEventListener('mousemove', e => { const hit = document.elementFromPoint(e.clientX, e.clientY), el = hit && hit.closest('[data-tip]');
+  if (el && el.id === 'map') { tipEl = el; el.dataset.tip ? showTip(el, e.clientX, e.clientY) : $('tip').classList.remove('on'); return; } // the Run map follows the pointer
+  if (el === tipEl) return; hideTip(); tipEl = el; if (el && el.dataset.tip) tipT = setTimeout(() => el.isConnected && showTip(el), 400); });
+document.addEventListener('focusin', e => { const el = e.target.closest('[data-tip]'); if (el && el.matches(':focus-visible')) showTip(el); });
+['focusout', 'mousedown', 'wheel'].forEach(k => document.addEventListener(k, hideTip, true));
 render(); setInterval(tick, 250);
 </script>
 </body>
