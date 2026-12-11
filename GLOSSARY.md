@@ -15,6 +15,7 @@ Use these terms exactly. Do not introduce synonyms.
 | Active Run | A Run that the app is working on now: Scripts are in flight or can still start. A Job has at most one. |
 | Unfinished | Run state: the Run is not active, and one or more of its Scripts are pending, failed or Interrupted. |
 | Completed | Run state: each Script is succeeded, Resolved manually or Skipped. |
+| Latest Run | The Run of a Job that started last. Only this Run can change: Resume, rerun-failed-only and marks. Each older Run is view-only. |
 | Duplicate Job | A Job with the same script folder and the same Connection as a different Job in the Workspace. The app gives a warning and does not block. |
 | Script | One `.sql` file in a Job's script folder or its subfolders, identified by relative path plus content hash. |
 | Batch | One chunk of a script between `GO` separators. Sent to the server as one command. |
