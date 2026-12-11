@@ -83,8 +83,19 @@
                         </Grid>
                         <Grid ColumnDefinitions="160,*">
                             <TextBlock Classes="label" Text="Database" />
-                            <TextBox Name="ConnectionDatabase" Grid.Column="1" Text="{Binding Database}"
-                                     FontFamily="{StaticResource Mono}" AutomationProperties.Name="Database" />
+                            <StackPanel Grid.Column="1" Spacing="6">
+                                <!-- The items come from "Refresh the list" only: to open the list does not sign in -->
+                                <ComboBox Name="ConnectionDatabase" IsEditable="True" HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding Databases}" Text="{Binding Database}"
+                                          FontFamily="{StaticResource Mono}" AutomationProperties.Name="Database" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Button Name="RefreshDatabasesCommand" Content="Refresh the list"
+                                            Command="{Binding RefreshDatabasesCommand}"
+                                            ToolTip.Tip="Sign in to the server and read the names of its databases" />
+                                    <TextBlock Name="DatabaseListStatus" Classes="help" Text="{Binding DatabaseListStatus}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </StackPanel>
                         </Grid>
                         <Grid ColumnDefinitions="160,*">
                             <TextBlock Classes="label" Text="Display warning" />
@@ -126,6 +137,15 @@
                         </DockPanel>
                         <TextBlock Classes="help" Text="Save or discard the changes before you select a different Connection."
                                    IsVisible="{Binding IsDirty}" />
+
+                        <!-- Inline, not a dialog. The result is one line; the tooltip has the full text. -->
+                        <DockPanel>
+                            <Button Name="TestCommand" DockPanel.Dock="Left" Content="Test the Connection" Command="{Binding TestCommand}"
+                                    ToolTip.Tip="Connect to the database with the values of this form. Saves nothing." />
+                            <TextBlock Name="TestResult" Text="{Binding TestResult}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TestResult}"
+                                       IsVisible="{Binding TestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </DockPanel>
                     </StackPanel>
                 </Border>
             </Panel>

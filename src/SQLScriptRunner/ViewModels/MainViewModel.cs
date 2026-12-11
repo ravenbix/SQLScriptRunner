@@ -71,6 +71,9 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial object? Dialog { get; set; }
 
+    /// <summary>The sign-in component of each connect of the UI. The UI tests set a fake.</summary>
+    public ISignIn SignIn { get; set; } = new SqlSignIn();
+
     /// <summary>The Connections view of the open Workspace.</summary>
     [ObservableProperty]
     public partial ConnectionsViewModel? Connections { get; private set; }
