@@ -5,6 +5,7 @@ Use these terms exactly. Do not introduce synonyms.
 | Term | Meaning |
 |---|---|
 | Workspace | One SQLite file. Holds connections, jobs and run history. A user may have many. |
+| Upgrade backup | A copy of a Workspace that the app makes before it upgrades the Workspace to a newer version. The app never deletes it. |
 | Connection | A saved target: server, database, auth mode, Display warning, default parallelism. Never contains a password. |
 | Display warning | A Connection setting. When on, the band of the main window fills with dark red and the user must type the database name before each Run. Replaces the environment tag. |
 | Workspace setting | A value stored in the Workspace that applies to all its Jobs. |
