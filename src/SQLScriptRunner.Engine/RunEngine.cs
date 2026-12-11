@@ -1,0 +1,498 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
+
+namespace SQLScriptRunner.Engine;
+
+public enum ScriptState
+{
+    Pending,
+    Running,
+    Succeeded,
+    Failed,
+    Interrupted,
+    ResolvedManually,
+    Skipped,
+}
+
+/// <summary>Calculated, never stored.</summary>
+public enum RunState
+{
+    Running,
+    Unfinished,
+    Completed,
+}
+
+public sealed record ScriptStateChange(long RunId, int Ordinal, string RelativePath, ScriptState State);
+
+public sealed record RunStateChange(long RunId, long JobId, RunState State);
+
+/// <summary>Discovery could not read a folder or a file, so the Run did not start.</summary>
+public sealed class ScriptDiscoveryException(IReadOnlyList<string> unreadable)
+    : Exception($"Discovery cannot read: {string.Join(", ", unreadable)}")
+{
+    public IReadOnlyList<string> Unreadable { get; } = unreadable;
+}
+
+public static class ScriptTransition
+{
+    /// <summary>The Script transitions of the spec, section 11.2. All others are illegal.</summary>
+    public static bool IsAllowed(ScriptState from, ScriptState to) => (from, to) switch
+    {
+        (ScriptState.Pending, ScriptState.Running or ScriptState.Skipped) => true,
+        (ScriptState.Running, ScriptState.Succeeded or ScriptState.Failed or ScriptState.Interrupted) => true,
+        (ScriptState.Failed or ScriptState.Interrupted,
+            ScriptState.Running or ScriptState.ResolvedManually or ScriptState.Skipped) => true,
+        (ScriptState.ResolvedManually, ScriptState.Failed or ScriptState.Interrupted) => true, // undo
+        (ScriptState.Skipped, ScriptState.Pending or ScriptState.Failed or ScriptState.Interrupted) => true, // undo
+        _ => false,
+    };
+
+    internal static string StoredName(ScriptState state) =>
+        state == ScriptState.ResolvedManually ? "resolved_manually" : state.ToString().ToLowerInvariant();
+}
+
+/// <summary>
+/// The engine of one open Workspace. It holds one controller for each Active Run and the one writer task.
+/// While the engine lives, do not use <see cref="Workspace.Connection"/> from other code during a Run.
+/// The events come from worker threads, after the change is durable.
+/// </summary>
+public sealed class RunEngine : IAsyncDisposable
+{
+    private readonly Workspace _workspace;
+    private readonly IExecutor _executor;
+    private readonly TimeProvider _time;
+    private readonly Channel<(Action Write, TaskCompletionSource Done)> _queue =
+        Channel.CreateUnbounded<(Action, TaskCompletionSource)>(new UnboundedChannelOptions { SingleReader = true });
+
+    private readonly Dictionary<long, RunController> _activeRuns = []; // by Job ID
+    private readonly Task _writer;
+
+    public RunEngine(Workspace workspace, IExecutor executor, TimeProvider? time = null)
+    {
+        _workspace = workspace;
+        _executor = executor;
+        _time = time ?? TimeProvider.System;
+        _writer = Task.Run(WriteLoopAsync);
+    }
+
+    public event Action<ScriptStateChange>? ScriptStateChanged;
+
+    public event Action<RunStateChange>? RunStateChanged;
+
+    /// <summary>Starts a new Run of the Job and gives the Run ID. The Run continues after this call.</summary>
+    /// <exception cref="InvalidOperationException">The Job has an Active Run.</exception>
+    /// <exception cref="ScriptDiscoveryException">Discovery could not read a folder or a file. No Run is made.</exception>
+    /// <exception cref="DirectoryNotFoundException">The script folder does not exist. No Run is made.</exception>
+    public async Task<long> StartRunAsync(long jobId)
+    {
+        var controller = new RunController(this, jobId);
+        lock (_activeRuns)
+        {
+            if (!_activeRuns.TryAdd(jobId, controller))
+            {
+                throw new InvalidOperationException("The Job has an Active Run.");
+            }
+        }
+
+        try
+        {
+            await controller.CreateRunAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            lock (_activeRuns)
+            {
+                _activeRuns.Remove(jobId);
+            }
+
+            throw;
+        }
+
+        controller.Completion = Task.Run(controller.RunAsync);
+        return controller.RunId;
+    }
+
+    public async Task<RunState> GetRunStateAsync(long runId)
+    {
+        lock (_activeRuns)
+        {
+            if (_activeRuns.Values.Any(controller => controller.RunId == runId))
+            {
+                return RunState.Running;
+            }
+        }
+
+        var state = RunState.Unfinished;
+        await WriteAsync(() => state = ReadRunState(runId)).ConfigureAwait(false);
+        return state;
+    }
+
+    /// <summary>Waits for the Active Runs, then stops the writer.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        Task[] runs;
+        lock (_activeRuns)
+        {
+            runs = _activeRuns.Values.Select(controller => controller.Completion).ToArray();
+        }
+
+        await Task.WhenAll(runs).ConfigureAwait(false);
+        _queue.Writer.TryComplete();
+        await _writer.ConfigureAwait(false);
+    }
+
+    // ADR 0001: group commit. The writer takes all queued events, writes them in one transaction,
+    // then releases the workers that wait.
+    private async Task WriteLoopAsync()
+    {
+        var batch = new List<(Action Write, TaskCompletionSource Done)>();
+        while (await _queue.Reader.WaitToReadAsync().ConfigureAwait(false))
+        {
+            batch.Clear();
+            while (_queue.Reader.TryRead(out var item))
+            {
+                batch.Add(item);
+            }
+
+            Exception? failure = null;
+            try
+            {
+                using var transaction = _workspace.Connection.BeginTransaction();
+                foreach (var item in batch)
+                {
+                    item.Write();
+                }
+
+                transaction.Commit();
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+
+            foreach (var item in batch)
+            {
+                if (failure is null)
+                {
+                    item.Done.SetResult();
+                }
+                else
+                {
+                    item.Done.SetException(failure);
+                }
+            }
+        }
+    }
+
+    /// <summary>Completes when the write is durable. All access to the Workspace file goes through here.</summary>
+    private Task WriteAsync(Action write)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_queue.Writer.TryWrite((write, done)))
+        {
+            throw new ObjectDisposedException(nameof(RunEngine));
+        }
+
+        return done.Task;
+    }
+
+    private SqliteCommand Command(string sql, params (string Name, object? Value)[] parameters)
+    {
+        var command = _workspace.Connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
+        return command;
+    }
+
+    private object? Execute(string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var command = Command(sql, parameters);
+        return command.ExecuteScalar();
+    }
+
+    private RunState ReadRunState(long runId) =>
+        (long)Execute(
+            "SELECT COUNT(*) FROM run_script WHERE run_id = $run AND state IN ('pending', 'running', 'failed', 'interrupted')",
+            ("$run", runId))! == 0
+            ? RunState.Completed
+            : RunState.Unfinished;
+
+    private long Now() => _time.GetUtcNow().ToUnixTimeMilliseconds();
+
+    /// <summary>The scheduler, the workers and the stop state of one Active Run.</summary>
+    private sealed class RunController(RunEngine engine, long jobId)
+    {
+        private readonly List<(long Id, ScriptSource Source)> _scripts = [];
+        private ScriptState[] _states = [];
+        private RunTarget _target = null!;
+        private int _parallelism;
+        private bool _stopOnFailure;
+        private int _next = -1;
+        private volatile string? _stopCause;
+
+        public long RunId { get; private set; }
+
+        public Task Completion { get; set; } = Task.CompletedTask;
+
+        public async Task CreateRunAsync()
+        {
+            string? folder = null;
+            await engine.WriteAsync(() => folder = (string?)engine.Execute(
+                "SELECT script_folder FROM job WHERE id = $job", ("$job", jobId))).ConfigureAwait(false);
+            if (folder is null)
+            {
+                throw new ArgumentException($"There is no Job with the ID {jobId}.", nameof(jobId));
+            }
+
+            var workspaceFolder = Path.GetDirectoryName(Path.GetFullPath(engine._workspace.Connection.DataSource))!;
+            var discovery = ScriptDiscovery.Discover(Path.GetFullPath(folder, workspaceFolder));
+            if (discovery.Unreadable.Count > 0)
+            {
+                throw new ScriptDiscoveryException(discovery.Unreadable);
+            }
+
+            // One transaction: the Run with its snapshot, its Script list and the prune.
+            await engine.WriteAsync(() =>
+            {
+                using (var run = engine.Command(
+                    """
+                    INSERT INTO run (job_id, connection_id, server, database, login, script_folder, folder_by_folder,
+                                     machine_name, display_warning, parallelism, failure_mode, deadlock_retry_count,
+                                     time_limit_minutes, fallback_encoding, created_at)
+                    SELECT j.id, c.id, c.server, c.database, c.login, j.script_folder, j.folder_by_folder,
+                           $machine, c.display_warning,
+                           COALESCE(j.parallelism, c.default_parallelism, (SELECT default_parallelism FROM workspace_setting)),
+                           j.failure_mode, j.deadlock_retry_count, j.time_limit_minutes, j.fallback_encoding, $now
+                    FROM job j JOIN connection c ON c.id = j.connection_id
+                    WHERE j.id = $job
+                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode
+                    """,
+                    ("$machine", Environment.MachineName), ("$now", engine.Now()), ("$job", jobId)))
+                using (var reader = run.ExecuteReader())
+                {
+                    reader.Read();
+                    RunId = reader.GetInt64(0);
+                    _target = new RunTarget(
+                        reader.GetInt64(1), reader.GetString(2), reader.GetString(3),
+                        reader.IsDBNull(4) ? null : reader.GetString(4));
+                    _parallelism = reader.GetInt32(5);
+                    _stopOnFailure = reader.GetString(6) == "stop";
+                }
+
+                foreach (var script in discovery.Scripts)
+                {
+                    var id = (long)engine.Execute(
+                        "INSERT INTO run_script (run_id, ordinal, path) VALUES ($run, $ordinal, $path) RETURNING id",
+                        ("$run", RunId), ("$ordinal", _scripts.Count + 1), ("$path", script.RelativePath))!;
+                    _scripts.Add((id, new ScriptSource(script.RelativePath, script.FullPath)));
+                }
+
+                // The prune is by age only. The count includes the new Run.
+                engine.Execute(
+                    """
+                    DELETE FROM run WHERE job_id = $job AND id NOT IN (
+                      SELECT id FROM run WHERE job_id = $job ORDER BY created_at DESC, id DESC
+                      LIMIT (SELECT history_run_count FROM workspace_setting))
+                    """,
+                    ("$job", jobId));
+            }).ConfigureAwait(false);
+
+            _states = new ScriptState[_scripts.Count]; // all Pending
+        }
+
+        public async Task RunAsync()
+        {
+            engine.RunStateChanged?.Invoke(new RunStateChange(RunId, jobId, RunState.Running));
+            var state = RunState.Unfinished;
+            try
+            {
+                var workers = Enumerable.Range(0, Math.Min(_parallelism, _scripts.Count)).Select(_ => Task.Run(WorkAsync));
+                try
+                {
+                    await Task.WhenAll(workers).ConfigureAwait(false);
+                }
+                finally
+                {
+                    var cause = _stopCause;
+                    await engine.WriteAsync(() =>
+                    {
+                        if (cause is not null)
+                        {
+                            engine.Execute(
+                                "INSERT INTO run_note (run_id, kind, note, at) VALUES ($run, 'stop', $cause, $now)",
+                                ("$run", RunId), ("$cause", cause), ("$now", engine.Now()));
+                        }
+
+                        state = engine.ReadRunState(RunId);
+                    }).ConfigureAwait(false);
+                }
+            }
+            catch (Exception)
+            {
+                // shortcut: a fault (for example a Workspace write failure) only ends this Run as Unfinished.
+                // The Force stop of all Active Runs with one error for the user is a different ticket.
+            }
+            finally
+            {
+                lock (engine._activeRuns)
+                {
+                    engine._activeRuns.Remove(jobId);
+                }
+
+                engine.RunStateChanged?.Invoke(new RunStateChange(RunId, jobId, state));
+            }
+        }
+
+        private async Task WorkAsync()
+        {
+            try
+            {
+                while (_stopCause is null)
+                {
+                    var index = Interlocked.Increment(ref _next);
+                    if (index >= _scripts.Count)
+                    {
+                        return;
+                    }
+
+                    var (id, source) = _scripts[index];
+
+                    // ADR 0001: "running" is durable before the session starts.
+                    await TransitionAsync(index, ScriptState.Running, () => engine.Execute(
+                        "UPDATE run_script SET state = 'running', attempt = attempt + 1, started_at = $now WHERE id = $id",
+                        ("$now", engine.Now()), ("$id", id))).ConfigureAwait(false);
+
+                    var sink = new MessageSink();
+                    ScriptOutcome? outcome = null;
+                    try
+                    {
+                        outcome = await ExecuteAsync(source, sink).ConfigureAwait(false);
+                    }
+                    catch (Exception)
+                    {
+                        _stopCause ??= "fault"; // a fault in the session: the Script in flight is Interrupted
+                    }
+
+                    var failed = outcome as ScriptOutcome.Failed;
+                    var state = outcome switch
+                    {
+                        ScriptOutcome.Succeeded => ScriptState.Succeeded,
+                        ScriptOutcome.Failed => ScriptState.Failed,
+                        _ => ScriptState.Interrupted,
+                    };
+
+                    if (outcome is ScriptOutcome.ConnectionLost)
+                    {
+                        _stopCause ??= "connection loss";
+                    }
+                    else if (failed is not null && _stopOnFailure)
+                    {
+                        _stopCause ??= "failure";
+                    }
+
+                    // ADR 0001: the result is durable before the worker takes the next Script.
+                    await TransitionAsync(index, state, () =>
+                    {
+                        engine.Execute(
+                            """
+                            UPDATE run_script
+                            SET state = $state, ended_at = $now, rows_affected = $rows, failed_batch = $batch,
+                                failed_line = $line, go_repetition = $go, error_number = $number
+                            WHERE id = $id
+                            """,
+                            ("$state", ScriptTransition.StoredName(state)), ("$now", engine.Now()), ("$rows", sink.Rows),
+                            ("$batch", failed?.Batch), ("$line", failed?.Line), ("$go", failed?.GoRepetition),
+                            ("$number", failed?.ErrorNumber), ("$id", id));
+                        foreach (var (message, rows) in sink.Entries)
+                        {
+                            engine.Execute(
+                                """
+                                INSERT INTO run_message (run_script_id, attempt, batch, line, number, severity, text, rows_affected, at)
+                                SELECT id, attempt, $batch, $line, $number, $severity, $text, $rows, $now
+                                FROM run_script WHERE id = $id
+                                """,
+                                ("$batch", message.Batch), ("$line", message.Line), ("$number", message.Number),
+                                ("$severity", message.Severity), ("$text", message.Text), ("$rows", rows),
+                                ("$now", engine.Now()), ("$id", id));
+                        }
+                    }).ConfigureAwait(false);
+                }
+            }
+            catch
+            {
+                _stopCause ??= "fault"; // the other workers start nothing new
+                throw;
+            }
+        }
+
+        private async Task<ScriptOutcome> ExecuteAsync(ScriptSource source, MessageSink sink)
+        {
+            IExecutorSession session;
+            try
+            {
+                session = await engine._executor.OpenAsync(_target).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                // An error before the first Batch. The engine has no server error here: 16 is its own error severity.
+                sink.Message(new ScriptMessage(0, 0, 0, 16, exception.Message));
+                return new ScriptOutcome.Failed(0, 16, 0, 0, 0);
+            }
+
+            await using (session.ConfigureAwait(false))
+            {
+                return await session.RunAsync(source, sink).ConfigureAwait(false);
+            }
+        }
+
+        private async Task TransitionAsync(int index, ScriptState to, Action write)
+        {
+            if (!ScriptTransition.IsAllowed(_states[index], to))
+            {
+                throw new InvalidOperationException($"A Script cannot go from {_states[index]} to {to}.");
+            }
+
+            await engine.WriteAsync(write).ConfigureAwait(false);
+            _states[index] = to;
+            engine.ScriptStateChanged?.Invoke(
+                new ScriptStateChange(RunId, index + 1, _scripts[index].Source.RelativePath, to));
+        }
+    }
+
+    private sealed class MessageSink : IMessageSink
+    {
+        private readonly Lock _lock = new();
+
+        /// <summary>In arrival order. Rows is null for a message.</summary>
+        public List<(ScriptMessage Message, long? Rows)> Entries { get; } = [];
+
+        public long? Rows { get; private set; }
+
+        public void Message(ScriptMessage message)
+        {
+            lock (_lock)
+            {
+                Entries.Add((message, null));
+            }
+        }
+
+        public void RowsAffected(int batch, long count)
+        {
+            lock (_lock)
+            {
+                Entries.Add((new ScriptMessage(batch, 0, 0, 0, ""), count));
+                Rows = (Rows ?? 0) + count;
+            }
+        }
+    }
+}

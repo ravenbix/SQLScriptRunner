@@ -100,7 +100,8 @@ internal static class WorkspaceSchema
           number        INTEGER NOT NULL,
           severity      INTEGER NOT NULL,
           text          TEXT NOT NULL,
-          at            INTEGER NOT NULL
+          rows_affected INTEGER,                           -- NULL = a message; a value = a rows-affected count
+          at           INTEGER NOT NULL
         ) STRICT;
         CREATE INDEX run_message_script ON run_message (run_script_id);
 
