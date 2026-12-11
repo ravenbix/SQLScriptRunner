@@ -18,7 +18,7 @@ public class TenThousandScriptsTests(ITestOutputHelper output)
     {
         var watch = Stopwatch.StartNew();
         using var folder = new TestFolder();
-        var window = folder.OpenShell();
+        var window = folder.OpenRunView();
         window.CaptureRenderedFrame();
         output.WriteLine($"Open the shell and draw the first frame: {watch.ElapsedMilliseconds} ms");
 

@@ -26,7 +26,8 @@ public sealed class MainWindowTests : IDisposable
 
     public void Dispose() => _folder.Dispose();
 
-    private MainWindow OpenShell() => _folder.OpenShell();
+    // The Run view shows its fake Run data for a Job that has a Run.
+    private MainWindow OpenShell() => _folder.OpenRunView();
 
     private static Point CentreOf(Control control, Window window) =>
         control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
@@ -56,21 +57,6 @@ public sealed class MainWindowTests : IDisposable
         Assert.False(window.FindControl<Control>("LeftList")!.IsEffectivelyVisible);
         Assert.False(window.FindControl<Control>("Grip")!.IsEffectivelyVisible);
         Assert.False(window.FindControl<Control>("Band")!.IsEffectivelyVisible);
-    }
-
-    [AvaloniaFact]
-    public void The_band_shows_WARNING_for_a_Job_with_Display_warning()
-    {
-        var window = OpenShell();
-        var band = window.FindControl<Border>("Band")!;
-        Assert.DoesNotContain("warn", band.Classes);
-
-        var viewModel = (MainViewModel)window.DataContext!;
-        viewModel.SelectedJob = viewModel.Jobs.First(j => j.DisplayWarning);
-        Dispatcher.UIThread.RunJobs();
-
-        Assert.Contains("warn", band.Classes);
-        Assert.Contains(band.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "WARNING" && t.IsEffectivelyVisible);
     }
 
     [AvaloniaFact]

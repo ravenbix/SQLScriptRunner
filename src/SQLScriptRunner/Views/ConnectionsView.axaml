@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:SQLScriptRunner.ViewModels"
+             xmlns:e="using:SQLScriptRunner.Engine"
              x:Class="SQLScriptRunner.Views.ConnectionsView"
              x:DataType="vm:ConnectionsViewModel">
 
@@ -115,6 +116,24 @@
                                            Text="The app does not check the certificate of the server. Set this only for a server that you trust." />
                             </StackPanel>
                         </Grid>
+
+                        <StackPanel Name="UsingJobs" Spacing="4" Margin="0,8,0,0">
+                            <TextBlock Text="Jobs that use this Connection" FontWeight="SemiBold" />
+                            <TextBlock Classes="quiet" Text="No Job uses this Connection." IsVisible="{Binding !JobCount}" />
+                            <ItemsControl ItemsSource="{Binding UsingJobs}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="e:Job">
+                                        <StackPanel Orientation="Horizontal" Spacing="12">
+                                            <Button Classes="link" Content="{Binding Name}" ToolTip.Tip="Go to this Job"
+                                                    Command="{Binding $parent[ItemsControl].((vm:ConnectionsViewModel)DataContext).OpenJobCommand}"
+                                                    CommandParameter="{Binding}" />
+                                            <!-- shortcut: no Run starts from the app yet. The Run ticket (#54) gives the state line of the newest Run. -->
+                                            <TextBlock Classes="quiet" Text="No Runs" FontSize="12" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
 
                         <DockPanel Margin="0,8,0,0">
                             <Button Name="DeleteCommand" DockPanel.Dock="Right" Content="Delete" Command="{Binding DeleteCommand}"

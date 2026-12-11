@@ -92,17 +92,33 @@ public partial class ConnectionsViewModel : ViewModelBase
     public string DefaultParallelismHelp =>
         string.Create(CultureInfo.CurrentCulture, $"Empty uses the Workspace setting: {_workspace.DefaultParallelism}");
 
-    public string BandAuthentication =>
-        Selected is null ? "" : AuthOptions.First(o => o.Mode == Selected.AuthMode).Text.Replace(" (Works on Windows only)", "", StringComparison.Ordinal);
+    public string BandAuthentication => AuthenticationText(Selected);
 
-    public string BandLogin => Selected switch
+    public string BandLogin => LoginText(Selected);
+
+    /// <summary>The band text for the authentication mode of a Connection.</summary>
+    public static string AuthenticationText(Connection? connection) => connection?.AuthMode switch
+    {
+        AuthMode.Sql => "SQL Server login",
+        AuthMode.Entra => "Microsoft Entra ID",
+        AuthMode.Windows => "Windows integrated",
+        _ => "",
+    };
+
+    /// <summary>The band text for the login of a Connection.</summary>
+    public static string LoginText(Connection? connection) => connection switch
     {
         { AuthMode: AuthMode.Entra, Login: null } => "account selected at sign-in",
         { AuthMode: AuthMode.Windows } or null => "",
-        _ => Selected.Login ?? "",
+        _ => connection.Login ?? "",
     };
 
-    public int JobCount { get; private set; }
+    /// <summary>The Jobs that use the selected Connection.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(JobCount))]
+    public partial IReadOnlyList<Job> UsingJobs { get; private set; } = [];
+
+    public int JobCount => UsingJobs.Count;
 
     public string DeleteTip => JobCount switch
     {
@@ -190,6 +206,20 @@ public partial class ConnectionsViewModel : ViewModelBase
 
     private bool CanDelete() => Selected is not null && JobCount == 0;
 
+    [RelayCommand]
+    private void OpenJob(Job job) => _main.ShowJob(job.Id);
+
+    /// <summary>Shows the Connection with the ID. Not while the form has changes.</summary>
+    public void Show(long connectionId)
+    {
+        if (!IsDirty && Items.FirstOrDefault(c => c.Id == connectionId) is { } connection)
+            Selected = connection;
+    }
+
+    /// <summary>Reads the Jobs of the selected Connection again. The form keeps its changes.</summary>
+    public void JobsChanged() =>
+        UsingJobs = Selected is null ? [] : [.. _workspace.Jobs().Where(j => j.ConnectionId == Selected.Id)];
+
     // The keyboard can select an item that is not enabled. Only the saved mode of the Connection can be such an item.
     partial void OnAuthenticationChanged(AuthOption oldValue, AuthOption newValue)
     {
@@ -210,11 +240,12 @@ public partial class ConnectionsViewModel : ViewModelBase
         IsNew = false;
         Selected = Items.FirstOrDefault(c => c.Id == select) ?? Items.FirstOrDefault();
         Load(Selected); // also when the selection did not change
+        _main.Jobs?.ConnectionsChanged();
     }
 
     private void Load(Connection? connection)
     {
-        JobCount = connection is null ? 0 : _workspace.JobCount(connection.Id);
+        JobsChanged();
         Name = connection?.Name ?? "";
         Server = connection?.Server ?? "";
         Authentication = AuthOptions.First(o => o.Mode == (connection?.AuthMode ?? AuthMode.Sql));
@@ -223,7 +254,6 @@ public partial class ConnectionsViewModel : ViewModelBase
         DisplayWarning = connection?.DisplayWarning ?? false;
         DefaultParallelism = connection?.DefaultParallelism?.ToString(CultureInfo.InvariantCulture) ?? "";
         TrustServerCertificate = connection?.TrustServerCertificate ?? false;
-        OnPropertyChanged(nameof(JobCount));
     }
 
     // Each change can change the derived values and the commands.

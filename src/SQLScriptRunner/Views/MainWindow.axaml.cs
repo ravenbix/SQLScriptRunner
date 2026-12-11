@@ -20,14 +20,23 @@ public partial class MainWindow : Window
     /// <summary>Gives the path of the Workspace file to open (false) or to make (true), or null. The default is the OS file picker.</summary>
     public Func<bool, Task<string?>> PickWorkspaceFile { get; set; }
 
+    /// <summary>Gives the path of a folder, or null. The default is the OS folder picker.</summary>
+    public Func<Task<string?>> PickFolder { get; set; }
+
     public MainWindow()
     {
         InitializeComponent();
         PickWorkspaceFile = PickWithTheOs;
+        PickFolder = async () =>
+            (await StorageProvider.OpenFolderPickerAsync(new() { Title = "Script folder" })).FirstOrDefault()?.TryGetLocalPath();
         DataContextChanged += (_, _) =>
         {
             if (DataContext is MainViewModel viewModel)
+            {
                 Body.ColumnDefinitions[0].Width = new GridLength(Math.Clamp(viewModel.State.LeftListWidth, 160, 520));
+                viewModel.ViewRequested += jobs => (jobs ? JobsTab : ConnectionsTab).IsChecked = true;
+            }
+
             ApplyTheme();
         };
         Classes.Set("reduced-motion", ReducedMotion.OsAsks());
