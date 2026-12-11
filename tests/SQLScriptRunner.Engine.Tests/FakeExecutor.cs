@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,12 +13,23 @@ namespace SQLScriptRunner.Engine.Tests;
 public sealed class FakeExecutor : IExecutor
 {
     private int _openSessions;
+    private int _aborted;
 
     /// <summary>Runs when a session opens. Throw here for a connect failure.</summary>
     public Func<RunTarget, Task> Open { get; set; } = _ => Task.CompletedTask;
 
     public Func<ScriptSource, IMessageSink, Task<ScriptOutcome>> Run { get; set; } =
         (_, _) => Task.FromResult<ScriptOutcome>(new ScriptOutcome.Succeeded());
+
+    /// <summary>The syntax-check call of Validate. The default is: the server gives no error. Null is a lost connection.</summary>
+    public Func<string, Task<IReadOnlyList<ServerError>?>> CheckSyntax { get; set; } =
+        _ => Task.FromResult<IReadOnlyList<ServerError>?>([]);
+
+    /// <summary>The text of each Batch that a session got for a syntax check, in order.</summary>
+    public ConcurrentQueue<string> Checked { get; } = new();
+
+    /// <summary>The number of Abort calls.</summary>
+    public int Aborted => _aborted;
 
     /// <summary>The relative path of each Script that a session got, in start order.</summary>
     public ConcurrentQueue<string> Started { get; } = new();
@@ -42,9 +54,13 @@ public sealed class FakeExecutor : IExecutor
             return executor.Run(script, messages);
         }
 
-        public void Abort()
+        public Task<IReadOnlyList<ServerError>?> CheckSyntaxAsync(string batch)
         {
+            executor.Checked.Enqueue(batch);
+            return executor.CheckSyntax(batch);
         }
+
+        public void Abort() => Interlocked.Increment(ref executor._aborted);
 
         public ValueTask DisposeAsync()
         {

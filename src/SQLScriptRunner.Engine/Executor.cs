@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace SQLScriptRunner.Engine;
@@ -13,6 +14,12 @@ public interface IExecutor
 public interface IExecutorSession : IAsyncDisposable
 {
     Task<ScriptOutcome> RunAsync(ScriptSource script, IMessageSink messages);
+
+    /// <summary>
+    /// The syntax-check call of Validate: sends one Batch one time and gives the errors of the server.
+    /// Null: the connection is not open after the Batch. The session sets no option: Validate sends its SET Batches with this call.
+    /// </summary>
+    Task<IReadOnlyList<ServerError>?> CheckSyntaxAsync(string batch);
 
     /// <summary>Closes the connection. Never a cancel.</summary>
     void Abort();
@@ -41,6 +48,9 @@ public abstract record ScriptOutcome
     /// <summary>The connection broke and the server sent no error.</summary>
     public sealed record ConnectionLost : ScriptOutcome;
 }
+
+/// <summary>One error of the server for one Batch. The line is relative to the Batch text; 0 is no line.</summary>
+public sealed record ServerError(int Number, int Class, int Line, string Message);
 
 public sealed record ScriptMessage(int Batch, int Line, int Number, int Severity, string Text);
 

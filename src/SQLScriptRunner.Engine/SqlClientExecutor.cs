@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.IO;
 using System.Linq;
@@ -140,6 +141,30 @@ public sealed class SqlClientExecutor(Func<RunTarget, string> connectionString) 
             }
 
             return new ScriptOutcome.Succeeded { Hash = hash };
+        }
+
+        public async Task<IReadOnlyList<ServerError>?> CheckSyntaxAsync(string batch)
+        {
+            IReadOnlyList<ServerError> errors = [];
+            try
+            {
+                using var command = new SqlCommand(batch, connection) { CommandTimeout = 0 };
+                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+            catch (SqlException exception)
+            {
+                errors =
+                [
+                    .. exception.Errors.Cast<SqlError>().Where(error => error.Class >= 11)
+                        .Select(error => new ServerError(error.Number, error.Class, error.LineNumber, error.Message)),
+                ];
+            }
+            catch (InvalidOperationException) when (_aborted || connection.State != ConnectionState.Open)
+            {
+                return null;
+            }
+
+            return !_aborted && connection.State == ConnectionState.Open ? errors : null;
         }
 
         // shortcut: when the server already sent a part of the response of the Batch, SqlClient 8.0.0 reads to the
