@@ -465,9 +465,10 @@
                                 <Border Classes="card" DockPanel.Dock="Top" Margin="2,0,0,10" Padding="16,14,16,12"
                                         IsVisible="{Binding Jobs.HasRuns}">
                                     <StackPanel>
-                                        <!-- The Elapsed tile takes the width of its text -->
+                                        <!-- The Elapsed tile takes the width of its text. Each state tile is a toggle that filters the Script list. -->
                                         <Grid ColumnDefinitions="*,*,*,*,*,Auto" ColumnSpacing="8">
-                                            <ToggleButton Grid.Column="0" Classes="tile" HorizontalAlignment="Stretch">
+                                            <ToggleButton Name="SucceededTile" Grid.Column="0" Classes="tile" HorizontalAlignment="Stretch"
+                                                          IsChecked="{Binding Jobs.SelectedRow.SucceededOn, FallbackValue=False}">
                                                 <StackPanel Spacing="3">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Ellipse Fill="{StaticResource Succeeded}" />
@@ -476,7 +477,8 @@
                                                     <TextBlock Name="SucceededCount" Classes="value" Text="{Binding Jobs.SelectedRow.Succeeded, StringFormat={}{0:N0}}" />
                                                 </StackPanel>
                                             </ToggleButton>
-                                            <ToggleButton Grid.Column="1" Classes="tile" HorizontalAlignment="Stretch">
+                                            <ToggleButton Name="RunningTile" Grid.Column="1" Classes="tile" HorizontalAlignment="Stretch"
+                                                          IsChecked="{Binding Jobs.SelectedRow.RunningOn, FallbackValue=False}">
                                                 <StackPanel Spacing="3">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Ellipse Fill="{StaticResource Running}" />
@@ -486,7 +488,8 @@
                                                 </StackPanel>
                                             </ToggleButton>
                                             <ToggleButton Name="FailedTile" Grid.Column="2" Classes="tile" HorizontalAlignment="Stretch"
-                                                          Classes.alert="{Binding Jobs.SelectedRow.HasFailures, FallbackValue=False}">
+                                                          Classes.alert="{Binding Jobs.SelectedRow.HasFailures, FallbackValue=False}"
+                                                          IsChecked="{Binding Jobs.SelectedRow.FailedOrInterruptedOn, FallbackValue=False}">
                                                 <StackPanel Spacing="3">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Ellipse Fill="{StaticResource Failed}" />
@@ -495,7 +498,8 @@
                                                     <TextBlock Name="FailedCount" Classes="value" Text="{Binding Jobs.SelectedRow.FailedOrInterrupted, StringFormat={}{0:N0}}" />
                                                 </StackPanel>
                                             </ToggleButton>
-                                            <ToggleButton Grid.Column="3" Classes="tile" HorizontalAlignment="Stretch">
+                                            <ToggleButton Name="PendingTile" Grid.Column="3" Classes="tile" HorizontalAlignment="Stretch"
+                                                          IsChecked="{Binding Jobs.SelectedRow.PendingOn, FallbackValue=False}">
                                                 <StackPanel Spacing="3">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Ellipse Fill="{DynamicResource Pending}" />
@@ -504,7 +508,8 @@
                                                     <TextBlock Name="PendingCount" Classes="value" Text="{Binding Jobs.SelectedRow.Pending, StringFormat={}{0:N0}}" />
                                                 </StackPanel>
                                             </ToggleButton>
-                                            <ToggleButton Grid.Column="4" Classes="tile" HorizontalAlignment="Stretch">
+                                            <ToggleButton Name="MarkedTile" Grid.Column="4" Classes="tile" HorizontalAlignment="Stretch"
+                                                          IsChecked="{Binding Jobs.SelectedRow.ResolvedOrSkippedOn, FallbackValue=False}">
                                                 <StackPanel Spacing="3">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Ellipse Fill="{StaticResource Marked}" />
@@ -513,7 +518,7 @@
                                                     <TextBlock Name="MarkedCount" Classes="value" Text="{Binding Jobs.SelectedRow.ResolvedOrSkipped, StringFormat={}{0:N0}}" />
                                                 </StackPanel>
                                             </ToggleButton>
-                                            <ToggleButton Grid.Column="5" Classes="tile" HorizontalAlignment="Stretch" IsEnabled="False">
+                                            <ToggleButton Name="ElapsedTile" Grid.Column="5" Classes="tile" HorizontalAlignment="Stretch" IsEnabled="False">
                                                 <StackPanel Spacing="3">
                                                     <TextBlock Classes="label" Text="Elapsed" />
                                                     <TextBlock Name="Elapsed" Classes="value" Text="{Binding Jobs.SelectedRow.Elapsed}" />
@@ -531,11 +536,14 @@
                                 <Border Classes="card" Margin="2,0,0,0" ClipToBounds="True" IsVisible="{Binding Jobs.HasRuns}">
                                     <DockPanel>
                                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="18,12,18,10">
-                                            <TextBlock Text="Scripts" FontWeight="SemiBold" />
-                                            <TextBlock Name="ScriptCount" Classes="quiet num" Text="{Binding Jobs.SelectedRow.Total, StringFormat={}{0:N0}}" />
+                                            <TextBlock Name="ListHeading" Text="{Binding Jobs.SelectedRow.ListHeading}" FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                            <Button Name="ShowAllScripts" Classes="link" Content="Show all Scripts"
+                                                    Command="{Binding Jobs.SelectedRow.ShowAllCommand}"
+                                                    IsVisible="{Binding Jobs.SelectedRow.IsFiltered, FallbackValue=False}" />
                                         </StackPanel>
                                         <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
-                                        <ListBox Name="ScriptList" Classes="scripts" ItemsSource="{Binding Jobs.SelectedRow.Scripts}" Margin="0,4,0,0">
+                                        <ListBox Name="ScriptList" Classes="scripts" ItemsSource="{Binding Jobs.SelectedRow.Listed}" Margin="0,4,0,0">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:ScriptRow">
                                                     <Grid ColumnDefinitions="150,*,70">
