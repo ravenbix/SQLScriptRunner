@@ -37,6 +37,9 @@ public sealed class JobRow(Job job) : ObservableObject
 
     public Job Job { get; private set; } = job;
 
+    /// <summary>The Connection of the Job has Display warning on.</summary>
+    public bool DisplayWarning { get; private set; }
+
     /// <summary>Null: the Job has no Runs.</summary>
     public long? RunId { get; private set; }
 
@@ -119,10 +122,11 @@ public sealed class JobRow(Job job) : ObservableObject
         ? "Succeeded"
         : "Completed, " + Parts((Count(ScriptState.ResolvedManually), "resolved manually"), (Count(ScriptState.Skipped), "skipped"));
 
-    /// <summary>The Job changed in the Workspace.</summary>
-    internal void Update(Job job)
+    /// <summary>The Job or its Connection changed in the Workspace.</summary>
+    internal void Update(Job job, bool displayWarning)
     {
         Job = job;
+        DisplayWarning = displayWarning;
         Changed();
     }
 
@@ -223,7 +227,7 @@ public sealed class JobRow(Job job) : ObservableObject
     [
         .. ((string[])
         [
-            nameof(Job), nameof(HasRuns), nameof(IsActive), nameof(Scripts), nameof(States), nameof(Version), nameof(Total),
+            nameof(Job), nameof(DisplayWarning), nameof(HasRuns), nameof(IsActive), nameof(Scripts), nameof(States), nameof(Version), nameof(Total),
             nameof(Succeeded), nameof(Running), nameof(FailedOrInterrupted), nameof(Pending), nameof(ResolvedOrSkipped),
             nameof(HasFailures), nameof(IsRunning), nameof(IsUnfinished), nameof(IsCompleted), nameof(StateText),
             nameof(StateLine), nameof(Elapsed),

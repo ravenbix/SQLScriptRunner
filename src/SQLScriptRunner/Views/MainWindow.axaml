@@ -291,7 +291,15 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:JobRow">
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Job.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <DockPanel>
+                                                <Path Name="WarningMark" DockPanel.Dock="Right" Width="14" Height="13" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                      Stroke="{DynamicResource Quiet}" StrokeThickness="1.4" StrokeJoin="Round" StrokeLineCap="Round"
+                                                      Data="M 7 1 L 13 12 H 1 Z M 7 5 V 8.2 M 7 10 V 10.2"
+                                                      IsVisible="{Binding DisplayWarning}"
+                                                      ToolTip.Tip="The Connection of this Job has Display warning on: Run asks for the database name"
+                                                      AutomationProperties.Name="Display warning" />
+                                                <TextBlock Text="{Binding Job.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
                                             <!-- The state line of the Run. The red dot: failed or Interrupted Scripts only. The spinner: an Active Run. -->
                                             <DockPanel>
                                                 <Ellipse Name="FailureDot" DockPanel.Dock="Left" Width="7" Height="7" Margin="0,0,6,0"

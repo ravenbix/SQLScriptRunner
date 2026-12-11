@@ -208,7 +208,11 @@ public partial class JobsViewModel : ViewModelBase
         var id = Connection?.Id;
         ConnectionOptions = _main.InWorkspace(w => w.Connections());
         Connection = ConnectionOptions.FirstOrDefault(c => c.Id == id);
+        foreach (var row in Rows)
+            row.Update(row.Job, HasDisplayWarning(row.Job));
     }
+
+    private bool HasDisplayWarning(Job job) => ConnectionOptions.Any(c => c.Id == job.ConnectionId && c.DisplayWarning);
 
     [RelayCommand(CanExecute = nameof(CanLeave))]
     private void New()
@@ -418,7 +422,7 @@ public partial class JobsViewModel : ViewModelBase
                     row.Load(runs.GetValueOrDefault(job.Id), scripts: null);
                 }
 
-                row.Update(job);
+                row.Update(job, HasDisplayWarning(job));
                 return row;
             }),
         ];
