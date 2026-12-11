@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
@@ -13,6 +14,9 @@ public sealed class AppState
 
     /// <summary>System, Light or Dark. System follows the OS.</summary>
     public string? Theme { get; set; }
+
+    /// <summary>The "Do not warn again" list of the storage warning: full paths of Workspace files.</summary>
+    public List<string> NoStorageWarningPaths { get; set => field = value ?? []; } = [];
 
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SQLScriptRunner", "state.json");
