@@ -396,4 +396,54 @@ public sealed class RunEngineTests : IAsyncLifetime
             }
         }
     }
+
+    [Fact]
+    public async Task The_work_of_the_UI_goes_through_the_writer_and_its_failure_goes_to_the_caller_only()
+    {
+        Job("", "a.sql");
+        var gate = new TaskCompletionSource<ScriptOutcome>();
+        _executor.Run = (_, _) => gate.Task;
+        var ended = new TaskCompletionSource<RunState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _engine.RunStateChanged += change =>
+        {
+            if (change.State != RunState.Running)
+            {
+                ended.TrySetResult(change.State);
+            }
+        };
+        await _engine.StartRunAsync(1);
+
+        Assert.Equal("Release", (await _engine.WorkspaceAsync(workspace => workspace.Jobs())).Single().Name);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _engine.WorkspaceAsync(workspace => workspace.SaveJob(new(99, "No such Job", "scripts", 1))));
+
+        gate.SetResult(Succeeded);
+        Assert.Equal(RunState.Completed, await ended.Task.WaitAsync(Limit, Token));
+    }
+
+    [Fact]
+    public async Task The_Workspace_gives_the_latest_Run_of_each_Job_and_the_Scripts_of_a_Run()
+    {
+        Job("failure_mode = 'continue'", "a.sql", "b.sql", "c.sql");
+        _executor.Run = (script, _) => Outcome(script.RelativePath == "b.sql" ? new ScriptOutcome.Failed(50000, 16, 1, 1, 0) : Succeeded);
+        Sql("INSERT INTO job (id, name, script_folder, connection_id) VALUES (2, 'No Runs', 'scripts', 1)");
+        await RunToEndAsync();
+
+        var runId = await RunToEndAsync();
+
+        var run = Assert.Single(_workspace.LatestRuns());
+        Assert.Equal((1L, runId), (run.JobId, run.RunId));
+        Assert.Equal(2, run.Counts[(int)ScriptState.Succeeded]);
+        Assert.Equal(1, run.Counts[(int)ScriptState.Failed]);
+        Assert.Equal(3, run.Counts.Sum());
+        Assert.True(run.EndedAt >= run.CreatedAt);
+        Assert.Equal(run, Assert.Single(_workspace.LatestRuns(1)) with { Counts = run.Counts });
+        Assert.Empty(_workspace.LatestRuns(2));
+
+        var scripts = _workspace.RunScripts(runId);
+        Assert.Equal(
+            [("a.sql", ScriptState.Succeeded), ("b.sql", ScriptState.Failed), ("c.sql", ScriptState.Succeeded)],
+            scripts.Select(script => (script.Path, script.State)));
+        Assert.All(scripts, script => Assert.True(script.EndedAt >= script.StartedAt));
+    }
 }

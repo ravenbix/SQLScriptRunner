@@ -67,8 +67,8 @@ public sealed class RunEngine : IAsyncDisposable
     private readonly Workspace _workspace;
     private readonly IExecutor _executor;
     private readonly TimeProvider _time;
-    private readonly Channel<(Action Write, TaskCompletionSource Done)> _queue =
-        Channel.CreateUnbounded<(Action, TaskCompletionSource)>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly Channel<(Action Write, TaskCompletionSource Done, bool Alone)> _queue =
+        Channel.CreateUnbounded<(Action, TaskCompletionSource, bool)>(new UnboundedChannelOptions { SingleReader = true });
 
     private readonly Dictionary<long, RunController> _activeRuns = []; // by Job ID
     private readonly Task _writer;
@@ -133,6 +133,17 @@ public sealed class RunEngine : IAsyncDisposable
         return state;
     }
 
+    /// <summary>
+    /// Does the work of a caller that is not the engine (the UI) on the writer, so that it never uses the Workspace at the
+    /// same time as a Run. The work is not in the transaction of the Runs: its failure goes to this caller only.
+    /// </summary>
+    public async Task<T> WorkspaceAsync<T>(Func<Workspace, T> work)
+    {
+        T result = default!;
+        await WriteAsync(() => result = work(_workspace), alone: true).ConfigureAwait(false);
+        return result;
+    }
+
     /// <summary>Waits for the Active Runs, then stops the writer.</summary>
     public async ValueTask DisposeAsync()
     {
@@ -151,7 +162,7 @@ public sealed class RunEngine : IAsyncDisposable
     // then releases the workers that wait.
     private async Task WriteLoopAsync()
     {
-        var batch = new List<(Action Write, TaskCompletionSource Done)>();
+        var batch = new List<(Action Write, TaskCompletionSource Done, bool Alone)>();
         while (await _queue.Reader.WaitToReadAsync().ConfigureAwait(false))
         {
             batch.Clear();
@@ -166,7 +177,10 @@ public sealed class RunEngine : IAsyncDisposable
                 using var transaction = _workspace.Connection.BeginTransaction();
                 foreach (var item in batch)
                 {
-                    item.Write();
+                    if (!item.Alone)
+                    {
+                        item.Write();
+                    }
                 }
 
                 transaction.Commit();
@@ -178,7 +192,19 @@ public sealed class RunEngine : IAsyncDisposable
 
             foreach (var item in batch)
             {
-                if (failure is null)
+                if (item.Alone)
+                {
+                    try
+                    {
+                        item.Write();
+                        item.Done.SetResult();
+                    }
+                    catch (Exception exception)
+                    {
+                        item.Done.SetException(exception);
+                    }
+                }
+                else if (failure is null)
                 {
                     item.Done.SetResult();
                 }
@@ -191,10 +217,10 @@ public sealed class RunEngine : IAsyncDisposable
     }
 
     /// <summary>Completes when the write is durable. All access to the Workspace file goes through here.</summary>
-    private Task WriteAsync(Action write)
+    private Task WriteAsync(Action write, bool alone = false)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_queue.Writer.TryWrite((write, done)))
+        if (!_queue.Writer.TryWrite((write, done, alone)))
         {
             throw new ObjectDisposedException(nameof(RunEngine));
         }
