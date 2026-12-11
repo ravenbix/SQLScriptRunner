@@ -626,8 +626,9 @@ function renderConns() {
         ${c.auth === 'sql' ? `<label class="k" for="cl">Login</label><input id="cl" class="mono" type="text" value="${esc(c.login)}" ${dis(ro)}>
           <span class="k muted">Password</span><div>${c.pw === 'saved' ? 'Saved in the macOS Keychain' : 'Not saved'} &nbsp; <button class="btn" data-a="forget" ${c.pw === 'saved' && !ro ? '' : 'disabled'}>Forget</button></div>`
         : `<label class="k" for="cl">Account hint (optional)</label><input id="cl" type="text" value="" ${dis(ro)}>`}
-        <label class="k" for="cd">Database</label><div style="display:flex;gap:8px;align-items:center"><select id="cd" class="mono" data-c="db" ${dis(ro)} style="max-width:340px">${[...new Set([c.db, ...DBS])].map(d => `<option ${d === c.db ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
-          <button class="btn" data-a="noop" ${dis(ro)} ${T('Sign in to the server and read the list of databases again')}>Refresh the list</button></div>
+        <label class="k" for="cd">Database</label><div style="display:flex;gap:8px;align-items:center"><input id="cd" class="mono" type="text" list="dbl" data-c="db" value="${esc(c.db)}" ${dis(ro)} style="max-width:340px" autocomplete="off" spellcheck="false" ${T('Select a database from the list, or type the name')}>
+          <datalist id="dbl">${(c.dbs || [c.db]).map(d => `<option value="${esc(d)}">`).join('')}</datalist>
+          <button class="btn" data-a="dbs" ${dis(ro)} ${T('Sign in to the server and read the list of databases. The app reads the list only on this command.')}>Refresh the list</button><span class="muted" style="white-space:nowrap">${c.dbs ? c.dbs.length + ' databases read' : 'List not read'}</span></div>
         <span class="k muted">Display warning</span><label><input type="checkbox" data-c="warn" ${c.warn ? 'checked' : ''} ${dis(ro)}> Fill the band with dark red and ask for the database name before each Run</label>
         <label class="k" for="cp">Default parallelism</label><input id="cp" type="number" min="1" value="${c.par}" style="width:90px" ${dis(ro)}>
         <span class="k muted">Certificate</span><label><input type="checkbox" ${dis(ro)}> Trust the server certificate</label>
@@ -747,7 +748,7 @@ const A = {
   open(v) { S.msg = v; },
   mark(v) { const n = $('note'), s = cur().scripts[S.sel]; if (!n.value.trim()) { S.msg = 'Write a note first. Each mark needs a note.'; return; } Object.assign(s, { prev: s.st, st: v, note: n.value.trim() }); S.msg = ''; },
   undo() { const s = cur().scripts[S.sel]; s.st = s.prev; s.note = ''; },
-  forget() { CONNS[S.conn].pw = 'none'; }, test() { CONNS[S.conn].tested = '✓ Connected in 0.4 s. SQL Server 2025, database ' + CONNS[S.conn].db; },
+  forget() { CONNS[S.conn].pw = 'none'; }, dbs() { const c = CONNS[S.conn]; c.dbs = [...new Set([c.db, ...DBS])]; }, test() { CONNS[S.conn].tested = '✓ Connected in 0.4 s. SQL Server 2025, database ' + CONNS[S.conn].db; },
   flow(v) { openFlow(v); }, reopen() { openFlow('validate'); F.stage = 'done'; flowDone(); flowRender(); },
   cancel() { closeModal(); }, again() { openFlow('validate'); },
   signin() { const c = conn(F.j); if (F.stage === 'password') { if (!$('pw').value) return; if ($('savepw').checked) c.pw = 'saved'; } else c.signedIn = true; F.stage = 'local'; },
