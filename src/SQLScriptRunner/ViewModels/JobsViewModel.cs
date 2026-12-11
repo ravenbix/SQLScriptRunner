@@ -123,6 +123,9 @@ public partial class JobsViewModel : ViewModelBase
 
     public bool HasRuns => SelectedRow?.HasRuns == true;
 
+    /// <summary>A row has the unseen dot. The Jobs entry of the top bar shows it while the Jobs view is not open.</summary>
+    public bool HasUnseen => Rows.Any(row => row.IsUnseen);
+
     /// <summary>The selected Job has an Active Run: the Job is read-only (section 7 of the spec).</summary>
     public bool HasActiveRun => SelectedRow?.IsActive == true;
 
@@ -208,7 +211,11 @@ public partial class JobsViewModel : ViewModelBase
         var id = Connection?.Id;
         ConnectionOptions = _main.InWorkspace(w => w.Connections());
         Connection = ConnectionOptions.FirstOrDefault(c => c.Id == id);
+        foreach (var row in Rows)
+            row.Update(row.Job, HasDisplayWarning(row.Job));
     }
+
+    private bool HasDisplayWarning(Job job) => ConnectionOptions.Any(c => c.Id == job.ConnectionId && c.DisplayWarning);
 
     [RelayCommand(CanExecute = nameof(CanLeave))]
     private void New()
@@ -408,6 +415,9 @@ public partial class JobsViewModel : ViewModelBase
             var (run, scripts) = _main.InWorkspace(w => (w.LatestRuns(change.JobId).FirstOrDefault(), w.RunScripts(change.RunId)));
             row.Load(run, scripts);
             ForgetSignIn(row.Job.ConnectionId);
+            _main.Sound.Play();
+            // No dialog and no change of the selection (section 12.11 of the spec): only a dot when it is not in view.
+            row.IsUnseen = !InView(row);
             if (!Rows.Any(r => r.IsActive))
                 _clock.Stop();
         }
@@ -416,7 +426,7 @@ public partial class JobsViewModel : ViewModelBase
     }
 
     private void OnScriptStateChanged(ScriptStateChange change) =>
-        Rows.FirstOrDefault(row => row.IsActive && row.RunId == change.RunId)?.Apply(change.Ordinal, change.State, Now());
+        Rows.FirstOrDefault(row => row.IsActive && row.RunId == change.RunId)?.Apply(change, Now());
 
     private void ForgetSignIn(long connectionId)
     {
@@ -430,6 +440,19 @@ public partial class JobsViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasActiveRun));
         _main.Connections?.RunsChanged();
     }
+
+    /// <summary>The Run view of the Job is on the screen.</summary>
+    private bool InView(JobRow row) => _main.IsJobsViewOpen && IsRunViewOpen && SelectedRow == row;
+
+    /// <summary>The view on the screen changed: the Run in view loses its dot.</summary>
+    internal void Seen()
+    {
+        if (SelectedRow is { IsUnseen: true } row && InView(row))
+            row.IsUnseen = false;
+        OnPropertyChanged(nameof(HasUnseen));
+    }
+
+    partial void OnIsEditorOpenChanged(bool value) => Seen();
 
     private static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -445,6 +468,7 @@ public partial class JobsViewModel : ViewModelBase
         Load(value);
         if (SelectedRow is { RunId: { } runId, Scripts: null } row)
             row.LoadScripts(_main.InWorkspace(w => w.RunScripts(runId)));
+        Seen();
     }
 
     /// <summary>Reads the list again, then shows the Job with the ID, or the first one. The editor stays open.</summary>
@@ -465,7 +489,7 @@ public partial class JobsViewModel : ViewModelBase
                     row.Load(runs.GetValueOrDefault(job.Id), scripts: null);
                 }
 
-                row.Update(job);
+                row.Update(job, HasDisplayWarning(job));
                 return row;
             }),
         ];
@@ -515,7 +539,7 @@ public partial class JobsViewModel : ViewModelBase
                      nameof(IsEditing), nameof(IsRunViewOpen), nameof(IsDirty), nameof(ParallelismHelp), nameof(DuplicateLine),
                      nameof(BandConnection), nameof(BandAuthentication), nameof(BandLogin), nameof(SelectedRow), nameof(HasRuns),
                      nameof(HasActiveRun), nameof(ReadOnlyLine), nameof(DeleteTip), nameof(RunTip), nameof(SettingsLine),
-                     nameof(ValidateStatus), nameof(ValidateTip),
+                     nameof(ValidateStatus), nameof(ValidateTip), nameof(HasUnseen),
                  ])
         {
             base.OnPropertyChanged(new PropertyChangedEventArgs(name));

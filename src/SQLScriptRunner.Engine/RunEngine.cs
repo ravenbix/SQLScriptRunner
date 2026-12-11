@@ -28,7 +28,9 @@ public enum RunState
     Completed,
 }
 
-public sealed record ScriptStateChange(long RunId, int Ordinal, string RelativePath, ScriptState State);
+/// <summary>Retry above 0: a deadlock retry starts. The Script stays running (section 11.8 of the spec).</summary>
+public sealed record ScriptStateChange(
+    long RunId, int Ordinal, string RelativePath, ScriptState State, int Retry = 0, int RetryCount = 0);
 
 public sealed record RunStateChange(long RunId, long JobId, RunState State);
 
@@ -64,6 +66,11 @@ public static class ScriptTransition
 /// </summary>
 public sealed class RunEngine : IAsyncDisposable
 {
+    // Deadlock retry n waits a random time between 0.5 and 1.5 times 1 s × 2^(n−1), with a cap (section 11.8 of the spec).
+    private const int DeadlockError = 1205;
+    private const double DeadlockBaseSeconds = 1;
+    private const double DeadlockCapSeconds = 30;
+
     private readonly Workspace _workspace;
     private readonly IExecutor _executor;
     private readonly TimeProvider _time;
@@ -283,8 +290,12 @@ public sealed class RunEngine : IAsyncDisposable
         private RunTarget _target = null!;
         private int _parallelism;
         private bool _stopOnFailure;
+        private int _deadlockRetryCount;
         private int _next = -1;
         private volatile string? _stopCause;
+
+        // shortcut: nothing cancels this yet. Stop and Force stop (#55) cancel it to end a deadlock retry wait.
+        private readonly CancellationTokenSource _stopWait = new();
 
         public long RunId { get; private set; }
 
@@ -320,7 +331,7 @@ public sealed class RunEngine : IAsyncDisposable
                            j.failure_mode, j.deadlock_retry_count, j.time_limit_minutes, j.fallback_encoding, $now
                     FROM job j JOIN connection c ON c.id = j.connection_id
                     WHERE j.id = $job
-                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode
+                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count
                     """,
                     ("$machine", Environment.MachineName), ("$now", engine.Now()), ("$job", jobId)))
                 {
@@ -401,14 +412,14 @@ public sealed class RunEngine : IAsyncDisposable
                         time_limit_minutes = j.time_limit_minutes, fallback_encoding = j.fallback_encoding
                     FROM job j, connection c
                     WHERE run.id = $run AND j.id = run.job_id AND c.id = run.connection_id
-                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode
+                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count
                     """,
                     ("$machine", Environment.MachineName), ("$run", runId));
                 ReadSnapshot(run);
             }).ConfigureAwait(false);
         }
 
-        // The columns: id, connection_id, server, database, login, parallelism, failure_mode.
+        // The columns: id, connection_id, server, database, login, parallelism, failure_mode, deadlock_retry_count.
         private void ReadSnapshot(SqliteCommand run)
         {
             using var reader = run.ExecuteReader();
@@ -418,6 +429,7 @@ public sealed class RunEngine : IAsyncDisposable
                 reader.GetInt64(1), reader.GetString(2), reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4));
             _parallelism = reader.GetInt32(5);
             _stopOnFailure = reader.GetString(6) == "stop";
+            _deadlockRetryCount = reader.GetInt32(7);
         }
 
         public async Task RunAsync()
@@ -484,15 +496,43 @@ public sealed class RunEngine : IAsyncDisposable
                         "UPDATE run_script SET state = 'running', attempt = attempt + 1, started_at = $now, ended_at = NULL WHERE id = $id",
                         ("$now", engine.Now()), ("$id", id))).ConfigureAwait(false);
 
-                    var sink = new MessageSink();
-                    ScriptOutcome? outcome = null;
-                    try
+                    MessageSink sink;
+                    ScriptOutcome? outcome;
+                    for (var retry = 1; ; retry++)
                     {
-                        outcome = await ExecuteAsync(source, sink).ConfigureAwait(false);
-                    }
-                    catch (Exception)
-                    {
-                        _stopCause ??= "fault"; // a fault in the session: the Script in flight is Interrupted
+                        sink = new MessageSink();
+                        outcome = null;
+                        try
+                        {
+                            outcome = await ExecuteAsync(source, sink).ConfigureAwait(false);
+                        }
+                        catch (Exception)
+                        {
+                            _stopCause ??= "fault"; // a fault in the session: the Script in flight is Interrupted
+                        }
+
+                        if (outcome is not ScriptOutcome.Failed { ErrorNumber: DeadlockError } || retry > _deadlockRetryCount)
+                        {
+                            break;
+                        }
+
+                        // Deadlock retry: the session is closed. The attempt and its messages are durable before the wait.
+                        var attempt = sink;
+                        await engine.WriteAsync(() => WriteMessages(id, attempt)).ConfigureAwait(false);
+                        engine.ScriptStateChanged?.Invoke(new ScriptStateChange(
+                            RunId, index + 1, source.RelativePath, ScriptState.Running, retry, _deadlockRetryCount));
+                        try
+                        {
+                            await Task.Delay(DeadlockRetryDelay(retry), engine._time, _stopWait.Token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            sink = new MessageSink(); // stored above; the Script is failed with this 1205 error
+                            break;
+                        }
+
+                        await engine.WriteAsync(() => engine.Execute(
+                            "UPDATE run_script SET attempt = attempt + 1 WHERE id = $id", ("$id", id))).ConfigureAwait(false);
                     }
 
                     var failed = outcome as ScriptOutcome.Failed;
@@ -525,18 +565,7 @@ public sealed class RunEngine : IAsyncDisposable
                             ("$state", ScriptTransition.StoredName(state)), ("$now", engine.Now()), ("$rows", sink.Rows),
                             ("$batch", failed?.Batch), ("$line", failed?.Line), ("$go", failed?.GoRepetition),
                             ("$number", failed?.ErrorNumber), ("$hash", outcome?.Hash), ("$id", id));
-                        foreach (var (message, rows) in sink.Entries)
-                        {
-                            engine.Execute(
-                                """
-                                INSERT INTO run_message (run_script_id, attempt, batch, line, number, severity, text, rows_affected, at)
-                                SELECT id, attempt, $batch, $line, $number, $severity, $text, $rows, $now
-                                FROM run_script WHERE id = $id
-                                """,
-                                ("$batch", message.Batch), ("$line", message.Line), ("$number", message.Number),
-                                ("$severity", message.Severity), ("$text", message.Text), ("$rows", rows),
-                                ("$now", engine.Now()), ("$id", id));
-                        }
+                        WriteMessages(id, sink);
                     }).ConfigureAwait(false);
                 }
             }
@@ -544,6 +573,26 @@ public sealed class RunEngine : IAsyncDisposable
             {
                 _stopCause ??= "fault"; // the other workers start nothing new
                 throw;
+            }
+        }
+
+        private static TimeSpan DeadlockRetryDelay(int retry) => TimeSpan.FromSeconds(Math.Min(
+            DeadlockCapSeconds, DeadlockBaseSeconds * Math.Pow(2, retry - 1) * (0.5 + Random.Shared.NextDouble())));
+
+        /// <summary>On the writer: the messages of the current attempt of the Script.</summary>
+        private void WriteMessages(long id, MessageSink sink)
+        {
+            foreach (var (message, rows) in sink.Entries)
+            {
+                engine.Execute(
+                    """
+                    INSERT INTO run_message (run_script_id, attempt, batch, line, number, severity, text, rows_affected, at)
+                    SELECT id, attempt, $batch, $line, $number, $severity, $text, $rows, $now
+                    FROM run_script WHERE id = $id
+                    """,
+                    ("$batch", message.Batch), ("$line", message.Line), ("$number", message.Number),
+                    ("$severity", message.Severity), ("$text", message.Text), ("$rows", rows),
+                    ("$now", engine.Now()), ("$id", id));
             }
         }
 

@@ -5,9 +5,11 @@ using System.Globalization;
 using System.IO;
 using Path = System.IO.Path;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -163,6 +165,7 @@ public sealed class RunTests : IDisposable
             ],
             VisibleTexts(Find<Control>(window, "PreRunBox")));
         Assert.False(Shows(window, "PreRunDuplicate"));
+        Assert.False(Shows(window, "PreRunConfirm"));
         Assert.Equal("Password for deploy_uat", Text(window, "PromptTitle"));
         Assert.True(Find<TextBox>(window, "PromptPassword").IsFocused);
         Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
@@ -227,6 +230,35 @@ public sealed class RunTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task With_Display_warning_Start_Run_is_available_only_when_the_typed_name_is_the_database_name()
+    {
+        var window = Open(SalesUat with { DisplayWarning = true }, jobs: "Release");
+
+        Click(window, "RunCommand");
+        window.KeyTextInput("s3cret");
+        Click(window, "PromptConnect");
+        await Until(() => _signIn.Calls.Count == 1 && !Shows(window, "PreRunSignIn"), "the sign-in works");
+
+        Assert.Equal("Type the database name to start", Text(window, "PreRunConfirmLabel"));
+        var field = Find<TextBox>(window, "PreRunConfirm");
+        Assert.True(field.IsEffectivelyVisible);
+        Assert.NotEqual("SalesDb_UAT", field.PlaceholderText);
+        Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+        Assert.Equal("Type the database name to start", ToolTip.GetTip(Find<Button>(window, "PreRunStart")));
+        await Until(() => field.IsFocused, "the focus moves to the field");
+
+        window.KeyTextInput("salesdb_uat"); // the case is different
+        Assert.False(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+        field.Text = "";
+        window.KeyTextInput("SalesDb_UAT");
+        Assert.True(Find<Button>(window, "PreRunStart").IsEffectivelyEnabled);
+        Assert.Equal("Start the Run.", ToolTip.GetTip(Find<Button>(window, "PreRunStart")));
+
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Succeeded", "the Run is Completed");
+    }
+
+    [AvaloniaFact]
     public async Task A_Run_with_a_failed_Script_goes_to_Unfinished_and_no_sign_in_section_shows_without_a_prompt()
     {
         var window = Open(SalesUat with { AuthMode = AuthMode.Windows, Login = null }, jobs: "Release");
@@ -243,6 +275,9 @@ public sealed class RunTests : IDisposable
         Assert.Contains("Unfinished", Find<Border>(window, "RunPill").Classes);
         Assert.Equal("1 0 1 1 0", Counters(window));
         Assert.Contains("alert", Find<Control>(window, "FailedTile").Classes);
+        // The Run ended with failures: the filter shows them.
+        Assert.Equal(["Failed|b.sql"], ScriptRows(window));
+        Click(window, "ShowAllScripts");
         Assert.Equal(["Succeeded|a.sql", "Failed|b.sql", "Pending|c.sql"], ScriptRows(window));
         Assert.Equal(["Release|Unfinished: 1 failed, 1 pending"], Rows(window));
         // The red dot shows, the spinner does not.
@@ -285,6 +320,7 @@ public sealed class RunTests : IDisposable
         await Until(() => Text(window, "RunPillText") == "Unfinished" && !Shows(window, "Spinner"), "the Run is Unfinished again");
 
         Assert.Equal(["b.sql"], _folder.Executor.Started);
+        Click(window, "ShowAllScripts"); // the filter of the first Run end is still on
         Assert.Equal(["Succeeded|a.sql", "Succeeded|b.sql", "Pending|c.sql"], ScriptRows(window));
         Assert.False(Find<Button>(window, "RerunFailedCommand").IsEffectivelyEnabled);
 
@@ -345,6 +381,110 @@ public sealed class RunTests : IDisposable
         Assert.Equal("3 0 0 0 0", Counters(window));
         Assert.Equal(["Succeeded|a.sql", "Succeeded|b.sql", "Succeeded|c.sql"], ScriptRows(window));
     }
+
+    [AvaloniaFact]
+    public async Task A_Script_in_a_deadlock_retry_shows_retry_1_of_2_and_stays_running()
+    {
+        var window = Open(jobs: "Release");
+        var attempts = 0;
+        _folder.Executor.Run = async (script, _) =>
+        {
+            if (script.RelativePath != "a.sql")
+                return Succeeded;
+            if (Interlocked.Increment(ref attempts) == 1)
+                return new ScriptOutcome.Failed(1205, 13, 1, 1, 1);
+            await _gate.Task;
+            return Succeeded;
+        };
+
+        await StartRunAsync(window);
+        await Until(() => ScriptRowTexts(window).Contains("a.sql|retry 1 of 2"), "the retry shows");
+
+        Assert.Equal(["Running|a.sql", "Pending|b.sql", "Pending|c.sql"], ScriptRows(window));
+        Assert.Equal("0 1 0 2 0", Counters(window));
+
+        _gate.SetResult();
+        await Until(() => Rows(window).Contains($"Release|Succeeded, {DateTime.Now:d}"), "the Run is Completed");
+        Assert.DoesNotContain(ScriptRowTexts(window), text => text.Contains("retry", StringComparison.Ordinal));
+    }
+
+    /// <summary>The path and the retry text of each row of the Script list.</summary>
+    private static string[] ScriptRowTexts(Window window) =>
+    [
+        .. window.FindControl<ListBox>("ScriptList")!.GetVisualDescendants().OfType<ListBoxItem>().Select(row =>
+            $"{VisibleTexts(row)[1]}|{row.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "ScriptRetry").Text}"),
+    ];
+
+    [AvaloniaFact]
+    public async Task The_counters_filter_the_Script_list_as_a_live_view()
+    {
+        var window = Open(jobs: "Release");
+        HoldAfterTheFirstScript();
+        await StartRunAsync(window);
+        await Until(() => Rows(window).Contains("Release|Running 1 / 3"), "the first Script is done");
+        Assert.Equal("All Scripts", Text(window, "ListHeading"));
+        Assert.False(Shows(window, "ShowAllScripts"));
+        Assert.False(Find<ToggleButton>(window, "ElapsedTile").IsEffectivelyEnabled);
+
+        Click(window, "RunningTile");
+        Assert.Equal(["Running|b.sql"], ScriptRows(window));
+        Assert.Equal("Running, 1 of 3", Text(window, "ListHeading"));
+
+        Click(window, "SucceededTile");
+        Assert.Equal(["Succeeded|a.sql", "Running|b.sql"], ScriptRows(window));
+        Assert.Equal("Succeeded + Running, 2 of 3", Text(window, "ListHeading"));
+
+        // A click on a counter that is on removes only that counter.
+        Click(window, "RunningTile");
+        Click(window, "PendingTile");
+        Assert.Equal(["Succeeded|a.sql", "Pending|c.sql"], ScriptRows(window));
+        Assert.Equal("Succeeded + Pending, 2 of 3", Text(window, "ListHeading"));
+        Assert.Equal([true, false, false, true, false], TileStates(window));
+
+        // b.sql enters the list. c.sql leaves when it runs and enters again when it succeeds.
+        _gate.SetResult();
+        await Until(() => Text(window, "RunPillText") == "Succeeded", "the Run is Completed");
+        Assert.Equal(["Succeeded|a.sql", "Succeeded|b.sql", "Succeeded|c.sql"], ScriptRows(window));
+        Assert.Equal("Succeeded + Pending, 3 of 3", Text(window, "ListHeading"));
+
+        Click(window, "ShowAllScripts");
+        Assert.Equal("All Scripts", Text(window, "ListHeading"));
+        Assert.Equal([false, false, false, false, false], TileStates(window));
+        Assert.False(Shows(window, "ShowAllScripts"));
+    }
+
+    [AvaloniaFact]
+    public async Task When_a_Run_ends_with_failures_Failed_or_Interrupted_is_the_only_counter_that_is_on()
+    {
+        var window = Open(SalesUat with { AuthMode = AuthMode.Windows, Login = null }, jobs: "Release");
+        _folder.Executor.Run = async (script, _) =>
+        {
+            if (script.RelativePath == "a.sql")
+                return Succeeded;
+            await _gate.Task;
+            return new ScriptOutcome.Failed(50000, 16, 1, 1, 0);
+        };
+        Click(window, "RunCommand");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        Click(window, "PreRunStart");
+        await Until(() => Rows(window).Contains("Release|Running 1 / 3"), "the first Script is done");
+        Click(window, "SucceededTile");
+        Click(window, "PendingTile");
+
+        _gate.SetResult();
+        await Until(() => Text(window, "RunPillText") == "Unfinished", "the Run is Unfinished");
+
+        Assert.Equal([false, false, true, false, false], TileStates(window));
+        Assert.Equal(["Failed|b.sql"], ScriptRows(window));
+        Assert.Equal("Failed or Interrupted, 1 of 3", Text(window, "ListHeading"));
+    }
+
+    /// <summary>Succeeded, Running, Failed or Interrupted, Pending, Resolved or Skipped: on or off.</summary>
+    private static bool[] TileStates(Window window) =>
+    [
+        .. ((string[])["SucceededTile", "RunningTile", "FailedTile", "PendingTile", "MarkedTile"])
+            .Select(name => Find<ToggleButton>(window, name).IsChecked == true),
+    ];
 
     [AvaloniaFact]
     public async Task A_Job_with_an_Active_Run_and_its_Connection_are_read_only()

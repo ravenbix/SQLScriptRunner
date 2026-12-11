@@ -15,6 +15,7 @@ public sealed class RunEngineTests : IAsyncLifetime
 
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("ssrw-run-tests-");
     private readonly FakeExecutor _executor = new();
+    private readonly FakeTime _time = new();
     private readonly ConcurrentQueue<ScriptStateChange> _scriptChanges = new();
     private readonly ConcurrentQueue<RunStateChange> _runChanges = new();
     private readonly Workspace _workspace;
@@ -25,7 +26,7 @@ public sealed class RunEngineTests : IAsyncLifetime
         _workspace = Workspace.Create(Path.Combine(_folder.FullName, "releases.ssrw"));
         Sql("INSERT INTO connection (id, name, server, database, auth_mode, login, display_warning) "
             + "VALUES (1, 'Test', 'sql01', 'Sales', 'sql', 'deploy', 1)");
-        _engine = new RunEngine(_workspace, _executor);
+        _engine = new RunEngine(_workspace, _executor, _time);
         _engine.ScriptStateChanged += _scriptChanges.Enqueue;
         _engine.RunStateChanged += _runChanges.Enqueue;
     }
@@ -381,6 +382,94 @@ public sealed class RunEngineTests : IAsyncLifetime
         Assert.Equal(
             ["1|1|3|0|0|start|", "1|1|0|0|0||5", "1|2|0|0|0||7", "1|2|9|50000|16|no|"],
             Rows("SELECT attempt, batch, line, number, severity, text, rows_affected FROM run_message ORDER BY id"));
+    }
+
+    private static Task<ScriptOutcome> Deadlock(IMessageSink messages)
+    {
+        messages.Message(new ScriptMessage(1, 2, 1205, 13, "deadlock victim"));
+        return Outcome(new ScriptOutcome.Failed(1205, 13, 1, 2, 1));
+    }
+
+    [Fact]
+    public async Task A_deadlocked_Script_runs_again_in_a_new_session_up_to_the_retry_count_then_it_is_failed()
+    {
+        Job("deadlock_retry_count = 2", "a.sql");
+        _executor.Run = (_, messages) => Deadlock(messages);
+        var sessionsInWait = new ConcurrentQueue<int>();
+        _time.Waiting = () => sessionsInWait.Enqueue(_executor.OpenSessions);
+
+        var runId = await RunToEndAsync();
+
+        Assert.Equal(["a.sql", "a.sql", "a.sql"], _executor.Started);
+        Assert.Equal(3, _executor.Targets.Count);
+        Assert.Equal([0, 0], sessionsInWait); // the connection is closed before the wait
+        Assert.Equal(["failed|3|1205|1"], Rows("SELECT state, attempt, error_number, failed_batch FROM run_script"));
+        Assert.Equal(
+            ["1|1205|deadlock victim", "2|1205|deadlock victim", "3|1205|deadlock victim"],
+            Rows("SELECT attempt, number, text FROM run_message ORDER BY id"));
+        Assert.Equal(
+            [
+                new ScriptStateChange(runId, 1, "a.sql", ScriptState.Running),
+                new ScriptStateChange(runId, 1, "a.sql", ScriptState.Running, Retry: 1, RetryCount: 2),
+                new ScriptStateChange(runId, 1, "a.sql", ScriptState.Running, Retry: 2, RetryCount: 2),
+                new ScriptStateChange(runId, 1, "a.sql", ScriptState.Failed),
+            ],
+            _scriptChanges);
+
+        // The elapsed time includes the waits.
+        var elapsed = (long)Sql("SELECT ended_at - started_at FROM run_script")!;
+        Assert.True(elapsed >= _time.Waits.Sum(wait => (long)wait.TotalMilliseconds), $"{elapsed} ms");
+    }
+
+    [Theory]
+    [InlineData(1204, 2)] // only 1205 gets a retry
+    [InlineData(1205, 0)]
+    public async Task A_Script_with_no_retry_fails_at_the_first_error(int error, int retryCount)
+    {
+        Job($"deadlock_retry_count = {retryCount}", "a.sql");
+        _executor.Run = (_, _) => Outcome(new ScriptOutcome.Failed(error, 13, 1, 2, 1));
+
+        await RunToEndAsync();
+
+        Assert.Equal(["a.sql"], _executor.Started);
+        Assert.Empty(_time.Waits);
+        Assert.Equal([$"failed|1|{error}"], Rows("SELECT state, attempt, error_number FROM run_script"));
+    }
+
+    [Fact]
+    public async Task A_retry_keeps_the_parallelism_slot_and_can_succeed()
+    {
+        Job("parallelism = 1, deadlock_retry_count = 2", "a.sql", "b.sql");
+        var attempts = 0;
+        _executor.Run = (script, messages) =>
+            script.RelativePath == "a.sql" && Interlocked.Increment(ref attempts) == 1 ? Deadlock(messages) : Outcome(Succeeded);
+
+        var runId = await RunToEndAsync();
+
+        Assert.Equal(["a.sql", "a.sql", "b.sql"], _executor.Started);
+        Assert.Equal(["a.sql|succeeded", "b.sql|succeeded"], States(runId));
+        Assert.Equal(["2|"], Rows("SELECT attempt, error_number FROM run_script WHERE ordinal = 1"));
+        Assert.Equal(["1|1205"], Rows("SELECT attempt, number FROM run_message"));
+    }
+
+    [Fact]
+    public async Task Retry_n_waits_half_to_one_and_a_half_times_2_to_the_n_minus_1_seconds_with_a_cap_of_30_seconds()
+    {
+        Job("deadlock_retry_count = 7", "a.sql");
+        _executor.Run = (_, messages) => Deadlock(messages);
+
+        await RunToEndAsync();
+
+        var waits = _time.Waits.ToArray();
+        Assert.Equal(7, waits.Length);
+        for (var n = 1; n <= 6; n++)
+        {
+            var seconds = waits[n - 1].TotalSeconds;
+            var nominal = Math.Pow(2, n - 1);
+            Assert.InRange(seconds, 0.5 * nominal, Math.Min(30, 1.5 * nominal));
+        }
+
+        Assert.Equal(TimeSpan.FromSeconds(30), waits[6]); // 0.5 × 64 s is more than the cap
     }
 
     [Fact]
