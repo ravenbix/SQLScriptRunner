@@ -476,4 +476,23 @@ public sealed class ValidateTests : IDisposable
         Click(window, "CloseValidate");
         Assert.False(IsVisible(window, "ValidateStatus"));
     }
+
+    [AvaloniaFact]
+    public async Task A_saved_password_starts_the_server_phase_with_no_prompt()
+    {
+        Add("a.sql", "SELECT 1;");
+        var window = Open();
+        var main = MainOf(window);
+        var workspace = main.Workspace!;
+        workspace.SetUseKeystore(1, true);
+        ((FakeKeystore)main.Keystore).Entries[workspace.KeystoreKey(1)] = "saved";
+
+        Click(window, "ValidateCommand");
+        await Until(() => IsVisible(window, "ValidateTotals"));
+
+        Assert.Equal("No findings in 1 Scripts", Text(window, "ValidateTotals"));
+        Assert.False(IsVisible(window, "SyntaxNotChecked"));
+        Assert.Equal([("Sales UAT", "saved")], _signIns);
+        Assert.Contains("SELECT 1;", _executor.Checked);
+    }
 }

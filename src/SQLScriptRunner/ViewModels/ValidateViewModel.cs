@@ -17,8 +17,8 @@ namespace SQLScriptRunner.ViewModels;
 /// The result is not stored in the Workspace.
 /// </summary>
 public partial class ValidateViewModel(
-    Job job, Connection? connection, Func<Job, Action<int, int>, CancellationToken, ValidateReport> localPhase,
-    Func<Connection, string?, IExecutor> executor, Action close, Action<ValidateViewModel> completed) : ViewModelBase
+    Job job, Connection? connection, MainViewModel main, Func<Job, Action<int, int>, CancellationToken, ValidateReport> localPhase,
+    Func<Connection, string?, IExecutor> executor, Action<ValidateViewModel> completed) : ViewModelBase
 {
     private CancellationTokenSource? _cancel;
     private DateTime _checkedAt;
@@ -165,11 +165,17 @@ public partial class ValidateViewModel(
                    }))
             {
                 signIn = await SignInPrompt.RunAsync(
+                    main,
                     connection,
                     async password => session = await executor(connection, password)
                         .OpenAsync(new RunTarget(connection.Id, connection.Server, connection.Database, connection.Login)),
                     show: prompt => SignIn = prompt,
-                    hide: _ => SignIn = null);
+                    hide: prompt =>
+                    {
+                        SignIn = null;
+                        if (prompt.SaveError is { } error)
+                            Message = $"The password was not saved: {error}";
+                    });
             }
 
             cancel.ThrowIfCancellationRequested();
@@ -184,7 +190,7 @@ public partial class ValidateViewModel(
             IsSigningIn = false;
             var open = session;
             var report = await Task.Run(() => Validate.ServerAsync(job, local, open, progress, cancel), CancellationToken.None);
-            if (!report.SyntaxChecked)
+            if (!report.SyntaxChecked) // more important than a password that was not saved
                 Message = "The connection to the server failed during the server phase.";
             return report;
         }
@@ -206,7 +212,7 @@ public partial class ValidateViewModel(
     {
         if (IsChecking)
             Cancel();
-        close();
+        main.Dialog = null;
     }
 
     /// <summary>Opens the Script of a result with <paramref name="launch"/>, which gives false when no program opened the file.</summary>

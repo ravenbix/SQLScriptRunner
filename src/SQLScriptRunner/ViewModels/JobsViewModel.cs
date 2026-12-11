@@ -190,7 +190,7 @@ public partial class JobsViewModel : ViewModelBase
     private void OpenValidate()
     {
         var job = Selected!;
-        var validate = new ValidateViewModel(job, BandConnection, LocalPhase, Executor, close: () => _main.Dialog = null, completed: result =>
+        var validate = new ValidateViewModel(job, BandConnection, _main, LocalPhase, Executor, completed: result =>
         {
             _validated[job.Id] = result;
             OnPropertyChanged(nameof(ValidateStatus));
