@@ -230,6 +230,40 @@ public sealed partial class RunEngineTests
     }
 
     [Fact]
+    public async Task Resume_is_available_at_once_after_a_Force_stop_and_the_Script_waits_for_its_old_close()
+    {
+        Job("parallelism = 2", "a.sql", "b.sql");
+        var close = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _executor.Run = async (script, _) =>
+        {
+            if (script.RelativePath == "a.sql" && _executor.Started.Count(path => path == "a.sql") == 1)
+            {
+                await close.Task.WaitAsync(Limit, Token); // a slow close: it returns at the end of the Batch
+            }
+
+            return Succeeded;
+        };
+        var (runId, ended) = await StartAsync();
+        while (!_executor.Started.Contains("a.sql"))
+        {
+            await Task.Delay(5, Token);
+        }
+
+        _engine.ForceStop(runId, 1);
+        Assert.Equal(RunState.Unfinished, await ended);
+        Assert.Equal(["a.sql|interrupted", "b.sql|succeeded"], States(runId));
+
+        var resumed = ResumeToEndAsync(runId);
+        await Task.Delay(200, Token);
+
+        Assert.Equal(["a.sql|interrupted", "b.sql|succeeded"], States(runId)); // a.sql waits, not running
+        Assert.Single(_executor.Started, path => path == "a.sql");
+        close.SetResult();
+        await resumed;
+        Assert.Equal(["a.sql|succeeded", "b.sql|succeeded"], States(runId));
+    }
+
+    [Fact]
     public async Task Force_stop_ends_the_wait_for_an_old_close_and_the_Script_stays_pending()
     {
         Job("parallelism = 1", "a.sql");

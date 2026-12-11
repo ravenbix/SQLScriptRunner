@@ -490,8 +490,7 @@ public sealed class RunEngine : IAsyncDisposable
                 throw new InvalidOperationException("The Run has no Script to run.");
             }
 
-            // shortcut: a Script waits for nothing here. With Force stop (#55), a Script whose old connection is still in the
-            // close waits for that close before it starts again (owner decision on #38).
+            // A Script whose old connection is still in the close waits for it in WorkAsync (owner decision on #38).
             await engine.WriteAsync(() =>
             {
                 // The target and Folder-by-folder mode stay. The other settings are the values of this start.
