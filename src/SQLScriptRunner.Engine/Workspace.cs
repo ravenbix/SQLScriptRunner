@@ -80,6 +80,9 @@ public sealed class Workspace : IDisposable
                 Execute($"INSERT INTO workspace_setting (id, workspace_id) VALUES (1, '{Guid.NewGuid()}')");
             }
 
+            // Crash repair. This instance has the lock, so each running Script belongs to a dead process.
+            Execute("UPDATE run_script SET state = 'interrupted' WHERE state = 'running'");
+
             using var command = Connection.CreateCommand();
             command.CommandText = "SELECT workspace_id, default_parallelism, history_run_count FROM workspace_setting";
             using var reader = command.ExecuteReader();

@@ -223,4 +223,59 @@ public sealed class WorkspaceTests : IDisposable
         Assert.Equal(1, Scalar(workspace, "PRAGMA user_version"));
         Assert.Equal(0, Scalar(workspace, JobHasTheNewColumn));
     }
+
+    // One Connection, one Job, Runs 1 and 2 with three Scripts each, one message and one note for each Run.
+    private const string TwoRuns = """
+        INSERT INTO connection (id, name, server, database, auth_mode) VALUES (1, 'c', 's', 'd', 'windows');
+        INSERT INTO job (id, name, script_folder, connection_id) VALUES (1, 'j', 'scripts', 1);
+        INSERT INTO run (id, job_id, connection_id, server, database, script_folder, folder_by_folder, machine_name,
+                         display_warning, parallelism, failure_mode, deadlock_retry_count, fallback_encoding, created_at)
+          SELECT value, 1, 1, 's', 'd', 'scripts', 0, 'm', 0, 2, 'stop', 2, 'windows-1252', 0 FROM json_each('[1, 2]');
+        INSERT INTO run_script (id, run_id, ordinal, path, state)
+          SELECT run.id * 10 + key, run.id, key, value || '.sql', value
+          FROM run, json_each('["running", "pending", "succeeded"]');
+        INSERT INTO run_message (run_script_id, attempt, batch, line, number, severity, text, at)
+          SELECT id, 1, 1, 1, 0, 0, 'm', 0 FROM run_script WHERE ordinal = 0;
+        INSERT INTO run_note (run_id, run_script_id, kind, at) SELECT run_id, id, 'k', 0 FROM run_script WHERE ordinal = 0;
+        """;
+
+    [Fact]
+    public void Open_sets_each_running_Script_of_all_Runs_to_Interrupted()
+    {
+        using (var crashed = Workspace.Create(WorkspacePath))
+        {
+            Execute(crashed, TwoRuns);
+        }
+
+        using var workspace = Workspace.Open(WorkspacePath);
+
+        Assert.Equal(0, Scalar(workspace, "SELECT count(*) FROM run_script WHERE state = 'running'"));
+        Assert.Equal(2, Scalar(workspace, "SELECT count(DISTINCT run_id) FROM run_script WHERE state = 'interrupted' AND ordinal = 0"));
+        Assert.Equal(2, Scalar(workspace, "SELECT count(*) FROM run_script WHERE state = 'pending'"));
+        Assert.Equal(2, Scalar(workspace, "SELECT count(*) FROM run_script WHERE state = 'succeeded'"));
+    }
+
+    [Fact]
+    public void A_Job_delete_removes_its_Runs_by_cascade()
+    {
+        using var workspace = Workspace.Create(WorkspacePath);
+        Execute(workspace, TwoRuns);
+
+        Execute(workspace, "DELETE FROM job WHERE id = 1");
+
+        Assert.Equal(0, Scalar(workspace,
+            "SELECT (SELECT count(*) FROM run) + (SELECT count(*) FROM run_script) + (SELECT count(*) FROM run_message) + (SELECT count(*) FROM run_note)"));
+    }
+
+    [Fact]
+    public void A_Connection_has_a_soft_delete_so_that_old_Runs_stay_readable()
+    {
+        using var workspace = Workspace.Create(WorkspacePath);
+        Execute(workspace, TwoRuns);
+
+        Assert.Throws<SqliteException>(() => Execute(workspace, "DELETE FROM connection WHERE id = 1"));
+        Execute(workspace, "UPDATE connection SET deleted_at = 1 WHERE id = 1");
+
+        Assert.Equal(2, Scalar(workspace, "SELECT count(*) FROM run JOIN connection ON connection.id = run.connection_id"));
+    }
 }
