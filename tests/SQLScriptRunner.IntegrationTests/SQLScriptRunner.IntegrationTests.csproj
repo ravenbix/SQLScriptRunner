@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- With no connection string each test skips. Exit code 8 (zero tests ran) must not fail the run. -->
+    <TestingPlatformCommandLineArguments>--ignore-exit-code 8</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="xunit.v3" />
+    <ProjectReference Include="..\..\src\SQLScriptRunner.Engine\SQLScriptRunner.Engine.csproj" />
+  </ItemGroup>
+</Project>
