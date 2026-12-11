@@ -53,6 +53,13 @@ public sealed class JobRow(Job job) : ObservableObject
 
     public int Version { get; private set; }
 
+    /// <summary>A Run ended while the Run view of the Job was not in view. In memory only.</summary>
+    public bool IsUnseen
+    {
+        get;
+        internal set => SetProperty(ref field, value);
+    }
+
     public int Total => _counts.Sum();
 
     public int Succeeded => Count(ScriptState.Succeeded);

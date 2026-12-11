@@ -253,7 +253,21 @@
                         <!-- The start screen has no views -->
                         <StackPanel Orientation="Horizontal" Spacing="2"
                                     IsVisible="{Binding Workspace, Converter={x:Static ObjectConverters.IsNotNull}}">
-                            <RadioButton Name="JobsTab" Classes="tab" GroupName="View" Content="Jobs" IsChecked="True" />
+                            <!-- The unseen dot of the top bar: a Run ended while the Jobs view was not open -->
+                            <Panel>
+                                <RadioButton Name="JobsTab" Classes="tab" GroupName="View" Content="Jobs"
+                                             IsChecked="{Binding IsJobsViewOpen, Mode=TwoWay}" />
+                                <Ellipse Name="JobsTabDot" Width="7" Height="7" Margin="0,5,4,0" Fill="{StaticResource Accent}"
+                                         HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False"
+                                         AutomationProperties.Name="A Run ended">
+                                    <Ellipse.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="!IsJobsViewOpen" />
+                                            <Binding Path="Jobs.HasUnseen" FallbackValue="False" />
+                                        </MultiBinding>
+                                    </Ellipse.IsVisible>
+                                </Ellipse>
+                            </Panel>
                             <RadioButton Name="ConnectionsTab" Classes="tab" GroupName="View" Content="Connections" />
                             <RadioButton Name="SettingsTab" Classes="tab" GroupName="View" Content="Settings" />
                         </StackPanel>
@@ -291,7 +305,14 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:JobRow">
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Job.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <!-- The unseen dot: a Run ended while its Run view was not in view -->
+                                            <DockPanel>
+                                                <Ellipse Name="UnseenDot" DockPanel.Dock="Right" Width="7" Height="7" Margin="6,0,0,0"
+                                                         VerticalAlignment="Center" Fill="{StaticResource Accent}"
+                                                         IsVisible="{Binding IsUnseen}" ToolTip.Tip="A Run of this Job ended"
+                                                         AutomationProperties.Name="A Run of this Job ended" />
+                                                <TextBlock Text="{Binding Job.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
                                             <!-- The state line of the Run. The red dot: failed or Interrupted Scripts only. The spinner: an Active Run. -->
                                             <DockPanel>
                                                 <Ellipse Name="FailureDot" DockPanel.Dock="Left" Width="7" Height="7" Margin="0,0,6,0"

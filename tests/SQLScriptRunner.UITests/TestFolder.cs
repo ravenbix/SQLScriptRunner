@@ -21,6 +21,9 @@ internal sealed class TestFolder : IDisposable
     /// <summary>The Executor of each window of this test. No test connects to a server.</summary>
     public FakeExecutor Executor { get; } = new();
 
+    /// <summary>The completion sound of each window of this test.</summary>
+    public FakeSound Sound { get; } = new();
+
     /// <summary>The Scripts of <see cref="OpenActiveRunAsync"/> wait for it. Dispose completes it.</summary>
     public TaskCompletionSource Hold { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -34,7 +37,7 @@ internal sealed class TestFolder : IDisposable
     {
         var window = new MainWindow
         {
-            DataContext = new MainViewModel(AppStatePath, argument, open, probe) { Executor = Executor, Keystore = new FakeKeystore() },
+            DataContext = new MainViewModel(AppStatePath, argument, open, probe) { Executor = Executor, Keystore = new FakeKeystore(), Sound = Sound },
             PickWorkspaceFile = _ => Task.FromResult(picked),
         };
         _windows.Add(window);
