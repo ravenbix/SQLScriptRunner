@@ -305,7 +305,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
   <button class="btn" data-a="scene" data-v="jobedit">Job editor, read-only</button>
   <button class="btn" data-a="scene" data-v="close">Close with Active Runs</button>
   <span class="gap"></span>
-  <button class="btn" data-a="design">Design A / B / C</button><button class="btn" data-a="theme">Light / dark</button>
+  <button class="btn" data-a="design" id="dz"></button><button class="btn" data-a="theme">Light / dark</button>
 </div>
 <div id="scrim"><div id="modal" role="dialog" aria-modal="true"></div></div>
 
@@ -563,7 +563,9 @@ function renderJobEdit() {
       </div>
       <div class="test"><span class="gap"></span><button class="btn" data-a="noop" ${dis(ro)} ${ro ? 'title="This Job has an Active Run"' : ''}>Delete</button></div></form></div>`);
 }
+const DZ = { a: 'A, soot and lime', b: 'B, drafting film', c: 'C, soft desktop' };
 function render() {
+  txt($('dz'), 'Design ' + DZ[document.documentElement.dataset.design] + ' (select for the next)');
   renderBand(); renderSide();
   if (S.page === 'jobs') renderRun(); else { if ($('bar')) { $('main').innerHTML = ''; $('main')._h = null; } (S.page === 'conns' ? renderConns : renderJobEdit)(); }
   renderDetail();
