@@ -304,7 +304,7 @@ public sealed class AppStartTests : IDisposable
     [AvaloniaFact]
     public void The_dialog_host_takes_the_focus_keeps_Tab_inside_closes_on_Escape_and_gives_the_focus_back()
     {
-        var window = _folder.OpenShell();
+        var window = _folder.OpenRunView();
         var opener = window.FindControl<Button>("ForceStopCommand")!;
         opener.Focus(NavigationMethod.Tab);
         window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);

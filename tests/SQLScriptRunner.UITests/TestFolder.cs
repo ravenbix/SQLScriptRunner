@@ -44,6 +44,27 @@ internal sealed class TestFolder : IDisposable
         return Start(path);
     }
 
+    /// <summary>The shell with one Job that has a Run, so that the Run view shows its fake Run data.</summary>
+    public MainWindow OpenRunView()
+    {
+        var path = PathOf($"run-{_windows.Count}.ssrw");
+        using (var workspace = Workspace.Create(path))
+        {
+            var connection = workspace.SaveConnection(
+                new(0, "Sales UAT", "sql-uat-02.corp.example", "SalesDb_UAT", AuthMode.Sql, "deploy_uat", false, null, false));
+            var job = workspace.SaveJob(new(0, "Release", "scripts", connection));
+            using var run = workspace.Connection.CreateCommand();
+            run.CommandText = $"""
+                INSERT INTO run (job_id, connection_id, server, database, script_folder, folder_by_folder, machine_name,
+                  display_warning, parallelism, failure_mode, deadlock_retry_count, fallback_encoding, created_at)
+                VALUES ({job}, {connection}, 's', 'd', 'scripts', 0, 'm', 0, 1, 'stop', 2, 'windows-1252', 0)
+                """;
+            run.ExecuteNonQuery();
+        }
+
+        return Start(path);
+    }
+
     public void Dispose()
     {
         foreach (var window in _windows)

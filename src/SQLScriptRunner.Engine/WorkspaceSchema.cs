@@ -38,9 +38,9 @@ internal static class WorkspaceSchema
           parallelism          INTEGER CHECK (parallelism >= 1),  -- NULL = use the Connection default
           folder_by_folder     INTEGER NOT NULL DEFAULT 0,
           failure_mode         TEXT NOT NULL DEFAULT 'stop' CHECK (failure_mode IN ('stop', 'continue')),
-          deadlock_retry_count INTEGER NOT NULL DEFAULT 2,
-          time_limit_minutes   INTEGER,                    -- NULL = no time limit
-          file_size_limit_mb   INTEGER NOT NULL DEFAULT 50,
+          deadlock_retry_count INTEGER NOT NULL DEFAULT 2 CHECK (deadlock_retry_count >= 0),
+          time_limit_minutes   INTEGER CHECK (time_limit_minutes >= 1),  -- NULL = no time limit
+          file_size_limit_mb   INTEGER NOT NULL DEFAULT 50 CHECK (file_size_limit_mb >= 1),
           fallback_encoding    TEXT NOT NULL DEFAULT 'windows-1252'
         ) STRICT;
 

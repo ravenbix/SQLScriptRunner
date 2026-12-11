@@ -1,0 +1,130 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SQLScriptRunner.ViewModels"
+             xmlns:e="using:SQLScriptRunner.Engine"
+             x:Class="SQLScriptRunner.Views.JobEditorView"
+             x:DataType="vm:JobsViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.label">
+            <Setter Property="Foreground" Value="{DynamicResource Quiet}" />
+            <Setter Property="Margin" Value="0,7,12,0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.help">
+            <Setter Property="Foreground" Value="{DynamicResource Quiet}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- A page in place of the Run view -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsEditorOpen}">
+        <Border Name="JobForm" Classes="card" Margin="2,4,4,12" Padding="24" MaxWidth="720"
+                HorizontalAlignment="Left" VerticalAlignment="Top">
+            <StackPanel Spacing="12">
+                <Button Name="BackCommand" Content="Back to the Run view" Command="{Binding BackCommand}" HorizontalAlignment="Left" />
+                <TextBlock Name="DuplicateLine" TextWrapping="Wrap" Text="{Binding DuplicateLine}"
+                           IsVisible="{Binding DuplicateLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                <Grid ColumnDefinitions="160,*">
+                    <TextBlock Classes="label" Text="Name" />
+                    <TextBox Name="JobName" Grid.Column="1" Text="{Binding Name}" AutomationProperties.Name="Name" />
+                </Grid>
+                <Grid ColumnDefinitions="160,*">
+                    <TextBlock Classes="label" Text="Script folder" />
+                    <DockPanel Grid.Column="1">
+                        <Button Name="BrowseCommand" DockPanel.Dock="Right" Content="Browse" Margin="8,0,0,0" Click="BrowseClick" />
+                        <TextBox Name="JobScriptFolder" Text="{Binding ScriptFolder}" FontFamily="{StaticResource Mono}"
+                                 AutomationProperties.Name="Script folder" />
+                    </DockPanel>
+                </Grid>
+                <Grid ColumnDefinitions="160,*">
+                    <TextBlock Classes="label" Text="Connection" />
+                    <ComboBox Name="JobConnection" Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding ConnectionOptions}" SelectedItem="{Binding Connection}"
+                              AutomationProperties.Name="Connection">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="e:Connection">
+                                <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </Grid>
+                <Grid ColumnDefinitions="160,*">
+                    <TextBlock Classes="label" Text="Parallelism" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBox Name="JobParallelism" Text="{Binding Parallelism}" Width="120" HorizontalAlignment="Left"
+                                 AutomationProperties.Name="Parallelism" />
+                        <TextBlock Name="ParallelismHelp" Classes="help" Text="{Binding ParallelismHelp}" />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="160,*">
+                    <TextBlock Classes="label" Text="Order" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <RadioButton Name="AllInParallel" GroupName="Order" Content="All in parallel"
+                                     IsChecked="{Binding !FolderByFolder, Mode=OneWay}" />
+                        <RadioButton Name="FolderByFolder" GroupName="Order" Content="Folder by folder"
+                                     IsChecked="{Binding FolderByFolder}" />
+                        <TextBlock Classes="help"
+                                   Text="Folder by folder: the Run completes all Scripts in one folder before it starts the next folder." />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="160,*">
+                    <TextBlock Classes="label" Text="On failure" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <RadioButton Name="StopOnFirstFailure" GroupName="OnFailure" Content="Stop on first failure"
+                                     IsChecked="{Binding !ContinueOnFailure, Mode=OneWay}" />
+                        <RadioButton Name="ContinueOnFailure" GroupName="OnFailure" Content="Continue and collect failures"
+                                     IsChecked="{Binding ContinueOnFailure}" />
+                        <TextBlock Classes="help"
+                                   Text="Stop on first failure: the Scripts in flight finish, and no new Script starts." />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="160,*">
+                    <TextBlock Classes="label" Text="Deadlock retry count" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBox Name="JobDeadlockRetryCount" Text="{Binding DeadlockRetryCount}" Width="120" HorizontalAlignment="Left"
+                                 AutomationProperties.Name="Deadlock retry count" />
+                        <TextBlock Classes="help"
+                                   Text="The number of times that a Script runs again after a deadlock (error 1205). 0 gives no retry." />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="160,*">
+                    <TextBlock Classes="label" Text="Time limit for a Script" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBox Name="JobTimeLimit" Text="{Binding TimeLimit}" Width="120" HorizontalAlignment="Left"
+                                 AutomationProperties.Name="Time limit for a Script, in minutes" />
+                        <TextBlock Classes="help"
+                                   Text="Minutes. Empty gives no time limit. A Script that runs longer than the limit is failed." />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="160,*">
+                    <TextBlock Classes="label" Text="File size limit (MB)" />
+                    <TextBox Name="JobFileSizeLimit" Grid.Column="1" Text="{Binding FileSizeLimit}" Width="120" HorizontalAlignment="Left"
+                             AutomationProperties.Name="File size limit, in MB" />
+                </Grid>
+                <Grid ColumnDefinitions="160,*">
+                    <TextBlock Classes="label" Text="Fallback encoding" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <ComboBox Name="JobFallbackEncoding" HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding Encodings}" SelectedItem="{Binding FallbackEncoding}"
+                                  AutomationProperties.Name="Fallback encoding" />
+                        <TextBlock Classes="help" Text="For a Script file that has no BOM and is not valid UTF-8." />
+                    </StackPanel>
+                </Grid>
+
+                <DockPanel Margin="0,8,0,0">
+                    <Button Name="DeleteJobCommand" DockPanel.Dock="Right" Content="Delete" Command="{Binding DeleteCommand}"
+                            ToolTip.Tip="Delete this Job and all its Runs" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Name="SaveJobCommand" Classes="accent" Content="Save" Command="{Binding SaveCommand}" />
+                        <Button Name="DiscardJobCommand" Content="Discard" Command="{Binding DiscardCommand}" />
+                    </StackPanel>
+                </DockPanel>
+                <TextBlock Classes="help" Text="Save or discard the changes before you go back or select a different Job."
+                           IsVisible="{Binding IsDirty}" />
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</UserControl>

@@ -14,10 +14,6 @@ public enum ScriptState { Succeeded, Pending, Running, Failed, Interrupted, Reso
 
 public record FakeScript(string Path, ScriptState State, string Time);
 
-public record FakeJob(
-    string Name, string RunState, bool HasActiveRun, string Connection, string Database, string Server,
-    string Authentication, string Login, bool DisplayWarning);
-
 public record DialogButton(string Text, ICommand Command, bool IsCancel = false, bool IsDanger = false);
 
 /// <summary>A dialog with a title, one message and buttons. Each button closes the dialog.</summary>
@@ -42,7 +38,6 @@ public partial class MainViewModel : ViewModelBase
         _probe = probe ?? StorageProbe.Probe;
         State = AppState.Load(appStatePath);
 
-        SelectedJob = Jobs[0];
         Scripts = [.. Enumerable.Range(0, 10_000).Select(FakeScriptAt)];
         ScriptStates = [.. Scripts.Select(s => s.State)];
 
@@ -78,6 +73,25 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial ConnectionsViewModel? Connections { get; private set; }
 
+    /// <summary>The Jobs view of the open Workspace.</summary>
+    [ObservableProperty]
+    public partial JobsViewModel? Jobs { get; private set; }
+
+    /// <summary>Asks the window for the Jobs view (true) or the Connections view (false).</summary>
+    public event Action<bool>? ViewRequested;
+
+    public void ShowJob(long jobId)
+    {
+        Jobs?.Show(jobId);
+        ViewRequested?.Invoke(true);
+    }
+
+    public void ShowConnection(long connectionId)
+    {
+        Connections?.Show(connectionId);
+        ViewRequested?.Invoke(false);
+    }
+
     public void OpenWorkspace(string path) => Open(path, _open, quietWhenLocked: false);
 
     public void NewWorkspace(string path) => Open(path, Workspace.Create, quietWhenLocked: false);
@@ -88,6 +102,7 @@ public partial class MainViewModel : ViewModelBase
         State.LeftListWidth = leftListWidth;
         State.Save(_appStatePath);
         Connections = null;
+        Jobs = null;
         Workspace?.Dispose();
         Workspace = null;
     }
@@ -132,7 +147,9 @@ public partial class MainViewModel : ViewModelBase
 
         Workspace?.Dispose();
         Workspace = workspace;
+        Jobs = null; // the Jobs of the Workspace before this one
         Connections = new ConnectionsViewModel(workspace, this);
+        Jobs = new JobsViewModel(workspace, this);
         WorkspaceFileName = Path.GetFileName(path);
         var fullPath = Path.GetFullPath(path);
         WorkspacePath = State.LastWorkspacePath = fullPath;
@@ -177,16 +194,7 @@ public partial class MainViewModel : ViewModelBase
             ]);
     }
 
-    public IReadOnlyList<FakeJob> Jobs { get; } =
-    [
-        new("Release 2026.12 to UAT", "Running", true, "Sales UAT", "SalesDb_UAT", "sql-uat-02.corp.example", "SQL Server login", "deploy_uat", false),
-        new("Release 2026.12 to Production", "Unfinished", false, "Sales Production", "SalesDb", "sql-prod-01.corp.example", "SQL Server login", "deploy_prod", true),
-        new("Reference data refresh", "Completed", false, "Reference data", "RefData", "refdata.database.example", "Microsoft Entra ID", "account selected at sign-in", false),
-    ];
-
-    [ObservableProperty]
-    public partial FakeJob SelectedJob { get; set; }
-
+    // Fake Run data: the Run view shows it for a Job that has Runs. The Run ticket (#54) replaces it.
     public IReadOnlyList<FakeScript> Scripts { get; }
 
     public IReadOnlyList<ScriptState> ScriptStates { get; }
