@@ -312,14 +312,61 @@ public partial class JobsViewModel : ViewModelBase
     private void Run()
     {
         var job = Selected!;
+        var unfinished = SelectedRow is { IsUnfinished: true } row
+            ? $"The Run from {row.StartTime} is Unfinished. After this start you cannot Resume it."
+            : null;
         _main.Dialog = new PreRunViewModel(
-            _main, job, BandConnection!, ParallelismOf(job), DuplicateLine, password => StartRunAsync(job, password));
+            _main, job, BandConnection!, ParallelismOf(job), DuplicateLine, password => StartRunAsync(job, password),
+            unfinishedLine: unfinished);
     }
 
     private bool CanRun() => IsRunViewOpen && !HasActiveRun && BandConnection is not null;
 
-    /// <summary>Starts a new Run of the Job. The sign-in of its Connection works with the password.</summary>
-    public async Task StartRunAsync(Job job, string? password)
+    [RelayCommand(CanExecute = nameof(CanResume))]
+    private void Resume() => OpenContinue(failedOnly: false);
+
+    private bool CanResume() => IsRunViewOpen && SelectedRow is { IsUnfinished: true } row && row.Pending + row.FailedOrInterrupted > 0;
+
+    [RelayCommand(CanExecute = nameof(CanRerunFailed))]
+    private void RerunFailed() => OpenContinue(failedOnly: true);
+
+    private bool CanRerunFailed() => IsRunViewOpen && SelectedRow is { IsUnfinished: true, FailedOrInterrupted: > 0 };
+
+    /// <summary>The pre-run summary of a Resume or a rerun-failed-only of the Latest Run. The target comes from the Run.</summary>
+    private void OpenContinue(bool failedOnly)
+    {
+        var row = SelectedRow!;
+        var runId = row.RunId!.Value;
+        var (snapshot, scripts) = _main.InWorkspace(w => (w.Snapshot(runId), w.RunScripts(runId)));
+        if (ConnectionOptions.FirstOrDefault(c => c.Id == snapshot.Target.ConnectionId) is not { } connection)
+        {
+            _main.Dialog = new MessageDialog(
+                "The Run cannot continue", "The Connection of this Run was deleted.", [_main.Button("Close", isCancel: true)]);
+            return;
+        }
+
+        // The Job of this start: Folder-by-folder mode, the script folder and the Connection come from the Run.
+        // shortcut: when the Job now uses a different Connection, the end of the Run does not forget the sign-in of the
+        // Connection of the Run; it stays in memory until the Workspace closes.
+        var job = row.Job with
+        {
+            FolderByFolder = snapshot.FolderByFolder, ScriptFolder = snapshot.ScriptFolder, ConnectionId = connection.Id,
+        };
+        var toRun = scripts.Count(script =>
+            script.State is ScriptState.Failed or ScriptState.Interrupted || (!failedOnly && script.State == ScriptState.Pending));
+        _main.Dialog = new PreRunViewModel(
+            _main, job, connection with { Server = snapshot.Target.Server, Database = snapshot.Target.Database },
+            job.Parallelism ?? connection.DefaultParallelism ?? _workspace.DefaultParallelism, DuplicateLine,
+            password => StartRunAsync(job, password, engine => engine.ResumeAsync(runId, failedOnly)),
+            failedOnly ? "Rerun failed Scripts only" : $"Resume the Run from {row.StartTime}",
+            resume: ([.. scripts.Select(script => script.Path)], toRun));
+    }
+
+    /// <summary>
+    /// Starts a new Run of the Job, or the <paramref name="start"/> of a Resume. The sign-in of the Connection of the Job
+    /// works with the password.
+    /// </summary>
+    public async Task StartRunAsync(Job job, string? password, Func<RunEngine, Task>? start = null)
     {
         var row = Rows.First(r => r.Job.Id == job.Id);
         if (row.IsActive)
@@ -332,7 +379,7 @@ public partial class JobsViewModel : ViewModelBase
         _main.KeepSignIn(ConnectionOptions.First(c => c.Id == job.ConnectionId), password);
         try
         {
-            await _main.Engine!.StartRunAsync(job.Id);
+            await (start is null ? _main.Engine!.StartRunAsync(job.Id) : start(_main.Engine!));
         }
         catch (Exception e)
         {
@@ -351,7 +398,7 @@ public partial class JobsViewModel : ViewModelBase
 
         if (change.State == RunState.Running)
         {
-            // This event comes before the first Script event of the Run, so each Script is pending here.
+            // This event comes before the first Script event of the Run, so the stored states are the states at this start.
             row.Start(change.RunId, _main.InWorkspace(w => w.RunScripts(change.RunId)), Now());
             _clock.Start();
         }
@@ -483,6 +530,8 @@ public partial class JobsViewModel : ViewModelBase
         DiscardCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
         RunCommand.NotifyCanExecuteChanged();
+        ResumeCommand.NotifyCanExecuteChanged();
+        RerunFailedCommand.NotifyCanExecuteChanged();
         GoToConnectionCommand.NotifyCanExecuteChanged();
     }
 }

@@ -32,6 +32,7 @@ public sealed class JobRow(Job job) : ObservableObject
 {
     private int[] _counts = new int[Enum.GetValues<ScriptState>().Length];
     private long _startedAt;
+    private long _createdAt;
     private long _endedAt;
     private long _now;
 
@@ -41,6 +42,10 @@ public sealed class JobRow(Job job) : ObservableObject
     public long? RunId { get; private set; }
 
     public bool HasRuns => RunId is not null;
+
+    /// <summary>The local start time of the Run, as in "Resume the Run from 11 Dec, 14:02".</summary>
+    public string StartTime =>
+        DateTimeOffset.FromUnixTimeMilliseconds(_createdAt).LocalDateTime.ToString("d MMM, HH:mm", CultureInfo.CurrentCulture);
 
     /// <summary>The Job has an Active Run. True from Start Run, before the Run has its ID.</summary>
     public bool IsActive { get; private set; }
@@ -133,17 +138,18 @@ public sealed class JobRow(Job job) : ObservableObject
         Changed();
     }
 
-    /// <summary>A new Run starts: each Script is pending.</summary>
+    /// <summary>A new Run starts with each Script pending, or a Resume starts with the stored states.</summary>
     internal void Start(long runId, IReadOnlyList<RunScript> scripts, long now)
     {
+        if (RunId != runId)
+            _createdAt = now;
         RunId = runId;
         IsActive = true;
         _startedAt = _now = now;
         _counts = new int[_counts.Length];
-        _counts[(int)ScriptState.Pending] = scripts.Count;
-        Scripts = [.. scripts.Select(script => new ScriptRow(script.Path))];
-        States = new ScriptState[scripts.Count];
-        Changed();
+        foreach (var script in scripts)
+            _counts[(int)script.State]++;
+        LoadScripts(scripts);
     }
 
     /// <summary>A Script of the Active Run changed its state.</summary>
@@ -182,7 +188,7 @@ public sealed class JobRow(Job job) : ObservableObject
         IsActive = false;
         RunId = run?.RunId;
         _counts = run?.Counts ?? new int[_counts.Length];
-        _startedAt = run?.CreatedAt ?? 0;
+        _startedAt = _createdAt = run?.CreatedAt ?? 0;
         _endedAt = run?.EndedAt ?? _startedAt;
         Scripts = null;
         States = null;

@@ -418,6 +418,13 @@
                                             ToolTip.Tip="{Binding Jobs.ValidateTip}" />
                                     <Button Name="RunCommand" Classes="accent" Content="Run" Padding="22,0"
                                             Command="{Binding Jobs.RunCommand}" ToolTip.Tip="{Binding Jobs.RunTip}" />
+                                    <!-- Resume and Rerun failed only show when the Latest Run is Unfinished and not Active -->
+                                    <Button Name="ResumeCommand" Content="Resume" Command="{Binding Jobs.ResumeCommand}"
+                                            IsVisible="{Binding Jobs.SelectedRow.IsUnfinished, FallbackValue=False}"
+                                            ToolTip.Tip="Run the pending, failed and Interrupted Scripts of this Run. Each starts again from its first Batch." />
+                                    <Button Name="RerunFailedCommand" Content="Rerun failed only" Command="{Binding Jobs.RerunFailedCommand}"
+                                            IsVisible="{Binding Jobs.SelectedRow.IsUnfinished, FallbackValue=False}"
+                                            ToolTip.Tip="Run the failed and Interrupted Scripts of this Run again. Pending Scripts stay pending." />
                                     <Button Name="StopCommand" Content="Stop" IsEnabled="{Binding Jobs.HasRuns}"
                                             ToolTip.Tip="Let the Scripts in flight finish. Start nothing new." />
                                     <Button Name="ForceStopCommand" Classes="danger" Content="Force stop" Margin="20,0,0,0"

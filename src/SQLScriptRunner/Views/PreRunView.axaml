@@ -12,7 +12,7 @@
     </UserControl.Styles>
 
     <StackPanel Spacing="12">
-        <TextBlock Name="PreRunTitle" Text="Start a new Run" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock Name="PreRunTitle" Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
         <TextBlock Name="PreRunJob" Text="{Binding JobName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
 
         <!-- The values in use for this start -->
@@ -35,8 +35,13 @@
             </Grid>
         </Border>
 
+        <!-- The warning lines, in the order of section 12.7 of the spec -->
+        <TextBlock Name="PreRunUnfinished" TextWrapping="Wrap" Text="{Binding UnfinishedLine}"
+                   IsVisible="{Binding UnfinishedLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <TextBlock Name="PreRunDuplicate" TextWrapping="Wrap" Text="{Binding DuplicateLine}"
                    IsVisible="{Binding DuplicateLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <TextBlock Name="PreRunAdded" TextWrapping="Wrap" Text="{Binding AddedLine}"
+                   IsVisible="{Binding AddedLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
         <!-- The sign-in section: only when a prompt is necessary. Cancel of the prompt closes the summary. -->
         <ContentControl Name="PreRunSignIn" Content="{Binding Prompt}" HorizontalAlignment="Left"

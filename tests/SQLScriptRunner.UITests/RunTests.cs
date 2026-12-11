@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using Path = System.IO.Path;
 using System.Linq;
@@ -247,6 +248,61 @@ public sealed class RunTests : IDisposable
         // The red dot shows, the spinner does not.
         Assert.Equal(["FailureDot"], JobRows(window).Single().GetVisualDescendants().OfType<Shape>().Where(s => s.IsEffectivelyVisible).Select(s => s.Name));
         Assert.True(Find<Button>(window, "RunCommand").IsEffectivelyEnabled);
+    }
+
+    [AvaloniaFact]
+    public async Task Rerun_failed_only_then_Resume_continue_an_Unfinished_Run_with_its_stored_Script_list()
+    {
+        var window = Open(SalesUat with { AuthMode = AuthMode.Windows, Login = null }, jobs: "Release");
+        Assert.False(Shows(window, "ResumeCommand"));
+        Assert.False(Shows(window, "RerunFailedCommand"));
+        _folder.Executor.Run = (script, _) => Task.FromResult(
+            script.RelativePath == "b.sql" ? new ScriptOutcome.Failed(50000, 16, 1, 1, 0) : Succeeded);
+        Click(window, "RunCommand");
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Unfinished", "the Run is Unfinished");
+        var createdAt = (await MainOf(window).Engine!.WorkspaceAsync(w => w.LatestRuns())).Single().CreatedAt;
+        var started = DateTimeOffset.FromUnixTimeMilliseconds(createdAt).LocalDateTime.ToString("d MMM, HH:mm", CultureInfo.CurrentCulture);
+
+        // A new Run warns and does not block.
+        Click(window, "RunCommand");
+        Assert.Equal("Start a new Run", Text(window, "PreRunTitle"));
+        Assert.Equal($"The Run from {started} is Unfinished. After this start you cannot Resume it.", Text(window, "PreRunUnfinished"));
+        Click(window, "PreRunCancel");
+
+        _folder.Executor.Run = (_, _) => Task.FromResult(Succeeded);
+        while (_folder.Executor.Started.TryDequeue(out _))
+        {
+        }
+
+        Click(window, "RerunFailedCommand");
+        Assert.Equal("Rerun failed Scripts only", Text(window, "PreRunTitle"));
+        Assert.Contains("1 to run, of 3", VisibleTexts(Find<Control>(window, "PreRunBox")));
+        Assert.False(Shows(window, "PreRunUnfinished"));
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Unfinished" && !Shows(window, "Spinner"), "the Run is Unfinished again");
+
+        Assert.Equal(["b.sql"], _folder.Executor.Started);
+        Assert.Equal(["Succeeded|a.sql", "Succeeded|b.sql", "Pending|c.sql"], ScriptRows(window));
+        Assert.False(Find<Button>(window, "RerunFailedCommand").IsEffectivelyEnabled);
+
+        File.WriteAllText(Path.Combine(Scripts, "d.sql"), "SELECT 1");
+        Click(window, "ResumeCommand");
+        Assert.Equal($"Resume the Run from {started}", Text(window, "PreRunTitle"));
+        Assert.Contains("1 to run, of 3", VisibleTexts(Find<Control>(window, "PreRunBox")));
+        await Until(() => Shows(window, "PreRunAdded"), "the line for the added file shows");
+        Assert.Equal("1 file was added after this Run started. It does not run in this Run.", Text(window, "PreRunAdded"));
+        await Until(() => Find<Button>(window, "PreRunStart").IsEffectivelyEnabled, "the sign-in works");
+        Click(window, "PreRunStart");
+        await Until(() => Text(window, "RunPillText") == "Succeeded", "the Run is Completed");
+
+        Assert.Equal(["b.sql", "c.sql"], _folder.Executor.Started);
+        Assert.Equal(["Succeeded|a.sql", "Succeeded|b.sql", "Succeeded|c.sql"], ScriptRows(window));
+        Assert.Equal("3 0 0 0 0", Counters(window));
+        Assert.False(Shows(window, "ResumeCommand"));
+        Assert.False(Shows(window, "RerunFailedCommand"));
     }
 
     [AvaloniaFact]
