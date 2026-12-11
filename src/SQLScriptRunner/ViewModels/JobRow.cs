@@ -24,6 +24,10 @@ public partial class ScriptRow(string path, int ordinal) : ObservableObject
     [ObservableProperty]
     public partial string Time { get; set; } = "";
 
+    /// <summary>"retry 1 of 2" while a running Script is in a deadlock retry. Null otherwise.</summary>
+    [ObservableProperty]
+    public partial string? Retry { get; set; }
+
     /// <summary>Unix milliseconds.</summary>
     internal long StartedAt { get; set; }
 }
@@ -194,13 +198,19 @@ public sealed partial class JobRow(Job job) : ObservableObject
         Refilter();
     }
 
-    /// <summary>A Script of the Active Run changed its state.</summary>
-    internal void Apply(int ordinal, ScriptState state, long now)
+    /// <summary>A Script of the Active Run changed its state, or a deadlock retry of a running Script starts.</summary>
+    internal void Apply(ScriptStateChange change, long now)
     {
-        if (Scripts is null || States is null || ordinal > Scripts.Count)
+        if (Scripts is null || States is null || change.Ordinal > Scripts.Count)
             return;
 
+        var (ordinal, state) = (change.Ordinal, change.State);
         var script = Scripts[ordinal - 1];
+        if (state == ScriptState.Running && script.State != ScriptState.Running)
+            script.StartedAt = now; // a retry keeps the start: the elapsed time includes the waits
+        script.Retry = change.Retry > 0
+            ? string.Create(CultureInfo.CurrentCulture, $"retry {change.Retry} of {change.RetryCount}")
+            : null;
         var was = _filter[(int)script.State];
         _counts[(int)script.State]--;
         _counts[(int)state]++;
@@ -215,8 +225,6 @@ public sealed partial class JobRow(Job job) : ObservableObject
                 listed.Insert(at, script);
         }
 
-        if (state == ScriptState.Running)
-            script.StartedAt = now;
         script.Time = TimeText(now - script.StartedAt);
         _now = now;
         Changed();

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using Path = System.IO.Path;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -323,6 +324,39 @@ public sealed class RunTests : IDisposable
         Assert.Equal("3 0 0 0 0", Counters(window));
         Assert.Equal(["Succeeded|a.sql", "Succeeded|b.sql", "Succeeded|c.sql"], ScriptRows(window));
     }
+
+    [AvaloniaFact]
+    public async Task A_Script_in_a_deadlock_retry_shows_retry_1_of_2_and_stays_running()
+    {
+        var window = Open(jobs: "Release");
+        var attempts = 0;
+        _folder.Executor.Run = async (script, _) =>
+        {
+            if (script.RelativePath != "a.sql")
+                return Succeeded;
+            if (Interlocked.Increment(ref attempts) == 1)
+                return new ScriptOutcome.Failed(1205, 13, 1, 1, 1);
+            await _gate.Task;
+            return Succeeded;
+        };
+
+        await StartRunAsync(window);
+        await Until(() => ScriptRowTexts(window).Contains("a.sql|retry 1 of 2"), "the retry shows");
+
+        Assert.Equal(["Running|a.sql", "Pending|b.sql", "Pending|c.sql"], ScriptRows(window));
+        Assert.Equal("0 1 0 2 0", Counters(window));
+
+        _gate.SetResult();
+        await Until(() => Rows(window).Contains($"Release|Succeeded, {DateTime.Now:d}"), "the Run is Completed");
+        Assert.DoesNotContain(ScriptRowTexts(window), text => text.Contains("retry", StringComparison.Ordinal));
+    }
+
+    /// <summary>The path and the retry text of each row of the Script list.</summary>
+    private static string[] ScriptRowTexts(Window window) =>
+    [
+        .. window.FindControl<ListBox>("ScriptList")!.GetVisualDescendants().OfType<ListBoxItem>().Select(row =>
+            $"{VisibleTexts(row)[1]}|{row.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "ScriptRetry").Text}"),
+    ];
 
     [AvaloniaFact]
     public async Task The_counters_filter_the_Script_list_as_a_live_view()
