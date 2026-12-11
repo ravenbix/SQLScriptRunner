@@ -9,7 +9,7 @@ using Xunit;
 
 namespace SQLScriptRunner.Engine.Tests;
 
-public sealed class RunEngineTests : IAsyncLifetime
+public sealed partial class RunEngineTests : IAsyncLifetime
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
 
@@ -102,7 +102,7 @@ public sealed class RunEngineTests : IAsyncLifetime
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnChange(RunStateChange change)
         {
-            if (change.State != RunState.Running)
+            if (change.State is RunState.Unfinished or RunState.Completed)
             {
                 ended.TrySetResult();
             }

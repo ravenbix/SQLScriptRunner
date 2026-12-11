@@ -31,6 +31,9 @@ public sealed class FakeExecutor : IExecutor
     /// <summary>The number of Abort calls.</summary>
     public int Aborted => _aborted;
 
+    /// <summary>Runs in each Abort call, after the count. A test can end a Run task here, as a close does.</summary>
+    public Action OnAbort { get; set; } = () => { };
+
     /// <summary>The relative path of each Script that a session got, in start order.</summary>
     public ConcurrentQueue<string> Started { get; } = new();
 
@@ -60,7 +63,11 @@ public sealed class FakeExecutor : IExecutor
             return executor.CheckSyntax(batch);
         }
 
-        public void Abort() => Interlocked.Increment(ref executor._aborted);
+        public void Abort()
+        {
+            Interlocked.Increment(ref executor._aborted);
+            executor.OnAbort();
+        }
 
         public ValueTask DisposeAsync()
         {
