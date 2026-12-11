@@ -1,19 +1,69 @@
 name: build
 
-# Build each PR to main before merge, and main after merge.
-# A push to a feature branch with no open PR does not build.
+# Test each PR to main before merge, and main after merge.
+# A push to a feature branch does not run. Use workflow_dispatch for a manual run on any branch.
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
       - run: dotnet build SQLScriptRunner.sln -c Release
+      # SQLSCRIPTRUNNER_TEST_CONNECTION is not set here, so the integration tests skip.
+      - run: dotnet test --solution SQLScriptRunner.sln -c Release --no-build
+
+  integration:
+    runs-on: ubuntu-24.04
+    env:
+      # Keep the same tag as .devcontainer/docker-compose.yml.
+      SQL_IMAGE: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Start SQL Server
+        run: |
+          # A new password for each run. It is not a stored secret.
+          password="Aa1!$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          # The image can crash during startup (microsoft/mssql-docker#974): 3 starts, 60 s each.
+          for attempt in 1 2 3; do
+            docker rm -f sql > /dev/null 2>&1 || true
+            docker run -d --name sql -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_PID=Developer \
+              -e "MSSQL_SA_PASSWORD=$password" "$SQL_IMAGE"
+            for _ in $(seq 1 60); do
+              if docker exec sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$password" \
+                -Q "SELECT 1" > /dev/null 2>&1; then
+                echo "SQLSCRIPTRUNNER_TEST_CONNECTION=Server=localhost,1433;User ID=sa;Password=$password;TrustServerCertificate=True" >> "$GITHUB_ENV"
+                exit 0
+              fi
+              sleep 1
+            done
+            echo "SQL Server gave no answer in 60 s (start $attempt)."
+            docker logs --tail 50 sql || true
+          done
+          exit 1
+      - run: dotnet test --project tests/SQLScriptRunner.IntegrationTests -c Release
+
+  # The one required check. It needs all legs.
+  build:
+    if: always()
+    needs: [test, integration]
+    runs-on: ubuntu-24.04
+    steps:
+      - if: needs.test.result != 'success' || needs.integration.result != 'success'
+        run: exit 1
