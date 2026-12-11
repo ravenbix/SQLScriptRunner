@@ -369,7 +369,7 @@ public partial class JobsViewModel : ViewModelBase
     }
 
     private void OnScriptStateChanged(ScriptStateChange change) =>
-        Rows.FirstOrDefault(row => row.IsActive && row.RunId == change.RunId)?.Apply(change.Ordinal, change.State, Now());
+        Rows.FirstOrDefault(row => row.IsActive && row.RunId == change.RunId)?.Apply(change, Now());
 
     private void ForgetSignIn(long connectionId)
     {

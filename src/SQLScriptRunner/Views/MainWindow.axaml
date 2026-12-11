@@ -517,11 +517,13 @@
                                         <ListBox Name="ScriptList" Classes="scripts" ItemsSource="{Binding Jobs.SelectedRow.Scripts}" Margin="0,4,0,0">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:ScriptRow">
-                                                    <Grid ColumnDefinitions="150,*,70">
+                                                    <Grid ColumnDefinitions="150,*,Auto,70">
                                                         <c:StateTag State="{Binding State}" />
                                                         <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Path}"
                                                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="2" Classes="quiet num" Text="{Binding Time}"
+                                                        <TextBlock Grid.Column="2" Name="ScriptRetry" Classes="quiet" Text="{Binding Retry}"
+                                                                   Margin="12,0,0,0" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="3" Classes="quiet num" Text="{Binding Time}"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center" />
                                                     </Grid>
                                                 </DataTemplate>
