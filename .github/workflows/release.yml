@@ -1,0 +1,104 @@
+name: release
+
+# A v* tag builds the three release packages and attaches them to a draft GitHub Release.
+# The owner publishes the draft by hand.
+# A manual run (workflow_dispatch) is the dry run: it builds the packages as artifacts and makes no release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            file: SQLScriptRunner-win-x64.zip
+          - os: macos-latest
+            rid: osx-arm64
+            file: SQLScriptRunner-osx-arm64.zip
+          - os: ubuntu-24.04
+            rid: linux-x64
+            file: SQLScriptRunner-linux-x64.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Set the version
+        run: |
+          # The tag without "v". A manual run has no tag.
+          version=0.0.0
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Publish
+        run: >
+          dotnet publish src/SQLScriptRunner -c Release -r ${{ matrix.rid }} --self-contained
+          -p:Version="$VERSION" -o dist/SQLScriptRunner
+      - name: Check that the package has no AvaloniaUI.DiagnosticsSupport
+        run: |
+          # Proprietary and Debug only. Look at file names and at file contents (the .deps.json).
+          found="$(find dist -iname '*DiagnosticsSupport*'; grep -rl 'AvaloniaUI\.DiagnosticsSupport' dist || true)"
+          if [[ -n "$found" ]]; then
+            echo "::error::AvaloniaUI.DiagnosticsSupport is in the release package:"
+            echo "$found"
+            exit 1
+          fi
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist/SQLScriptRunner -DestinationPath ${{ matrix.file }}
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          app=dist/SQLScriptRunner.app
+          mkdir -p "$app/Contents"
+          mv dist/SQLScriptRunner "$app/Contents/MacOS"
+          cp src/SQLScriptRunner/Info.plist "$app/Contents/Info.plist"
+          plutil -replace CFBundleVersion -string "$VERSION" "$app/Contents/Info.plist"
+          plutil -replace CFBundleShortVersionString -string "$VERSION" "$app/Contents/Info.plist"
+          # Sign after Info.plist is in place: the signature covers it.
+          codesign --force --deep -s - "$app"
+          codesign --verify --deep --strict "$app"
+          # ditto keeps the signature and the symlinks.
+          ditto -c -k --keepParent "$app" "${{ matrix.file }}"
+      - name: Package (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          chmod +x dist/SQLScriptRunner/SQLScriptRunner
+          tar -czf "${{ matrix.file }}" -C dist SQLScriptRunner
+      # archive: false uploads the file as it is. A zipped artifact drops the file permissions.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ matrix.file }}
+          archive: false
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" packages/*
+          --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME"

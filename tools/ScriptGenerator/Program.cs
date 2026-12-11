@@ -1,2 +1,4 @@
-// Empty shell. It is in the solution so that CI compiles it.
-return;
+using System;
+using ScriptGenerator;
+
+return Generator.Run(args, Console.Error);
