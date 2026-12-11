@@ -16,7 +16,16 @@ public static class SignInPrompt
     /// Does <paramref name="work"/> with the sign-in of the Connection, off the UI thread. SQL Server login: the prompt
     /// asks for the password first, and shows a failure with Retry and Cancel. The other modes have no prompt.
     /// </summary>
-    public static async Task<SignInResult> RunAsync(MainViewModel main, Connection connection, Func<string?, Task> work)
+    public static Task<SignInResult> RunAsync(MainViewModel main, Connection connection, Func<string?, Task> work) =>
+        RunAsync(connection, work, prompt => main.Dialog = prompt, prompt =>
+        {
+            if (main.Dialog == prompt)
+                main.Dialog = null;
+        });
+
+    /// <summary>The same sign-in for a prompt that is not a dialog of its own: the caller shows and hides the prompt.</summary>
+    public static async Task<SignInResult> RunAsync(
+        Connection connection, Func<string?, Task> work, Action<PasswordPromptViewModel> show, Action<PasswordPromptViewModel> hide)
     {
         if (connection.AuthMode != AuthMode.Sql)
         {
@@ -32,10 +41,9 @@ public static class SignInPrompt
         }
 
         var prompt = new PasswordPromptViewModel(connection.Login ?? "", work);
-        main.Dialog = prompt;
+        show(prompt);
         var result = await prompt.Result;
-        if (main.Dialog == prompt)
-            main.Dialog = null;
+        hide(prompt);
         return result;
     }
 }

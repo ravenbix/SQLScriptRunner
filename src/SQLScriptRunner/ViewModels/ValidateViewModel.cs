@@ -13,20 +13,34 @@ using SQLScriptRunner.Engine;
 namespace SQLScriptRunner.ViewModels;
 
 /// <summary>
-/// The Validate panel of one Job: the check in progress, then the results. The result is not stored in the Workspace.
+/// The Validate panel of one Job: the check in progress with its inline sign-in, then the results.
+/// The result is not stored in the Workspace.
 /// </summary>
-// shortcut: the local phase only, so each result says "Syntax not checked". The server phase is ticket #66.
 public partial class ValidateViewModel(
-    Job job, Func<Job, Action<int, int>, CancellationToken, ValidateReport> localPhase, Action close,
-    Action<ValidateViewModel> completed) : ViewModelBase
+    Job job, Connection? connection, Func<Job, Action<int, int>, CancellationToken, ValidateReport> localPhase,
+    Func<Connection, string?, IExecutor> executor, Action close, Action<ValidateViewModel> completed) : ViewModelBase
 {
     private CancellationTokenSource? _cancel;
     private DateTime _checkedAt;
 
-    public string Phase => "Local phase";
+    [ObservableProperty]
+    public partial string Phase { get; private set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPhaseVisible))]
     public partial bool IsChecking { get; private set; }
+
+    /// <summary>The server phase waits for the sign-in.</summary>
+    [ObservableProperty]
+    public partial bool IsSigningIn { get; private set; }
+
+    /// <summary>The inline password prompt of a SQL Server login. Null: no prompt shows.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPhaseVisible))]
+    public partial PasswordPromptViewModel? SignIn { get; private set; }
+
+    /// <summary>The phase line with its Cancel. The prompt has its own Cancel.</summary>
+    public bool IsPhaseVisible => IsChecking && SignIn is null;
 
     /// <summary>"Script n of N" during the check.</summary>
     [ObservableProperty]
@@ -34,7 +48,7 @@ public partial class ValidateViewModel(
 
     /// <summary>The result of the last complete check. A cancel keeps it.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Totals), nameof(Rows), nameof(HasResults))]
+    [NotifyPropertyChangedFor(nameof(Totals), nameof(Rows), nameof(HasResults), nameof(SyntaxNotChecked))]
     public partial ValidateReport? Report { get; private set; }
 
     /// <summary>The "Errors" counter is on: the list shows only the Validate errors.</summary>
@@ -50,6 +64,9 @@ public partial class ValidateViewModel(
     /// <summary>One inline message: a cancel, a failure of the check, or a failure of Open in editor.</summary>
     [ObservableProperty]
     public partial string? Message { get; private set; }
+
+    /// <summary>The server did not check the syntax: the result is not a pass.</summary>
+    public bool SyntaxNotChecked => Report is { SyntaxChecked: false };
 
     public bool HasResults => Report is { Results.Count: > 0 };
 
@@ -79,7 +96,7 @@ public partial class ValidateViewModel(
         : string.Join(
             Environment.NewLine,
             Report.Results.Select(r => $"{(r.IsError ? "Error" : "Warning")}\t{r.Location}\t{r.Message}")
-                .Prepend("Syntax not checked").Prepend(Totals));
+                .Prepend(SyntaxNotChecked ? "Syntax not checked" : null).Prepend(Totals).Where(line => line is not null));
 
     /// <summary>Does the check. "Validate again" is the same command.</summary>
     [RelayCommand]
@@ -88,19 +105,20 @@ public partial class ValidateViewModel(
         var cancel = _cancel = new CancellationTokenSource();
         Message = null;
         Progress = "";
+        Phase = "Local phase";
         ErrorsOnly = WarningsOnly = false;
         IsChecking = true;
+        void ShowProgress(int n, int count) => Dispatcher.UIThread.Post(() =>
+        {
+            if (_cancel == cancel)
+                Progress = string.Create(CultureInfo.CurrentCulture, $"Script {n:N0} of {count:N0}");
+        });
         try
         {
             // The check reads each file: not on the UI thread.
-            var report = await Task.Run(() => localPhase(
-                job,
-                (n, count) => Dispatcher.UIThread.Post(() =>
-                {
-                    if (_cancel == cancel)
-                        Progress = string.Create(CultureInfo.CurrentCulture, $"Script {n:N0} of {count:N0}");
-                }),
-                cancel.Token));
+            var report = await Task.Run(() => localPhase(job, ShowProgress, cancel.Token));
+            cancel.Token.ThrowIfCancellationRequested();
+            report = await ServerPhase(report, ShowProgress, cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
             _checkedAt = DateTime.Now;
             Report = report;
@@ -119,6 +137,63 @@ public partial class ValidateViewModel(
             IsChecking = false;
             _cancel = null;
             cancel.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The sign-in, then the server phase on the one connection of the sign-in. With no connection the result is
+    /// <paramref name="local"/>: "Syntax not checked".
+    /// </summary>
+    private async Task<ValidateReport> ServerPhase(ValidateReport local, Action<int, int> progress, CancellationToken cancel)
+    {
+        if (connection is null)
+        {
+            Message = "No connection: the Job has no Connection.";
+            return local;
+        }
+
+        IExecutorSession? session = null;
+        IsSigningIn = true;
+        try
+        {
+            SignInResult signIn;
+            // A connect in progress has no cancel: it ends at the connect timeout at the latest.
+            using (cancel.Register(() =>
+                   {
+                       if (SignIn?.CancelCommand.CanExecute(null) == true)
+                           SignIn.CancelCommand.Execute(null);
+                   }))
+            {
+                signIn = await SignInPrompt.RunAsync(
+                    connection,
+                    async password => session = await executor(connection, password)
+                        .OpenAsync(new RunTarget(connection.Id, connection.Server, connection.Database, connection.Login)),
+                    show: prompt => SignIn = prompt,
+                    hide: _ => SignIn = null);
+            }
+
+            cancel.ThrowIfCancellationRequested();
+            if (session is null)
+            {
+                Message = signIn.Error is null ? "No connection: the sign-in was cancelled." : $"No connection: {signIn.Error}";
+                return local;
+            }
+
+            Phase = "Server phase";
+            Progress = "";
+            IsSigningIn = false;
+            var open = session;
+            var report = await Task.Run(() => Validate.ServerAsync(job, local, open, progress, cancel), CancellationToken.None);
+            if (!report.SyntaxChecked)
+                Message = "The connection to the server failed during the server phase.";
+            return report;
+        }
+        finally
+        {
+            IsSigningIn = false;
+            SignIn = null;
+            if (session is { } open)
+                await Task.Run(async () => await open.DisposeAsync()); // the close can wait for the network
         }
     }
 

@@ -40,6 +40,10 @@ public partial class JobsViewModel : ViewModelBase
     /// <summary>The local phase of Validate. A test can replace it.</summary>
     public Func<Job, Action<int, int>, CancellationToken, ValidateReport> LocalPhase { get; set; } = Validate.Local;
 
+    /// <summary>The Executor of the server phase of Validate, for a Connection and its password. A test can replace it.</summary>
+    public Func<Connection, string?, IExecutor> Executor { get; set; } = (connection, password) =>
+        new SqlClientExecutor(_ => SqlSignIn.ConnectionString(connection, password, OperatingSystem.IsWindows()));
+
     public IReadOnlyList<string> Encodings => ScriptFileReader.FallbackEncodings;
 
     /// <summary>The Jobs of the Workspace, as they are saved.</summary>
@@ -186,7 +190,7 @@ public partial class JobsViewModel : ViewModelBase
     private void OpenValidate()
     {
         var job = Selected!;
-        var validate = new ValidateViewModel(job, LocalPhase, close: () => _main.Dialog = null, completed: result =>
+        var validate = new ValidateViewModel(job, BandConnection, LocalPhase, Executor, close: () => _main.Dialog = null, completed: result =>
         {
             _validated[job.Id] = result;
             OnPropertyChanged(nameof(ValidateStatus));

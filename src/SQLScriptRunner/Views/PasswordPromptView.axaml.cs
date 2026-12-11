@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using SQLScriptRunner.ViewModels;
@@ -11,6 +12,13 @@ public partial class PasswordPromptView : UserControl
     public PasswordPromptView()
     {
         InitializeComponent();
+    }
+
+    // The inline prompt of the Validate panel comes into a dialog that is open: the dialog host moves no focus then.
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Dispatcher.UIThread.Post(() => PromptPassword.Focus());
     }
 
     protected override void OnDataContextChanged(EventArgs e)

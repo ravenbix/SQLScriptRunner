@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -14,6 +15,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SQLScriptRunner.Engine;
+using SQLScriptRunner.Engine.Tests;
 using SQLScriptRunner.ViewModels;
 using SQLScriptRunner.Views;
 using Xunit;
@@ -23,6 +25,9 @@ namespace SQLScriptRunner.UITests;
 public sealed class ValidateTests : IDisposable
 {
     private readonly TestFolder _folder = new();
+    // The server of the server phase. The default is: no Batch has an error.
+    private readonly FakeExecutor _executor = new();
+    private readonly List<(string Connection, string? Password)> _signIns = [];
 
     private string Scripts => _folder.PathOf("scripts");
 
@@ -54,7 +59,13 @@ public sealed class ValidateTests : IDisposable
                 new(0, "Sales UAT", "sql-uat-02.corp.example", "SalesDb_UAT", AuthMode.Sql, "deploy_uat", false, null, false))));
         }
 
-        return _folder.Start(path);
+        var window = _folder.Start(path);
+        MainOf(window).Jobs!.Executor = (connection, password) =>
+        {
+            _signIns.Add((connection.Name, password));
+            return _executor;
+        };
+        return window;
     }
 
     private static T Find<T>(Window window, string name) where T : Control =>
@@ -88,12 +99,25 @@ public sealed class ValidateTests : IDisposable
         Assert.True(condition(), "The condition did not become true in 5 seconds.");
     }
 
-    /// <summary>Selects Validate and waits for the end of the check.</summary>
+    /// <summary>Selects Validate, gives the password and waits for the end of the check.</summary>
     private static async Task RunValidate(Window window, string command = "ValidateCommand")
     {
         Click(window, command);
+        await SignIn(window);
         await Until(() => IsVisible(window, "ValidateTotals"));
     }
+
+    /// <summary>Waits for the inline sign-in, types the password and selects Connect.</summary>
+    private static async Task SignIn(Window window)
+    {
+        await Until(() => IsVisible(window, "PromptPassword") && Find<TextBox>(window, "PromptPassword").IsFocused);
+        window.KeyTextInput("s3cret");
+        Dispatcher.UIThread.RunJobs();
+        Click(window, "PromptConnect");
+    }
+
+    private void ServerGives(Func<string, IReadOnlyList<ServerError>?> errors) =>
+        _executor.CheckSyntax = batch => Task.FromResult(errors(batch));
 
     private static MainViewModel MainOf(Window window) => (MainViewModel)window.DataContext!;
 
@@ -124,8 +148,10 @@ public sealed class ValidateTests : IDisposable
 
         Assert.True(Find<Control>(window, "Dialog").IsEffectivelyVisible);
         Assert.Equal("3 Scripts checked, 2 with errors. The Run cannot start.", Text(window, "ValidateTotals"));
-        Assert.Equal("Syntax not checked", Text(window, "SyntaxNotChecked"));
+        Assert.False(IsVisible(window, "SyntaxNotChecked"));
         Assert.Equal(AllRows, Rows(window));
+        // The Scripts with a local error did not go to the server.
+        Assert.Equal(["SET NOEXEC ON", "SET PARSEONLY ON"], _executor.Checked);
         // The dialog host does not cut the panel to the width of a message dialog.
         Assert.Equal(860, window.GetVisualDescendants().OfType<ValidateView>().Single().Bounds.Width);
     }
@@ -195,7 +221,6 @@ public sealed class ValidateTests : IDisposable
             string.Join(
                 Environment.NewLine,
                 "3 Scripts checked, 2 with errors. The Run cannot start.",
-                "Syntax not checked",
                 "Error\t01_tables.sql:2\tBad GO count '0': the count must be an integer from 1 to 2147483647",
                 "Error\t01_tables.sql:4\tGO; is not permitted: remove the semicolon",
                 "Warning\t01_tables.sql:3\tScript contains $(Name); v1 does not substitute variables",
@@ -208,10 +233,11 @@ public sealed class ValidateTests : IDisposable
         Add("02_data/insert.sql", "INSERT INTO t VALUES (1);");
         Add("03_empty.sql", "SELECT 1;");
         Click(window, "ValidateAgain");
+        await SignIn(window);
         await Until(() => IsVisible(window, "ValidateTotals") && Text(window, "ValidateTotals").StartsWith("No", StringComparison.Ordinal));
 
         Assert.Equal("No findings in 3 Scripts", Text(window, "ValidateTotals"));
-        Assert.Equal("Syntax not checked", Text(window, "SyntaxNotChecked"));
+        Assert.False(IsVisible(window, "SyntaxNotChecked"));
         Assert.False(IsVisible(window, "ValidateResults"));
         Assert.False(IsVisible(window, "ErrorsCounter"));
         Assert.False(IsVisible(window, "CopyAll"));
@@ -316,5 +342,138 @@ public sealed class ValidateTests : IDisposable
 
         Assert.Equal(300, Find<ListBox>(window, "ValidateResults").ItemCount);
         Assert.InRange(Rows(window).Length, 1, 60);
+    }
+
+    [AvaloniaFact]
+    public async Task After_the_inline_sign_in_the_server_checks_each_Batch_and_the_panel_shows_the_server_results()
+    {
+        Add("a.sql", "SELECT 1;\nGO 3\nSELECT 2;\nSELEC x;");
+        Add("b.sql", "USE gone;");
+        Add("c.sql", "SELECT 1;\nGO;");
+        var gate = new TaskCompletionSource();
+        _executor.CheckSyntax = async batch =>
+        {
+            if (batch == "USE gone;")
+                await gate.Task;
+            return batch.Contains("SELEC x", StringComparison.Ordinal) ? [new(102, 15, 2, "Incorrect syntax near 'x'.")]
+                : batch == "USE gone;" ? [new(911, 16, 1, "Database 'gone' does not exist. Make sure that the name is entered correctly.")]
+                : [];
+        };
+        var window = Open();
+
+        Click(window, "ValidateCommand");
+        await Until(() => IsVisible(window, "PromptPassword"));
+
+        // The sign-in is in the Validate modal, not in a dialog of its own.
+        Assert.IsType<ValidateViewModel>(MainOf(window).Dialog);
+        Assert.Equal("Password for deploy_uat", Text(window, "PromptTitle"));
+        Assert.Equal("Starts after the sign-in. The server checks the syntax of each Batch.", Text(window, "ValidateSignInHint"));
+        Assert.False(IsVisible(window, "ValidateTotals"));
+        Assert.Empty(_executor.Targets);
+
+        await SignIn(window);
+        await Until(() => Text(window, "ValidateProgress") == "Script 2 of 3");
+
+        Assert.Equal("Server phase", Text(window, "ValidatePhase"));
+        Assert.False(IsVisible(window, "ValidateSignInHint"));
+        Assert.False(IsVisible(window, "PromptPassword"));
+        gate.SetResult();
+        await Until(() => IsVisible(window, "ValidateTotals"));
+
+        Assert.Equal("3 Scripts checked, 2 with errors. The Run cannot start.", Text(window, "ValidateTotals"));
+        Assert.False(IsVisible(window, "SyntaxNotChecked"));
+        Assert.False(IsVisible(window, "ValidateMessage"));
+        Assert.Equal(
+            [
+                "✕ Error|a.sql:4, Batch 2, error 102|Incorrect syntax near 'x'.|Open in editor",
+                "! Warning|b.sql:1, Batch 1, error 911|Database 'gone' does not exist or the login has no access. "
+                + "The rest of this Batch was not checked.|Open in editor",
+                "✕ Error|c.sql:2|GO; is not permitted: remove the semicolon|Open in editor",
+            ],
+            Rows(window));
+        // One connection, with the password of the prompt. Each Batch one time, and no Batch of the Script with a local error.
+        Assert.Equal([("Sales UAT", "s3cret")], _signIns);
+        Assert.Equal([new RunTarget(1, "sql-uat-02.corp.example", "SalesDb_UAT", "deploy_uat")], _executor.Targets);
+        Assert.Equal(
+            [
+                "SET NOEXEC ON", "SET PARSEONLY ON", "SET QUOTED_IDENTIFIER ON", "SELECT 1;", "SELECT 2;\nSELEC x;",
+                "SET QUOTED_IDENTIFIER ON", "USE gone;",
+            ],
+            _executor.Checked);
+        await Until(() => _executor.OpenSessions == 0);
+        Click(window, "CloseValidate");
+        Assert.Matches(@"^Validate \d\d:\d\d: 2 errors, 1 warning$", Assert.IsType<string>(Find<Button>(window, "ValidateStatus").Content));
+    }
+
+    [AvaloniaFact]
+    public async Task A_sign_in_that_fails_keeps_the_local_results_with_Syntax_not_checked()
+    {
+        Add("a.sql", "SELECT $(Name);");
+        _executor.Open = _ => throw new InvalidOperationException("Login failed for user 'deploy_uat'.");
+        var window = Open();
+
+        Click(window, "ValidateCommand");
+        await SignIn(window);
+        await Until(() => IsVisible(window, "PromptError"));
+
+        Assert.Equal("Login failed for user 'deploy_uat'.", Text(window, "PromptError"));
+        Click(window, "PromptCancel");
+        await Until(() => IsVisible(window, "ValidateTotals"));
+
+        Assert.Equal("Syntax not checked", Text(window, "SyntaxNotChecked"));
+        Assert.Equal("No connection: Login failed for user 'deploy_uat'.", Text(window, "ValidateMessage"));
+        Assert.Equal(["! Warning|a.sql:1|Script contains $(Name); v1 does not substitute variables|Open in editor"], Rows(window));
+        Assert.False(IsVisible(window, "PromptTitle"));
+        Assert.Empty(_executor.Checked);
+        Click(window, "CopyAll");
+        Assert.Contains($"{Environment.NewLine}Syntax not checked{Environment.NewLine}", await window.Clipboard!.TryGetTextAsync());
+    }
+
+    [AvaloniaFact]
+    public async Task A_connection_that_drops_in_the_server_phase_keeps_the_local_results_with_Syntax_not_checked()
+    {
+        Add("a.sql", "SELEC 1;");
+        Add("b.sql", "SELECT $(Name);");
+        ServerGives(batch => batch.Contains("SELEC ", StringComparison.Ordinal) ? [new(102, 15, 1, "Incorrect syntax.")]
+            : batch.Contains("Name", StringComparison.Ordinal) ? null
+            : []);
+        var window = Open();
+
+        await RunValidate(window);
+
+        Assert.Equal("Syntax not checked", Text(window, "SyntaxNotChecked"));
+        Assert.Equal("The connection to the server failed during the server phase.", Text(window, "ValidateMessage"));
+        Assert.Equal(["! Warning|b.sql:1|Script contains $(Name); v1 does not substitute variables|Open in editor"], Rows(window));
+        await Until(() => _executor.OpenSessions == 0);
+    }
+
+    [AvaloniaFact]
+    public async Task Cancel_stops_the_server_phase_and_closes_the_connection()
+    {
+        Add("a.sql", "SELECT 1;");
+        Add("b.sql", "SELECT 2;");
+        var gate = new TaskCompletionSource();
+        _executor.CheckSyntax = async batch =>
+        {
+            if (batch == "SELECT 1;")
+                await gate.Task;
+            return [];
+        };
+        var window = Open();
+        Click(window, "ValidateCommand");
+        await SignIn(window);
+        await Until(() => Text(window, "ValidateProgress") == "Script 1 of 2");
+
+        Click(window, "CancelValidate");
+        await Until(() => _executor.Aborted == 1); // the cancel closes the connection: the Batch in work ends
+        gate.SetResult();
+        await Until(() => IsVisible(window, "ValidateMessage"));
+
+        Assert.Equal("Validate was cancelled.", Text(window, "ValidateMessage"));
+        Assert.False(IsVisible(window, "ValidateTotals"));
+        Assert.DoesNotContain("SELECT 2;", _executor.Checked);
+        await Until(() => _executor.OpenSessions == 0);
+        Click(window, "CloseValidate");
+        Assert.False(IsVisible(window, "ValidateStatus"));
     }
 }

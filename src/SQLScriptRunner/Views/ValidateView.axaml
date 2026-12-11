@@ -45,10 +45,17 @@
         </StackPanel>
 
         <!-- During the check -->
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsChecking}">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsPhaseVisible}">
             <TextBlock Name="ValidatePhase" Text="{Binding Phase}" FontWeight="SemiBold" VerticalAlignment="Center" />
             <TextBlock Name="ValidateProgress" Classes="quiet num" Text="{Binding Progress}" VerticalAlignment="Center" />
             <Button Name="CancelValidate" Content="Cancel" Command="{Binding CancelCommand}" />
+        </StackPanel>
+
+        <!-- The inline sign-in of the server phase -->
+        <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="0,8,0,0" IsVisible="{Binding IsSigningIn}">
+            <ContentControl Name="ValidateSignIn" Content="{Binding SignIn}" HorizontalAlignment="Left" />
+            <TextBlock Name="ValidateSignInHint" Classes="quiet"
+                       Text="Starts after the sign-in. The server checks the syntax of each Batch." />
         </StackPanel>
 
         <TextBlock Name="ValidateMessage" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8" Text="{Binding Message}"
@@ -59,7 +66,7 @@
             <StackPanel DockPanel.Dock="Top" Spacing="4"
                         IsVisible="{Binding Report, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <TextBlock Name="ValidateTotals" Text="{Binding Totals}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Name="SyntaxNotChecked" Classes="quiet" Text="Syntax not checked"
+                <TextBlock Name="SyntaxNotChecked" Classes="quiet" Text="Syntax not checked" IsVisible="{Binding SyntaxNotChecked}"
                            ToolTip.Tip="The server did not check the syntax of the Batches" />
             </StackPanel>
 
