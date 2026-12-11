@@ -4,11 +4,14 @@ services:
     volumes:
       - ../..:/workspaces:cached
     command: sleep infinity
+    environment:
+      SQLSCRIPTRUNNER_TEST_CONNECTION: "Server=localhost,1433;User ID=sa;Password=${MSSQL_SA_PASSWORD:-DevOnly_P@ssw0rd};TrustServerCertificate=True"
     # Share the db network so localhost,1433 reaches SQL Server.
     network_mode: service:db
 
   db:
-    image: mcr.microsoft.com/mssql/server:2025-latest
+    # Keep the same tag as .github/workflows/build.yml.
+    image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04
     # shortcut: the image is amd64 only, Apple Silicon runs it under Rosetta emulation.
     platform: linux/amd64
     restart: unless-stopped
