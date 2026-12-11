@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Microsoft.Data.Sqlite;
 
 namespace SQLScriptRunner.Engine;
@@ -12,8 +13,17 @@ public sealed class Workspace : IDisposable
 
     private const int ApplicationId = 0x53535257; // "SSRW"
 
+    private readonly FileStream _lock;
+
     private Workspace(string path, bool create, IReadOnlyList<string> migrations)
     {
+        _lock = TakeLock(path);
+        if (create && File.Exists(path))
+        {
+            _lock.Dispose();
+            throw new IOException($"The file '{path}' exists already.");
+        }
+
         try
         {
             Connection = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -58,13 +68,19 @@ public sealed class Workspace : IDisposable
         }
         catch
         {
-            Dispose();
+            Connection?.Dispose();
+            if (create)
+            {
+                File.Delete(path);
+            }
+
+            _lock.Dispose();
             throw;
         }
     }
 
     /// <summary>The one connection to the Workspace file. Use the sync API on an engine thread.</summary>
-    public SqliteConnection Connection { get; } = null!;
+    public SqliteConnection Connection { get; } = null!; // null only when the constructor fails
 
     public Guid Id { get; }
 
@@ -83,29 +99,46 @@ public sealed class Workspace : IDisposable
             throw new ArgumentException($"A Workspace file must have the extension {FileExtension}.", nameof(path));
         }
 
-        if (File.Exists(path))
-        {
-            throw new IOException($"The file '{path}' exists already.");
-        }
-
-        try
-        {
-            return new Workspace(path, create: true, WorkspaceSchema.Migrations);
-        }
-        catch
-        {
-            File.Delete(path);
-            throw;
-        }
+        return new Workspace(path, create: true, WorkspaceSchema.Migrations);
     }
 
-    public static Workspace Open(string path) => Open(path, WorkspaceSchema.Migrations);
+    public static Workspace Open(string path) => Open(path, WorkspaceSchema.Migrations, TimeProvider.System);
 
-    internal static Workspace Open(string path, IReadOnlyList<string> migrations) =>
+    internal static Workspace Open(string path, IReadOnlyList<string> migrations, TimeProvider time) =>
         new(path, create: false, migrations);
 
-    /// <summary>A clean close: SQLite merges the -wal file into the Workspace and removes it.</summary>
-    public void Dispose() => Connection?.Dispose();
+    /// <summary>A clean close: SQLite merges the -wal file into the Workspace, and the lock file goes.</summary>
+    public void Dispose()
+    {
+        Connection.Dispose();
+        _lock.Dispose();
+    }
+
+    // The open handle is the lock, not the file. The OS releases it when the process dies.
+    private static FileStream TakeLock(string path)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                // shortcut: on Linux and macOS, DeleteOnClose unlinks the file by name, so an instance that opens
+                // the lock file during a close of a different instance can hold a lock on a file with no name.
+                // Upgrade to a compare of the file identity after the lock if two instances ever get the lock.
+                return new FileStream(
+                    path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (IOException held) when (held.GetType() == typeof(IOException))
+            {
+                // A sharing violation is a plain IOException. Windows can be slow to release the lock of a dead process.
+                if (attempt == 10)
+                {
+                    throw new WorkspaceLockedException(path, held);
+                }
+
+                Thread.Sleep(100);
+            }
+        }
+    }
 
     private void Execute(string sql)
     {

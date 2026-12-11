@@ -104,4 +104,59 @@ public sealed class WorkspaceTests : IDisposable
 
         Assert.Throws<InvalidDataException>(() => Workspace.Open(WorkspacePath));
     }
+
+    [Fact]
+    public void An_open_Workspace_holds_the_lock_file_and_a_clean_close_leaves_one_file()
+    {
+        using (Workspace.Create(WorkspacePath))
+        {
+            Assert.True(File.Exists(WorkspacePath + ".lock"));
+        }
+
+        Assert.Equal(["releases.ssrw"], _folder.GetFiles().Select(file => file.Name));
+    }
+
+    [Fact]
+    public void Open_reports_lock_held_after_about_one_second_when_the_Workspace_is_open()
+    {
+        using var first = Workspace.Create(WorkspacePath);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Throws<WorkspaceLockedException>(() => Workspace.Open(WorkspacePath));
+
+        Assert.InRange(watch.ElapsedMilliseconds, 800, 5000);
+    }
+
+    [Fact]
+    public void Open_gets_the_lock_when_it_becomes_free_in_the_retry_time()
+    {
+        var first = Workspace.Create(WorkspacePath);
+        var close = System.Threading.Tasks.Task.Delay(300, TestContext.Current.CancellationToken)
+            .ContinueWith(_ => first.Dispose(), TestContext.Current.CancellationToken);
+
+        using var second = Workspace.Open(WorkspacePath);
+
+        Assert.Equal(first.Id, second.Id);
+        Assert.True(close.IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public void Open_gives_the_OS_error_when_the_lock_file_cannot_be_created()
+    {
+        Workspace.Create(WorkspacePath).Dispose();
+        Directory.CreateDirectory(WorkspacePath + ".lock");
+
+        Assert.Throws<UnauthorizedAccessException>(() => Workspace.Open(WorkspacePath));
+    }
+
+    [Fact]
+    public void A_lock_file_left_by_a_crash_does_no_harm()
+    {
+        Workspace.Create(WorkspacePath).Dispose();
+        File.WriteAllBytes(WorkspacePath + ".lock", []);
+
+        using var workspace = Workspace.Open(WorkspacePath);
+
+        Assert.Equal(2, workspace.DefaultParallelism);
+    }
 }
