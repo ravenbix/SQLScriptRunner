@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SQLScriptRunner.Engine;
@@ -15,13 +16,16 @@ namespace SQLScriptRunner.ViewModels;
 /// </summary>
 // shortcut: the calls to the Workspace are direct, on the UI thread. That is correct only while the app starts no Run.
 // Move them to the writer of the Run engine when the Jobs view starts Runs. Then also make the Job read-only and
-// disable Delete while the Job has an Active Run (section 7 of the spec).
+// disable Delete while the Job has an Active Run (section 7 of the spec). Then also remove the Job from _validated
+// when a Run starts (section 12.8).
 public partial class JobsViewModel : ViewModelBase
 {
     private static readonly Job Defaults = new(0, "", "", 0);
 
     private readonly Workspace _workspace;
     private readonly MainViewModel _main;
+    // The last result of Validate of each Job, by Job ID. It lives for this app session only: it is not in the Workspace.
+    private readonly Dictionary<long, ValidateViewModel> _validated = [];
     private Job? _beforeNew;
     private bool _raising;
 
@@ -32,6 +36,9 @@ public partial class JobsViewModel : ViewModelBase
         ConnectionOptions = workspace.Connections();
         Reload(select: null);
     }
+
+    /// <summary>The local phase of Validate. A test can replace it.</summary>
+    public Func<Job, Action<int, int>, CancellationToken, ValidateReport> LocalPhase { get; set; } = Validate.Local;
 
     public IReadOnlyList<string> Encodings => ScriptFileReader.FallbackEncodings;
 
@@ -113,6 +120,12 @@ public partial class JobsViewModel : ViewModelBase
 
     public string BandLogin => ConnectionsViewModel.LoginText(BandConnection);
 
+    /// <summary>The status line of the last Validate of the selected Job in this app session, or null.</summary>
+    public string? ValidateStatus => Selected is null ? null : _validated.GetValueOrDefault(Selected.Id)?.StatusLine;
+
+    // HasRuns stands for an Active Run until the Run ticket (#54): see the Run view.
+    public string ValidateTip => HasRuns ? "This Job has an Active Run" : "Check all Scripts of this Job. Executes nothing.";
+
     private string FormFolder => string.IsNullOrWhiteSpace(ScriptFolder) ? "" : _workspace.ScriptFolderPath(ScriptFolder.Trim());
 
     // Null: a value is not valid.
@@ -169,6 +182,24 @@ public partial class JobsViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(IsRunViewOpen))]
     private void Edit() => IsEditorOpen = true;
 
+    [RelayCommand(CanExecute = nameof(CanValidate))]
+    private void OpenValidate()
+    {
+        var job = Selected!;
+        var validate = new ValidateViewModel(job, LocalPhase, close: () => _main.Dialog = null, completed: result =>
+        {
+            _validated[job.Id] = result;
+            OnPropertyChanged(nameof(ValidateStatus));
+        });
+        _main.Dialog = validate;
+        validate.CheckCommand.Execute(null);
+    }
+
+    private bool CanValidate() => IsRunViewOpen && !HasRuns;
+
+    [RelayCommand]
+    private void ShowValidateResult() => _main.Dialog = _validated.GetValueOrDefault(Selected?.Id ?? 0);
+
     [RelayCommand(CanExecute = nameof(CanLeave))]
     private void Back() => IsEditorOpen = false;
 
@@ -177,7 +208,9 @@ public partial class JobsViewModel : ViewModelBase
     {
         try
         {
-            Reload(_workspace.SaveJob(Form!));
+            var id = _workspace.SaveJob(Form!);
+            _validated.Remove(id); // the result was for the settings before this change
+            Reload(id);
         }
         catch (Exception e)
         {
@@ -215,6 +248,7 @@ public partial class JobsViewModel : ViewModelBase
                     try
                     {
                         _workspace.DeleteJob(job.Id);
+                        _validated.Remove(job.Id);
                     }
                     catch (Exception e)
                     {
@@ -292,6 +326,7 @@ public partial class JobsViewModel : ViewModelBase
                  [
                      nameof(IsEditing), nameof(IsRunViewOpen), nameof(IsDirty), nameof(ParallelismHelp), nameof(DuplicateLine),
                      nameof(BandConnection), nameof(BandAuthentication), nameof(BandLogin),
+                     nameof(ValidateStatus), nameof(ValidateTip),
                  ])
         {
             base.OnPropertyChanged(new PropertyChangedEventArgs(name));
@@ -300,6 +335,7 @@ public partial class JobsViewModel : ViewModelBase
         _raising = false;
         NewCommand.NotifyCanExecuteChanged();
         EditCommand.NotifyCanExecuteChanged();
+        OpenValidateCommand.NotifyCanExecuteChanged();
         BackCommand.NotifyCanExecuteChanged();
         SaveCommand.NotifyCanExecuteChanged();
         DiscardCommand.NotifyCanExecuteChanged();
