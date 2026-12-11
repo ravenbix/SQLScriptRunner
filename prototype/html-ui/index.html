@@ -439,7 +439,7 @@ const JOBS = [
 }
 
 // ---------- state ----------
-const S = { page: 'jobs', job: 0, view: 0, filter: null, sel: null, menu: false, conn: 0, msg: '' };
+const S = { page: 'jobs', job: 0, view: 0, filter: [], sel: null, menu: false, conn: 0, msg: '' };
 let F = null; // the open modal flow
 const job = () => JOBS[S.job], conn = j => CONNS[(j || job()).conn], cur = () => job().runs[S.view];
 const BAD = s => s === 'failed' || s === 'interrupted', MARK = s => s === 'resolved' || s === 'skipped';
@@ -464,7 +464,7 @@ function stateLine(j) {
 function endRun(j) {
   const r = j.runs[0]; r.active = r.stopping = false; r.queue = [];
   if (j !== job() || S.page !== 'jobs') j.unseen = true;            // unseen dot: the Run ended out of view
-  else { const c = counts(r); if (c.failed + c.interrupted) S.filter = 'bad'; } // automatic change to the Failed or Interrupted filter
+  else { const c = counts(r); if (c.failed + c.interrupted) S.filter = ['bad']; } // automatic change to the Failed or Interrupted filter
 }
 function tick() {
   for (const j of JOBS) {
@@ -498,7 +498,7 @@ function startRun(j, kind) {
     r.scripts.forEach((s, i) => { if (BAD(s.st)) { s.st = 'pending'; s.err = ''; r.queue.push(i); } else if (s.st === 'pending' && kind === 'resume') r.queue.push(i); });
     r.queue.sort((a, b) => a - b);
   }
-  r.active = true; S.view = 0; S.filter = null; S.sel = null; j.status = '';
+  r.active = true; S.view = 0; S.filter = []; S.sel = null; j.status = '';
 }
 
 // ---------- render ----------
@@ -520,7 +520,7 @@ function renderSide() {
   JOBS.forEach((j, i) => txt($('sl' + i), stateLine(j)));
 }
 const CTR = [['succeeded', 'Succeeded', 'ok'], ['running', 'Running', 'run'], ['bad', 'Failed or Interrupted', 'fail'], ['pending', 'Pending', 'pend'], ['marked', 'Resolved or Skipped', 'mark']];
-const inFilter = (s, f) => !f || (f === 'bad' ? BAD(s.st) : f === 'marked' ? MARK(s.st) : s.st === f);
+const inFilter = (s, f) => !f.length || f.some(k => k === 'bad' ? BAD(s.st) : k === 'marked' ? MARK(s.st) : s.st === k); // several counters can be on: a Script shows when it matches one of them
 const T = s => `data-tip="${s}"`;
 const DW = `<span class="dw" ${T('Display warning is on for this Connection. The band is dark red and the app asks for the database name before each Run.')}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-label="Display warning"><path d="M8 2 1.5 13.5h13z"/><path d="M8 6.5v3.5M8 12v.2"/></svg></span>`;
 const TAG = { succeeded: 'Succeeded', pending: 'Pending', running: '▶ Running', failed: '✕ Failed', interrupted: '! Interrupted', resolved: '✓ Resolved manually', skipped: '– Skipped' };
@@ -528,13 +528,13 @@ const TAG = { succeeded: 'Succeeded', pending: 'Pending', running: '▶ Running'
 function shell() { // the Run view: built one time, then updated in place
   if ($('bar')) return;
   $('main')._h = null; $('main').innerHTML = `<div id="bar"></div>
-    <section id="status"><div id="counters">${CTR.map(([k, l, c]) => `<button class="ctr" data-a="filter" data-v="${k}" ${T('Show only these Scripts. Select again to show all.')}><span class="l"><span class="sw" style="background:var(--${c})"></span>${l}</span><span class="v" id="c-${k}">0</span></button>`).join('')}
+    <section id="status"><div id="counters">${CTR.map(([k, l, c]) => `<button class="ctr" data-a="filter" data-v="${k}" ${T('Show these Scripts in the list. Select more counters to add their Scripts. Select a counter again to remove it.')}><span class="l"><span class="sw" style="background:var(--${c})"></span>${l}</span><span class="v" id="c-${k}">0</span></button>`).join('')}
       <button class="ctr" disabled><span class="l">Elapsed</span><span class="v" id="c-elapsed">00:00:00</span></button></div>
     <canvas id="map" role="img" aria-label="Run map: one cell for each Script"></canvas></section><section id="scripts"><div id="listhead"></div><div id="list"><div id="spacer"></div></div></section>`;
   $('list').addEventListener('scroll', renderRows); rows = [];
   const cv = $('map'), at = e => { const b = cv.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / M.s), i = Math.floor((e.clientY - b.top) / M.s) * M.cols + x; return x < M.cols && i < M.n ? i : null; };
   cv.onmousemove = e => { const i = at(e), r = cur(); cv.dataset.tip = i == null || !r ? '' : r.scripts[i].p + ': ' + TAG[r.scripts[i].st]; };
-  cv.onclick = e => { const i = at(e), r = cur(); if (i == null || !r) return; if (!inFilter(r.scripts[i], S.filter)) S.filter = null; S.sel = i; S.msg = ''; render(); $('list').scrollTop = Math.max(0, shown.indexOf(i) * ROW - 90); renderRows(); };
+  cv.onclick = e => { const i = at(e), r = cur(); if (i == null || !r) return; if (!inFilter(r.scripts[i], S.filter)) S.filter = []; S.sel = i; S.msg = ''; render(); $('list').scrollTop = Math.max(0, shown.indexOf(i) * ROW - 90); renderRows(); };
 }
 function renderRun() {
   shell();
@@ -552,13 +552,13 @@ function renderRun() {
       </div>
     <div class="note-line muted">${j.status ? `<button class="btn link" data-a="reopen">${j.status}</button>` : `${j.mode}, parallelism ${j.par}, ${j.fail === 'stop' ? 'stop on first failure' : 'continue and collect failures'}`}</div>`);
   const cv = { succeeded: c.succeeded, running: c.running, bad: c.failed + c.interrupted, pending: c.pending, marked: c.resolved + c.skipped };
-  for (const [k] of CTR) { txt($('c-' + k), fmt(cv[k])); $('c-' + k).parentNode.classList.toggle('on', S.filter === k); }
+  for (const [k] of CTR) { txt($('c-' + k), fmt(cv[k])); $('c-' + k).parentNode.classList.toggle('on', S.filter.includes(k)); }
   $('c-bad').parentNode.classList.toggle('hot', cv.bad > 0);
   txt($('c-elapsed'), clock(r ? r.elapsed : 0));
   const n = r ? r.scripts.length : 0; drawMap(r);
   shown = r ? r.scripts.map((s, i) => i).filter(i => inFilter(r.scripts[i], S.filter)) : [];
-  const fl = S.filter && CTR.find(x => x[0] === S.filter)[1];
-  put($('listhead'), r ? `<b>${fl || 'All Scripts'}</b><span class="muted num">${fmt(shown.length)} of ${fmt(n)}</span>${S.filter ? '<button class="btn link" data-a="filter" data-v="">Show all Scripts</button>' : ''}` : '<span class="muted">This Job has no Runs. Select Run to start the first one.</span>');
+  const fl = CTR.filter(x => S.filter.includes(x[0])).map(x => x[1]).join(' + ');
+  put($('listhead'), r ? `<b>${fl || 'All Scripts'}</b><span class="muted num">${fmt(shown.length)} of ${fmt(n)}</span>${S.filter.length ? '<button class="btn link" data-a="filter" data-v="">Show all Scripts</button>' : ''}` : '<span class="muted">This Job has no Runs. Select Run to start the first one.</span>');
   renderRows();
 }
 let rows = [], shown = [], M = { s: 1, cols: 1, n: 0 };
@@ -739,10 +739,10 @@ function flowStart() { // Start Run is available only when each condition holds
 const A = {
   noop() {}, design() { const h = document.documentElement; h.dataset.design = { a: 'b', b: 'c', c: 'a' }[h.dataset.design]; h.dataset.theme = h.dataset.design === 'a' ? 'dark' : 'light'; },
   theme() { const h = document.documentElement; h.dataset.theme = h.dataset.theme === 'dark' ? 'light' : 'dark'; },
-  job(v) { S.page = 'jobs'; S.job = +v; S.view = 0; S.sel = null; S.menu = false; S.msg = ''; JOBS[S.job].unseen = false; const r = cur(), c = counts(r); S.filter = r && !r.active && c.failed + c.interrupted ? 'bad' : null; if ($('list')) $('list').scrollTop = 0; },
+  job(v) { S.page = 'jobs'; S.job = +v; S.view = 0; S.sel = null; S.menu = false; S.msg = ''; JOBS[S.job].unseen = false; const r = cur(), c = counts(r); S.filter = r && !r.active && c.failed + c.interrupted ? ['bad'] : []; if ($('list')) $('list').scrollTop = 0; },
   page(v) { S.page = v; S.sel = null; }, conn(v) { S.conn = +v; S.page = 'conns'; S.sel = null; },
-  menu() { S.menu = !S.menu; }, view(v) { S.view = +v; S.menu = false; S.sel = null; S.filter = null; },
-  filter(v) { S.filter = S.filter === v || !v ? null : v; $('list').scrollTop = 0; },
+  menu() { S.menu = !S.menu; }, view(v) { S.view = +v; S.menu = false; S.sel = null; S.filter = []; },
+  filter(v) { S.filter = !v ? [] : S.filter.includes(v) ? S.filter.filter(k => k !== v) : [...S.filter, v]; $('list').scrollTop = 0; },
   sel(v) { S.sel = +v; S.msg = ''; }, unsel() { S.sel = null; },
   stop() { cur().stopping = true; }, force() { forceStop(job()); }, force1() { forceStop(job(), S.sel); },
   open(v) { S.msg = v; },
@@ -760,7 +760,7 @@ const A = {
   scene(v) {
     closeModal(); S.menu = false;
     const pick = (i, f) => { A.job(i); f && f(); };
-    ({ running: () => pick(0), unfinished: () => pick(1, () => { S.sel = 1183; }), marks: () => pick(2, () => { S.filter = 'marked'; S.sel = 40; }),
+    ({ running: () => pick(0), unfinished: () => pick(1, () => { S.sel = 1183; }), marks: () => pick(2, () => { S.filter = ['marked']; S.sel = 40; }),
        older: () => pick(1, () => { A.view(2); S.menu = true; }), resume: () => pick(1, () => openFlow('resume')), entra: () => pick(3, () => { CONNS[2].signedIn = false; openFlow('run'); }),
        validate: () => pick(3, () => A.reopen()), conns: () => { S.page = 'conns'; S.conn = 0; }, settings: () => { S.page = 'settings'; }, jobedit: () => pick(0, () => { S.page = 'jobedit'; }), close: openClose })[v]();
   },
