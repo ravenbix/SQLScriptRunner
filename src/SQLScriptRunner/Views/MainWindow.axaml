@@ -1,22 +1,442 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:SQLScriptRunner.ViewModels"
+        xmlns:c="using:SQLScriptRunner.Controls"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="800"
         x:Class="SQLScriptRunner.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
-        Title="SQLScriptRunner">
+        Title="SQL Script Runner"
+        Width="1280" Height="800"
+        FontSize="13"
+        Background="{DynamicResource WindowGround}"
+        Foreground="{DynamicResource Ink}"
+        ToolTip.ShowOnDisabled="True">
 
     <Design.DataContext>
-        <!-- This only sets the DataContext for the previewer in an IDE,
-             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
         <vm:MainViewModel />
     </Design.DataContext>
 
-    <TextBox Text="{Binding Greeting}"
-             HorizontalAlignment="Center"
-             VerticalAlignment="Center" />
+    <Window.Styles>
+        <!-- Top bar entries -->
+        <Style Selector="RadioButton.tab">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#b9c0cf" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" CornerRadius="8" Height="30" Padding="14,0">
+                        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="RadioButton.tab:pointerover">
+            <Setter Property="Background" Value="#12ffffff" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="RadioButton.tab:checked">
+            <Setter Property="Background" Value="#24ffffff" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
 
+        <!-- Left list: part of the window ground. The selected row is a raised row. -->
+        <Style Selector="ListBox.side">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0,10,0,0" />
+        </Style>
+        <Style Selector="ListBox.side ListBoxItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="row" Background="{TemplateBinding Background}" CornerRadius="10" Margin="10,2" Padding="12,9">
+                        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox.side ListBoxItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource Surface2}" />
+        </Style>
+        <Style Selector="ListBox.side ListBoxItem:selected">
+            <Setter Property="Background" Value="{DynamicResource Card}" />
+        </Style>
+        <Style Selector="ListBox.side ListBoxItem:selected /template/ Border#row">
+            <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+        </Style>
+
+        <!-- Grip: a line and a handle that show at all times. The handle is larger and blue on hover and during the drag. -->
+        <Style Selector="GridSplitter.grip">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel Background="{TemplateBinding Background}">
+                        <Border Width="1" HorizontalAlignment="Center" Background="{DynamicResource Line}" />
+                        <Border Name="handle" Width="5" Height="44" CornerRadius="3" Opacity="0.55"
+                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Background="{DynamicResource Quiet}" />
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="GridSplitter.grip:pointerover /template/ Border#handle, GridSplitter.grip:pressed /template/ Border#handle">
+            <Setter Property="Height" Value="64" />
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="Background" Value="{StaticResource Accent}" />
+        </Style>
+
+        <!-- Band -->
+        <Style Selector="Border.band">
+            <Setter Property="Background" Value="{DynamicResource Surface2}" />
+        </Style>
+        <Style Selector="Border.band Button.link">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+        </Style>
+        <Style Selector="Border.band.warn">
+            <Setter Property="Background" Value="{StaticResource DisplayWarning}" />
+        </Style>
+        <Style Selector="Border.band.warn TextBlock">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Border.band.warn TextBlock.quiet">
+            <Setter Property="Foreground" Value="#e6c9cd" />
+        </Style>
+        <Style Selector="Border.band.warn Button.link">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <!-- Counter tiles -->
+        <Style Selector="ToggleButton.tile">
+            <Setter Property="Background" Value="{DynamicResource Surface}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="tile" Background="{TemplateBinding Background}" CornerRadius="10" Padding="14,10">
+                        <ContentPresenter Content="{TemplateBinding Content}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ToggleButton.tile:pointerover">
+            <Setter Property="Background" Value="{DynamicResource Surface2}" />
+        </Style>
+        <Style Selector="ToggleButton.tile:checked">
+            <Setter Property="Background" Value="{DynamicResource Selected}" />
+        </Style>
+        <Style Selector="ToggleButton.tile:checked /template/ Border#tile">
+            <Setter Property="BoxShadow" Value="inset 0 0 0 2 #2a62f0" />
+        </Style>
+        <Style Selector="ToggleButton.tile:disabled">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ToggleButton.tile TextBlock.value">
+            <Setter Property="FontSize" Value="30" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontFeatures" Value="tnum" />
+        </Style>
+        <Style Selector="ToggleButton.tile TextBlock.label">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource Quiet}" />
+        </Style>
+        <Style Selector="ToggleButton.tile Ellipse">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+        </Style>
+
+        <!-- Script list rows -->
+        <Style Selector="ListBox.scripts">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="ListBox.scripts ListBoxItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" CornerRadius="7" Height="30" Margin="8,0" Padding="10,0">
+                        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox.scripts ListBoxItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource Surface}" />
+        </Style>
+        <Style Selector="ListBox.scripts ListBoxItem:selected">
+            <Setter Property="Background" Value="{DynamicResource Selected}" />
+        </Style>
+    </Window.Styles>
+
+    <Panel>
+        <DockPanel Name="Shell" IsEnabled="{Binding !IsDialogOpen}">
+
+            <!-- Dark top bar: the same in the two themes -->
+            <Border Name="TopBar" DockPanel.Dock="Top" Height="46" Padding="16,0"
+                    Background="{StaticResource TopBar}" BorderBrush="#14ffffff" BorderThickness="0,0,0,1">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Classes="mono" Text="releases-2026.ssrw" Foreground="#aab2c2"
+                               VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <!-- Logo: a database cylinder with a play triangle at the lower right -->
+                        <Viewbox Width="26" Height="26" Margin="0,0,10,0">
+                            <Canvas Width="32" Height="32">
+                                <Path Stroke="White" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"
+                                      Data="M 4 7 A 10 4 0 1 0 24 7 A 10 4 0 1 0 4 7 M 4 7 V 25 M 24 7 V 15 M 4 13 A 10 4 0 0 0 24 13 M 4 19 A 10 4 0 0 0 13 22.98 M 4 25 A 10 4 0 0 0 12 28.92" />
+                                <Path Fill="White" Stroke="White" StrokeThickness="2" StrokeJoin="Round"
+                                      Data="M 18 19 V 30 L 28 24.5 Z" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="SQL Script Runner" Foreground="White" FontSize="14" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="0,0,22,0" />
+                        <RadioButton Name="JobsTab" Classes="tab" GroupName="View" Content="Jobs" IsChecked="True" />
+                        <RadioButton Name="ConnectionsTab" Classes="tab" GroupName="View" Content="Connections" />
+                        <RadioButton Name="SettingsTab" Classes="tab" GroupName="View" Content="Settings" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Grid Name="Body">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="248" MinWidth="160" MaxWidth="520" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Grid Name="LeftList" Grid.Column="0" RowDefinitions="*,Auto" IsVisible="{Binding !#SettingsTab.IsChecked}">
+                    <Panel>
+                        <ListBox Classes="side" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}"
+                                 IsVisible="{Binding #JobsTab.IsChecked}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FakeJob">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="quiet" Text="{Binding RunState}" FontSize="12" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <ListBox Classes="side" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}"
+                                 IsVisible="{Binding #ConnectionsTab.IsChecked}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FakeJob">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Connection}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="quiet mono" Text="{Binding Database}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Panel>
+                    <Panel Grid.Row="1" Margin="10">
+                        <Button Content="New Job" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                IsVisible="{Binding #JobsTab.IsChecked}" />
+                        <Button Content="New Connection" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                IsVisible="{Binding #ConnectionsTab.IsChecked}" />
+                    </Panel>
+                </Grid>
+
+                <GridSplitter Name="Grip" Classes="grip" Grid.Column="1" ResizeDirection="Columns" KeyboardIncrement="16"
+                              IsVisible="{Binding !#SettingsTab.IsChecked}"
+                              ToolTip.Tip="Drag to change the width of the list" ToolTip.Placement="Right" />
+
+                <DockPanel Grid.Column="2" Margin="0,0,10,10" IsVisible="{Binding !#SettingsTab.IsChecked}">
+
+                    <!-- Band: follows the selected Job. Dark red with Display warning. -->
+                    <Border Name="Band" Classes="band" Classes.warn="{Binding SelectedJob.DisplayWarning}"
+                            DockPanel.Dock="Top" Height="32" Margin="2,10,0,6" Padding="14,0" CornerRadius="10" ClipToBounds="True">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <TextBlock Text="WARNING" FontWeight="SemiBold" Margin="0,0,9,0"
+                                       IsVisible="{Binding SelectedJob.DisplayWarning}" />
+                            <TextBlock Classes="quiet" Text="Connection" />
+                            <Button Classes="link" Content="{Binding SelectedJob.Connection}" Margin="0,0,9,0"
+                                    ToolTip.Tip="Go to this Connection" />
+                            <TextBlock Classes="quiet" Text="Database" />
+                            <TextBlock Classes="mono" Text="{Binding SelectedJob.Database}" FontWeight="SemiBold" Margin="0,0,9,0"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Classes="quiet" Text="Server" />
+                            <TextBlock Classes="mono" Text="{Binding SelectedJob.Server}" Margin="0,0,9,0" VerticalAlignment="Center" />
+                            <TextBlock Classes="quiet" Text="{Binding SelectedJob.Authentication}" />
+                            <TextBlock Classes="mono" Text="{Binding SelectedJob.Login}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <Panel>
+                        <!-- Jobs view: the Run view, with fake data -->
+                        <DockPanel IsVisible="{Binding #JobsTab.IsChecked}">
+                            <DockPanel DockPanel.Dock="Top" Height="34" Margin="6,4,6,0">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                                    <Button Content="Run report" ToolTip.Tip="Save the result of this Run as a CSV or HTML file" />
+                                    <Button Content="Edit Job" ToolTip.Tip="Change the settings of this Job" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <TextBlock Text="{Binding SelectedJob.Name}" FontSize="22" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" />
+                                    <Border Classes="pill" VerticalAlignment="Center"
+                                            Classes.Running="{Binding SelectedJob.HasActiveRun}"
+                                            Classes.Unfinished="{Binding SelectedJob.DisplayWarning}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Arc Name="Spinner" Classes="spinner" VerticalAlignment="Center"
+                                                 IsVisible="{Binding SelectedJob.HasActiveRun}" />
+                                            <TextBlock Text="{Binding SelectedJob.RunState}" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Height="32" Margin="6,14,6,12">
+                                <Button Name="ValidateCommand" Content="Validate" IsEnabled="{Binding !SelectedJob.HasActiveRun}"
+                                        ToolTip.Tip="Check all Scripts of this Job. Executes nothing. Not available while this Job has an Active Run." />
+                                <Button Name="RunCommand" Classes="accent" Content="Run" Padding="22,0"
+                                        IsEnabled="{Binding !SelectedJob.HasActiveRun}"
+                                        ToolTip.Tip="Start a new Run of this Job. Not available while this Job has an Active Run." />
+                                <Button Name="StopCommand" Content="Stop" ToolTip.Tip="Let the Scripts in flight finish. Start nothing new." />
+                                <Button Name="ForceStopCommand" Classes="danger" Content="Force stop" Margin="20,0,0,0"
+                                        Command="{Binding OpenDialogCommand}"
+                                        ToolTip.Tip="Cancel the Scripts in flight immediately. They become Interrupted." />
+                            </StackPanel>
+
+                            <Border Classes="card" DockPanel.Dock="Top" Margin="2,0,0,10" Padding="16,14,16,12">
+                                <StackPanel>
+                                    <!-- The Elapsed tile takes the width of its text -->
+                                    <Grid ColumnDefinitions="*,*,*,*,*,Auto" ColumnSpacing="8">
+                                        <ToggleButton Grid.Column="0" Classes="tile" HorizontalAlignment="Stretch">
+                                            <StackPanel Spacing="3">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Fill="{StaticResource Succeeded}" />
+                                                    <TextBlock Classes="label" Text="Succeeded" />
+                                                </StackPanel>
+                                                <TextBlock Classes="value" Text="{Binding Succeeded, StringFormat={}{0:N0}}" />
+                                            </StackPanel>
+                                        </ToggleButton>
+                                        <ToggleButton Grid.Column="1" Classes="tile" HorizontalAlignment="Stretch">
+                                            <StackPanel Spacing="3">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Fill="{StaticResource Running}" />
+                                                    <TextBlock Classes="label" Text="Running" />
+                                                </StackPanel>
+                                                <TextBlock Classes="value" Text="{Binding Running, StringFormat={}{0:N0}}" />
+                                            </StackPanel>
+                                        </ToggleButton>
+                                        <ToggleButton Grid.Column="2" Classes="tile" HorizontalAlignment="Stretch">
+                                            <StackPanel Spacing="3">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Fill="{StaticResource Failed}" />
+                                                    <TextBlock Classes="label" Text="Failed or Interrupted" />
+                                                </StackPanel>
+                                                <TextBlock Classes="value" Text="{Binding FailedOrInterrupted, StringFormat={}{0:N0}}" />
+                                            </StackPanel>
+                                        </ToggleButton>
+                                        <ToggleButton Grid.Column="3" Classes="tile" HorizontalAlignment="Stretch">
+                                            <StackPanel Spacing="3">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Fill="{DynamicResource Pending}" />
+                                                    <TextBlock Classes="label" Text="Pending" />
+                                                </StackPanel>
+                                                <TextBlock Classes="value" Text="{Binding Pending, StringFormat={}{0:N0}}" />
+                                            </StackPanel>
+                                        </ToggleButton>
+                                        <ToggleButton Grid.Column="4" Classes="tile" HorizontalAlignment="Stretch">
+                                            <StackPanel Spacing="3">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Fill="{StaticResource Marked}" />
+                                                    <TextBlock Classes="label" Text="Resolved or Skipped" />
+                                                </StackPanel>
+                                                <TextBlock Classes="value" Text="{Binding ResolvedOrSkipped, StringFormat={}{0:N0}}" />
+                                            </StackPanel>
+                                        </ToggleButton>
+                                        <ToggleButton Grid.Column="5" Classes="tile" HorizontalAlignment="Stretch" IsEnabled="False">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Classes="label" Text="Elapsed" />
+                                                <TextBlock Classes="value" Text="00:01:36" />
+                                            </StackPanel>
+                                        </ToggleButton>
+                                    </Grid>
+                                    <Border CornerRadius="6" ClipToBounds="True" Margin="0,14,0,0">
+                                        <c:RunMap Name="RunMap" States="{Binding ScriptStates}"
+                                                  AutomationProperties.Name="Run map: one cell for each Script" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card" Margin="2,0,0,0" ClipToBounds="True">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="18,12,18,10">
+                                        <TextBlock Text="Scripts" FontWeight="SemiBold" />
+                                        <TextBlock Classes="quiet num" Text="{Binding Scripts.Count, StringFormat={}{0:N0}}" />
+                                    </StackPanel>
+                                    <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
+                                    <ListBox Name="ScriptList" Classes="scripts" ItemsSource="{Binding Scripts}" Margin="0,4,0,0">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:FakeScript">
+                                                <Grid ColumnDefinitions="150,*,70">
+                                                    <c:StateTag State="{Binding State}" />
+                                                    <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Path}"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Classes="quiet num" Text="{Binding Time}"
+                                                               HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </DockPanel>
+                            </Border>
+                        </DockPanel>
+
+                        <!-- Connections view: a form card with stock Fluent2 controls -->
+                        <Border Classes="card" Margin="2,4,0,0" Padding="24" MaxWidth="820" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                IsVisible="{Binding #ConnectionsTab.IsChecked}">
+                            <StackPanel Spacing="10" Width="420">
+                                <TextBlock Text="{Binding SelectedJob.Connection}" FontSize="22" FontWeight="SemiBold" />
+                                <TextBlock Classes="quiet" Text="Server" />
+                                <TextBox Text="{Binding SelectedJob.Server, Mode=OneWay}" FontFamily="{StaticResource Mono}" />
+                                <TextBlock Classes="quiet" Text="Authentication" />
+                                <ComboBox SelectedIndex="0" HorizontalAlignment="Stretch">
+                                    <ComboBoxItem Content="SQL Server login" />
+                                    <ComboBoxItem Content="Microsoft Entra ID" />
+                                </ComboBox>
+                                <CheckBox Content="Display warning" IsChecked="{Binding SelectedJob.DisplayWarning, Mode=OneWay}" />
+                                <TextBlock Classes="quiet" FontSize="12" TextWrapping="Wrap"
+                                           Text="The band is dark red and the app asks for the database name before each Run." />
+                            </StackPanel>
+                        </Border>
+                    </Panel>
+                </DockPanel>
+
+                <!-- Settings view: no left list and no band -->
+                <Border Classes="card" Grid.Column="0" Grid.ColumnSpan="3" Margin="12,10,10,10" Padding="24"
+                        HorizontalAlignment="Left" VerticalAlignment="Top"
+                        IsVisible="{Binding #SettingsTab.IsChecked}">
+                    <StackPanel Spacing="10" Width="420">
+                        <TextBlock Text="Settings" FontSize="22" FontWeight="SemiBold" />
+                        <TextBlock Classes="quiet" Text="Theme" />
+                        <ComboBox Name="ThemeSelector" SelectedIndex="0" HorizontalAlignment="Stretch">
+                            <ComboBoxItem Content="Same as the system" />
+                            <ComboBoxItem Content="Light" />
+                            <ComboBoxItem Content="Dark" />
+                        </ComboBox>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+
+        <!-- Dialog: a raised card on a blurred backdrop -->
+        <Border Name="DialogBackdrop" Background="#61101420" BackdropEffect="blur(6)" IsVisible="{Binding IsDialogOpen}">
+            <Border Name="Dialog" Classes="dialog" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Force stop this Run?" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock TextWrapping="Wrap" Text="Force stop cancels the Scripts in flight immediately. Each Script in flight becomes Interrupted." />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,8,0,0">
+                        <Button Name="DialogCancel" Content="Cancel" IsCancel="True" Command="{Binding CloseDialogCommand}" />
+                        <Button Classes="danger" Content="Force stop" Command="{Binding CloseDialogCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Panel>
 </Window>

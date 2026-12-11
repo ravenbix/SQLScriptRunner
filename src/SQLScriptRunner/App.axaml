@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="SQLScriptRunner.App"
              xmlns:local="using:SQLScriptRunner"
+             xmlns:c="using:SQLScriptRunner.Controls"
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
@@ -9,7 +10,221 @@
         <local:ViewLocator />
     </Application.DataTemplates>
 
+    <!-- Design C ("soft desktop"). The reference values are in section 12.1 of the spec. -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="WindowGround" Color="#e8ebf2" />
+                    <SolidColorBrush x:Key="Card" Color="#ffffff" />
+                    <SolidColorBrush x:Key="Surface" Color="#f2f4f8" />
+                    <SolidColorBrush x:Key="Surface2" Color="#e4e8f0" />
+                    <SolidColorBrush x:Key="Line" Color="#dde1ea" />
+                    <SolidColorBrush x:Key="Ink" Color="#1b2030" />
+                    <SolidColorBrush x:Key="Quiet" Color="#626b7e" />
+                    <SolidColorBrush x:Key="Pending" Color="#aab2c2" />
+                    <SolidColorBrush x:Key="Link" Color="#2a62f0" />
+                    <!-- Accent at 14 % on the card -->
+                    <SolidColorBrush x:Key="Selected" Color="#e1e9fd" />
+                    <BoxShadows x:Key="CardShadow">0 0 0 1 #0f101830, 0 1 2 0 #0f101830, 0 10 28 0 #12101830</BoxShadows>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="WindowGround" Color="#14161b" />
+                    <SolidColorBrush x:Key="Card" Color="#20232b" />
+                    <SolidColorBrush x:Key="Surface" Color="#282c36" />
+                    <SolidColorBrush x:Key="Surface2" Color="#343947" />
+                    <SolidColorBrush x:Key="Line" Color="#353a48" />
+                    <SolidColorBrush x:Key="Ink" Color="#f1f3f8" />
+                    <SolidColorBrush x:Key="Quiet" Color="#9da6b8" />
+                    <SolidColorBrush x:Key="Pending" Color="#4a5162" />
+                    <SolidColorBrush x:Key="Link" Color="#8fb0ff" />
+                    <SolidColorBrush x:Key="Selected" Color="#212c47" />
+                    <BoxShadows x:Key="CardShadow">0 0 0 1 #12ffffff, 0 12 30 0 #59000000</BoxShadows>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- The same in the two themes -->
+            <SolidColorBrush x:Key="Accent" Color="#2a62f0" />
+            <SolidColorBrush x:Key="Running" Color="#2a62f0" />
+            <SolidColorBrush x:Key="Succeeded" Color="#1f7a4d" />
+            <SolidColorBrush x:Key="Failed" Color="#c62828" />
+            <SolidColorBrush x:Key="FailedHover" Color="#ad2020" />
+            <SolidColorBrush x:Key="Interrupted" Color="#b45309" />
+            <SolidColorBrush x:Key="Marked" Color="#5a6672" />
+            <SolidColorBrush x:Key="TopBar" Color="#15171c" />
+            <LinearGradientBrush x:Key="DisplayWarning" StartPoint="0%,0%" EndPoint="0%,100%">
+                <GradientStop Offset="0" Color="#7d1827" />
+                <GradientStop Offset="1" Color="#5e111c" />
+            </LinearGradientBrush>
+            <FontFamily x:Key="Mono">SF Mono, Cascadia Mono, Menlo, Consolas, DejaVu Sans Mono, monospace</FontFamily>
+
+            <!-- Fluent2 keys: sizes, the one primary button and the keyboard focus outline -->
+            <x:Double x:Key="ControlContentThemeFontSize">13</x:Double>
+            <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
+            <SolidColorBrush x:Key="AccentButtonBackground" Color="#2a62f0" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#3169f5" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#2a62f0" />
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="#ffffff" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#ffffff" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#ffffff" />
+            <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#2a62f0" />
+            <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="Transparent" />
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
         <Fluent2Theme />
+
+        <Style Selector="TextBlock.quiet">
+            <Setter Property="Foreground" Value="{DynamicResource Quiet}" />
+        </Style>
+        <Style Selector="TextBlock.mono">
+            <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <!-- Counters and times: fixed-width digits -->
+        <Style Selector="TextBlock.num">
+            <Setter Property="FontFeatures" Value="tnum" />
+        </Style>
+
+        <!-- One tooltip for the whole app: the inverse of the card -->
+        <Style Selector="ToolTip">
+            <Setter Property="Background" Value="{DynamicResource Ink}" />
+            <Setter Property="Foreground" Value="{DynamicResource Card}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="MaxWidth" Value="300" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+
+        <!-- The 8 px control radius makes the 20 px box of a CheckBox a circle -->
+        <Style Selector="CheckBox">
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+
+        <Style Selector="Button">
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <!-- Force stop: red, also on hover -->
+        <Style Selector="Button.danger">
+            <Setter Property="Background" Value="{StaticResource Failed}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource FailedHover}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource FailedHover}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.link">
+            <Setter Property="Foreground" Value="{DynamicResource Link}" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                               FontWeight="SemiBold" TextDecorations="Underline" />
+                </ControlTemplate>
+            </Setter>
+        </Style>
+
+        <!-- Raised cards -->
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource Card}" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+        </Style>
+        <Style Selector="Border.dialog">
+            <Setter Property="Background" Value="{DynamicResource Card}" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="26,24" />
+            <Setter Property="BoxShadow" Value="0 30 80 0 #59000000" />
+        </Style>
+
+        <!-- Pills: round ends -->
+        <Style Selector="Border.pill">
+            <Setter Property="Background" Value="{DynamicResource Surface2}" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="11,3" />
+        </Style>
+        <Style Selector="Border.pill TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Border.pill.Running">
+            <Setter Property="Background" Value="{StaticResource Running}" />
+        </Style>
+        <Style Selector="Border.pill.Unfinished">
+            <Setter Property="Background" Value="{StaticResource Interrupted}" />
+        </Style>
+        <Style Selector="Border.pill.Completed">
+            <Setter Property="Background" Value="{StaticResource Succeeded}" />
+        </Style>
+        <Style Selector="Border.pill.Running TextBlock, Border.pill.Unfinished TextBlock, Border.pill.Completed TextBlock">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <!-- Tags: filled with white text, outline, or quiet text -->
+        <Style Selector="c|StateTag">
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="9,1" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="c|StateTag TextBlock">
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="c|StateTag.Running">
+            <Setter Property="Background" Value="{StaticResource Running}" />
+        </Style>
+        <Style Selector="c|StateTag.Failed">
+            <Setter Property="Background" Value="{StaticResource Failed}" />
+        </Style>
+        <Style Selector="c|StateTag.Interrupted">
+            <Setter Property="Background" Value="{StaticResource Interrupted}" />
+        </Style>
+        <Style Selector="c|StateTag.Running TextBlock, c|StateTag.Failed TextBlock, c|StateTag.Interrupted TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="c|StateTag.ResolvedManually, c|StateTag.Skipped">
+            <Setter Property="BorderBrush" Value="{DynamicResource Quiet}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,0" />
+        </Style>
+        <Style Selector="c|StateTag.Succeeded, c|StateTag.Pending">
+            <Setter Property="Padding" Value="0,1" />
+        </Style>
+        <Style Selector="c|StateTag.Succeeded TextBlock, c|StateTag.Pending TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Quiet}" />
+        </Style>
+
+        <!-- Spinner of an Active Run. It does not turn when the OS asks for reduced motion. -->
+        <Style Selector="Arc.spinner">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="StartAngle" Value="0" />
+            <Setter Property="SweepAngle" Value="270" />
+            <Setter Property="StrokeThickness" Value="2" />
+            <Setter Property="Stroke" Value="White" />
+        </Style>
+        <Style Selector="Window:not(.reduced-motion) Arc.spinner">
+            <Style.Animations>
+                <Animation Duration="0:0:1.2" IterationCount="INFINITE">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="RotateTransform.Angle" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="RotateTransform.Angle" Value="360" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
     </Application.Styles>
 </Application>
