@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using Microsoft.Data.Sqlite;
@@ -15,7 +16,7 @@ public sealed class Workspace : IDisposable
 
     private readonly FileStream _lock;
 
-    private Workspace(string path, bool create, IReadOnlyList<string> migrations)
+    private Workspace(string path, bool create, IReadOnlyList<string> migrations, TimeProvider time)
     {
         _lock = TakeLock(path);
         if (create && File.Exists(path))
@@ -44,9 +45,30 @@ public sealed class Workspace : IDisposable
                 throw new InvalidDataException($"'{path}' is not a SQL Script Runner Workspace.");
             }
 
+            var version = (int)Scalar("PRAGMA user_version");
+            if (version > migrations.Count)
+            {
+                throw new WorkspaceVersionException(path);
+            }
+
             Execute("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL");
 
-            for (var version = (int)Scalar("PRAGMA user_version"); version < migrations.Count; version++)
+            if (!create && version < migrations.Count)
+            {
+                // The Upgrade backup. A failure here stops the open before the first migration.
+                var backupPath = Path.Combine(
+                    Path.GetDirectoryName(Path.GetFullPath(path))!,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{Path.GetFileNameWithoutExtension(path)}.backup-v{version}-{time.GetLocalNow():yyyyMMdd-HHmmss}{FileExtension}"));
+                using var backup = Connection.CreateCommand();
+                backup.CommandText = "VACUUM INTO $path";
+                backup.Parameters.AddWithValue("$path", backupPath);
+                backup.ExecuteNonQuery();
+                UpgradeBackupPath = backupPath;
+            }
+
+            for (; version < migrations.Count; version++)
             {
                 using var transaction = Connection.BeginTransaction();
                 Execute($"{migrations[version]}; PRAGMA user_version = {version + 1}");
@@ -99,13 +121,13 @@ public sealed class Workspace : IDisposable
             throw new ArgumentException($"A Workspace file must have the extension {FileExtension}.", nameof(path));
         }
 
-        return new Workspace(path, create: true, WorkspaceSchema.Migrations);
+        return new Workspace(path, create: true, WorkspaceSchema.Migrations, TimeProvider.System);
     }
 
     public static Workspace Open(string path) => Open(path, WorkspaceSchema.Migrations, TimeProvider.System);
 
     internal static Workspace Open(string path, IReadOnlyList<string> migrations, TimeProvider time) =>
-        new(path, create: false, migrations);
+        new(path, create: false, migrations, time);
 
     /// <summary>A clean close: SQLite merges the -wal file into the Workspace, and the lock file goes.</summary>
     public void Dispose()
