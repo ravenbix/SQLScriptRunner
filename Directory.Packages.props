@@ -15,6 +15,7 @@
     <!-- Transitive pin: Microsoft.Data.SqlClient 8.0.0 brings 10.0.15, which has GHSA-jhxf-6qff-p2jg. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <!-- Stay on 3.2.2: Avalonia.Headless.XUnit 12.2.1 fails discovery with xunit.v3 4.x. -->
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
   </ItemGroup>
