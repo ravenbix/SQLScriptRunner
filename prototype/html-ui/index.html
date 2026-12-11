@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-design="a">
+<html lang="en" data-theme="light" data-design="c">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -302,6 +302,29 @@ canvas#map { display: block; width: calc(100% - 40px); margin: 12px 20px 0; curs
 [data-design=c] #detail { margin-left: 10px; }
 [data-design=c] .page form { margin-left: 2px; }
 [data-design=c] .page.solo form { margin: 10px 0 0 12px; }
+
+/* ---------- Round 3 (owner, 2026-12-11): design C selected. Band not above the list, a head that does not move, a grip that shows ---------- */
+#content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#panes { flex: 1; display: flex; min-height: 0; }
+[data-design=c] #band { height: 32px; margin: 10px 0 6px 2px; padding: 0 14px; border-radius: 10px; background: var(--surface2); }
+[data-design=c] #band.warn { background: linear-gradient(#7d1827, #5e111c); box-shadow: none; }
+[data-design=c] #jobs { padding-top: 10px; }
+/* the title row and the button row keep one height, so "Older Run" or more buttons do not move the content below */
+.title-row { flex-wrap: nowrap; height: 34px; align-items: center; }
+.title-row > * { flex: none; }
+.title-row > .gap { flex: 1; }
+.title-row h1 { flex: 0 1 auto; min-width: 60px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.title-row .state { max-width: 40%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.btn-row { flex-wrap: nowrap; height: 32px; } /* no overflow clip: the Run list opens below this row */
+.btn-row > * { flex: none; } .btn-row > .gap { flex: 1; }
+.note-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 20px; }
+.older { height: 26px; padding: 0 10px; }
+/* grip: a line and a handle that always show */
+#grip::after { background: var(--line); }
+#grip::before { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 44px; margin: -22px 0 0 -2.5px; border-radius: 3px; background: var(--muted); opacity: .55; z-index: 1; transition: opacity .12s, background .12s, height .12s, margin .12s; }
+#grip:hover::before, #grip.drag::before { opacity: 1; background: var(--action); height: 64px; margin-top: -32px; }
+[data-design=c] #grip { width: 12px; }
+[data-design=c] #grip::after { left: 5px; }
 </style>
 </head>
 <body>
@@ -311,15 +334,16 @@ canvas#map { display: block; width: calc(100% - 40px); margin: 12px 20px 0; curs
     <path d="M18 19v11l10-5.5z" fill="currentColor"/></svg>SQL Script Runner</span>
   <nav id="top-nav" aria-label="Views"></nav><span class="gap"></span><span class="mono ws">releases-2026.ssrw</span>
 </header>
-<div id="band"></div>
 <div id="win">
   <nav id="side" aria-label="List">
     <div id="jobs"></div>
     <div class="side-foot" id="side-foot"></div>
   </nav>
   <div id="grip" role="separator" aria-orientation="vertical" title="Drag to change the width of the list"></div>
-  <main id="main"></main>
-  <aside id="detail" aria-label="Script detail"></aside>
+  <div id="content"><div id="band"></div><div id="panes">
+    <main id="main"></main>
+    <aside id="detail" aria-label="Script detail"></aside>
+  </div></div>
 </div>
 <div id="proto" aria-label="Prototype controls">
   <span class="caps">Prototype&nbsp;scenes</span>
@@ -730,7 +754,7 @@ $('grip').onpointerdown = e => { const g = $('grip'); g.setPointerCapture(e.poin
   g.onpointerup = () => { g.onpointermove = null; g.classList.remove('drag'); }; };
 // ?scene=<name>&design=b&theme=dark opens a scene directly
 const Q = new URLSearchParams(location.search);
-if ('bc'.includes(Q.get('design') || 'x')) { document.documentElement.dataset.design = Q.get('design'); document.documentElement.dataset.theme = 'light'; }
+if ('abc'.includes(Q.get('design') || 'x')) { document.documentElement.dataset.design = Q.get('design'); document.documentElement.dataset.theme = Q.get('design') === 'a' ? 'dark' : 'light'; }
 if (Q.get('theme')) document.documentElement.dataset.theme = Q.get('theme');
 if (A.scene && Q.get('scene')) A.scene(Q.get('scene'));
 render(); setInterval(tick, 250);
