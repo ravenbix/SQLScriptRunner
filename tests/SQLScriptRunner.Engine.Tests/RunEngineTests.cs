@@ -570,6 +570,27 @@ public sealed class RunEngineTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_Workspace_gives_each_Run_of_a_Job_newest_first_with_its_machine_name()
+    {
+        Job("failure_mode = 'continue'", "a.sql", "b.sql");
+        _executor.Run = (script, _) => Outcome(script.RelativePath == "b.sql" ? new ScriptOutcome.Failed(50000, 16, 1, 1, 0) : Succeeded);
+        var first = await RunToEndAsync();
+        _executor.Run = (_, _) => Outcome(Succeeded);
+        var second = await RunToEndAsync();
+        Sql($"UPDATE run SET machine_name = 'OTHER' WHERE id = {first}");
+
+        var runs = _workspace.Runs(1);
+
+        Assert.Equal([second, first], runs.Select(run => run.RunId));
+        Assert.Equal([Environment.MachineName, "OTHER"], runs.Select(run => run.MachineName));
+        Assert.Equal([2, 1], runs.Select(run => run.Counts[(int)ScriptState.Succeeded]));
+        Assert.Equal([0, 1], runs.Select(run => run.Counts[(int)ScriptState.Failed]));
+        var latest = _workspace.LatestRuns(1).Single();
+        Assert.Equal(latest, runs[0] with { Counts = latest.Counts });
+        Assert.Empty(_workspace.Runs(2));
+    }
+
+    [Fact]
     public async Task Resume_runs_the_pending_failed_and_Interrupted_Scripts_again_from_the_start_and_never_a_succeeded_one()
     {
         var runId = await UnfinishedRunAsync();
