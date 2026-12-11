@@ -89,7 +89,26 @@ public sealed class RunEngine : IAsyncDisposable
     /// <exception cref="InvalidOperationException">The Job has an Active Run.</exception>
     /// <exception cref="ScriptDiscoveryException">Discovery could not read a folder or a file. No Run is made.</exception>
     /// <exception cref="DirectoryNotFoundException">The script folder does not exist. No Run is made.</exception>
-    public async Task<long> StartRunAsync(long jobId)
+    public Task<long> StartRunAsync(long jobId) => StartAsync(jobId, controller => controller.CreateRunAsync());
+
+    /// <summary>
+    /// Continues the Latest Run of its Job. Resume takes the pending, failed and Interrupted Scripts; rerun-failed-only
+    /// (<paramref name="failedOnly"/>) takes the failed and Interrupted Scripts. Each starts from its first Batch. The target,
+    /// the Script list and Folder-by-folder mode come from the Run; the other settings are the current values of the Job.
+    /// The Run continues after this call.
+    /// </summary>
+    /// <exception cref="ArgumentException">There is no Run with the ID.</exception>
+    /// <exception cref="InvalidOperationException">The Job has an Active Run, the Run is not the Latest Run, or no Script is to run.</exception>
+    public async Task ResumeAsync(long runId, bool failedOnly = false)
+    {
+        long? jobId = null;
+        await WriteAsync(() => jobId = (long?)Execute("SELECT job_id FROM run WHERE id = $run", ("$run", runId))).ConfigureAwait(false);
+        await StartAsync(
+            jobId ?? throw new ArgumentException($"There is no Run with the ID {runId}.", nameof(runId)),
+            controller => controller.ResumeRunAsync(runId, failedOnly)).ConfigureAwait(false);
+    }
+
+    private async Task<long> StartAsync(long jobId, Func<RunController, Task> load)
     {
         var controller = new RunController(this, jobId);
         lock (_activeRuns)
@@ -102,7 +121,7 @@ public sealed class RunEngine : IAsyncDisposable
 
         try
         {
-            await controller.CreateRunAsync().ConfigureAwait(false);
+            await load(controller).ConfigureAwait(false);
         }
         catch
         {
@@ -260,6 +279,7 @@ public sealed class RunEngine : IAsyncDisposable
     {
         private readonly List<(long Id, ScriptSource Source)> _scripts = [];
         private ScriptState[] _states = [];
+        private int[] _todo = []; // the indexes of the Scripts that this start runs, in Script order
         private RunTarget _target = null!;
         private int _parallelism;
         private bool _stopOnFailure;
@@ -303,15 +323,8 @@ public sealed class RunEngine : IAsyncDisposable
                     RETURNING id, connection_id, server, database, login, parallelism, failure_mode
                     """,
                     ("$machine", Environment.MachineName), ("$now", engine.Now()), ("$job", jobId)))
-                using (var reader = run.ExecuteReader())
                 {
-                    reader.Read();
-                    RunId = reader.GetInt64(0);
-                    _target = new RunTarget(
-                        reader.GetInt64(1), reader.GetString(2), reader.GetString(3),
-                        reader.IsDBNull(4) ? null : reader.GetString(4));
-                    _parallelism = reader.GetInt32(5);
-                    _stopOnFailure = reader.GetString(6) == "stop";
+                    ReadSnapshot(run);
                 }
 
                 foreach (var script in discovery.Scripts)
@@ -333,6 +346,78 @@ public sealed class RunEngine : IAsyncDisposable
             }).ConfigureAwait(false);
 
             _states = new ScriptState[_scripts.Count]; // all Pending
+            _todo = [.. Enumerable.Range(0, _scripts.Count)];
+        }
+
+        /// <summary>Loads the stored Script list of the Run, and gives the Run snapshot the values of this start.</summary>
+        public async Task ResumeRunAsync(long runId, bool failedOnly)
+        {
+            var latest = false;
+            var states = new List<ScriptState>();
+            await engine.WriteAsync(() =>
+            {
+                latest = (long?)engine.Execute(
+                    "SELECT id FROM run WHERE job_id = $job ORDER BY created_at DESC, id DESC LIMIT 1", ("$job", jobId)) == runId;
+                var folder = engine._workspace.ScriptFolderPath((string)engine.Execute(
+                    "SELECT script_folder FROM run WHERE id = $run", ("$run", runId))!);
+                using var command = engine.Command(
+                    "SELECT id, path, state FROM run_script WHERE run_id = $run ORDER BY ordinal", ("$run", runId));
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                    var path = reader.GetString(1);
+                    _scripts.Add((reader.GetInt64(0), new ScriptSource(path, Path.Combine(folder, path))));
+                    states.Add(WorkspaceRuns.State(reader.GetString(2)));
+                }
+            }).ConfigureAwait(false);
+
+            if (!latest)
+            {
+                throw new InvalidOperationException("Only the Latest Run of a Job can change.");
+            }
+
+            _states = [.. states];
+            _todo =
+            [
+                .. Enumerable.Range(0, _states.Length).Where(i =>
+                    _states[i] is ScriptState.Failed or ScriptState.Interrupted || (!failedOnly && _states[i] == ScriptState.Pending)),
+            ];
+            if (_todo.Length == 0)
+            {
+                throw new InvalidOperationException("The Run has no Script to run.");
+            }
+
+            // shortcut: a Script waits for nothing here. With Force stop (#55), a Script whose old connection is still in the
+            // close waits for that close before it starts again (owner decision on #38).
+            await engine.WriteAsync(() =>
+            {
+                // The target and Folder-by-folder mode stay. The other settings are the values of this start.
+                using var run = engine.Command(
+                    """
+                    UPDATE run
+                    SET machine_name = $machine,
+                        parallelism = COALESCE(j.parallelism, c.default_parallelism, (SELECT default_parallelism FROM workspace_setting)),
+                        failure_mode = j.failure_mode, deadlock_retry_count = j.deadlock_retry_count,
+                        time_limit_minutes = j.time_limit_minutes, fallback_encoding = j.fallback_encoding
+                    FROM job j, connection c
+                    WHERE run.id = $run AND j.id = run.job_id AND c.id = run.connection_id
+                    RETURNING id, connection_id, server, database, login, parallelism, failure_mode
+                    """,
+                    ("$machine", Environment.MachineName), ("$run", runId));
+                ReadSnapshot(run);
+            }).ConfigureAwait(false);
+        }
+
+        // The columns: id, connection_id, server, database, login, parallelism, failure_mode.
+        private void ReadSnapshot(SqliteCommand run)
+        {
+            using var reader = run.ExecuteReader();
+            reader.Read();
+            RunId = reader.GetInt64(0);
+            _target = new RunTarget(
+                reader.GetInt64(1), reader.GetString(2), reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4));
+            _parallelism = reader.GetInt32(5);
+            _stopOnFailure = reader.GetString(6) == "stop";
         }
 
         public async Task RunAsync()
@@ -341,7 +426,7 @@ public sealed class RunEngine : IAsyncDisposable
             var state = RunState.Unfinished;
             try
             {
-                var workers = Enumerable.Range(0, Math.Min(_parallelism, _scripts.Count)).Select(_ => Task.Run(WorkAsync));
+                var workers = Enumerable.Range(0, Math.Min(_parallelism, _todo.Length)).Select(_ => Task.Run(WorkAsync));
                 try
                 {
                     await Task.WhenAll(workers).ConfigureAwait(false);
@@ -384,17 +469,19 @@ public sealed class RunEngine : IAsyncDisposable
             {
                 while (_stopCause is null)
                 {
-                    var index = Interlocked.Increment(ref _next);
-                    if (index >= _scripts.Count)
+                    var slot = Interlocked.Increment(ref _next);
+                    if (slot >= _todo.Length)
                     {
                         return;
                     }
+
+                    var index = _todo[slot];
 
                     var (id, source) = _scripts[index];
 
                     // ADR 0001: "running" is durable before the session starts.
                     await TransitionAsync(index, ScriptState.Running, () => engine.Execute(
-                        "UPDATE run_script SET state = 'running', attempt = attempt + 1, started_at = $now WHERE id = $id",
+                        "UPDATE run_script SET state = 'running', attempt = attempt + 1, started_at = $now, ended_at = NULL WHERE id = $id",
                         ("$now", engine.Now()), ("$id", id))).ConfigureAwait(false);
 
                     var sink = new MessageSink();
@@ -462,6 +549,19 @@ public sealed class RunEngine : IAsyncDisposable
 
         private async Task<ScriptOutcome> ExecuteAsync(ScriptSource source, MessageSink sink)
         {
+            // An error before the first Batch. The engine has no server error here: 16 is its own error severity.
+            ScriptOutcome BeforeFirstBatch(string text)
+            {
+                sink.Message(new ScriptMessage(0, 0, 0, 16, text));
+                return new ScriptOutcome.Failed(0, 16, 0, 0, 0);
+            }
+
+            // The Script list is fixed at Run start: a stored Script whose file is gone fails at pick-up.
+            if (!File.Exists(source.FullPath))
+            {
+                return BeforeFirstBatch("file missing");
+            }
+
             IExecutorSession session;
             try
             {
@@ -469,9 +569,7 @@ public sealed class RunEngine : IAsyncDisposable
             }
             catch (Exception exception)
             {
-                // An error before the first Batch. The engine has no server error here: 16 is its own error severity.
-                sink.Message(new ScriptMessage(0, 0, 0, 16, exception.Message));
-                return new ScriptOutcome.Failed(0, 16, 0, 0, 0);
+                return BeforeFirstBatch(exception.Message);
             }
 
             await using (session.ConfigureAwait(false))

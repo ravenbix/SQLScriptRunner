@@ -73,5 +73,5 @@ public static class WorkspaceRuns
         return scripts;
     }
 
-    private static ScriptState State(string stored) => Enum.Parse<ScriptState>(stored.Replace("_", "", StringComparison.Ordinal), ignoreCase: true);
+    internal static ScriptState State(string stored) => Enum.Parse<ScriptState>(stored.Replace("_", "", StringComparison.Ordinal), ignoreCase: true);
 }
