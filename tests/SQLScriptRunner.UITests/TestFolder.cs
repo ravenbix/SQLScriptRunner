@@ -20,11 +20,12 @@ internal sealed class TestFolder : IDisposable
     public string PathOf(string name) => Path.Combine(_folder.FullName, name);
 
     /// <summary>App start. The file picker gives <paramref name="picked"/>.</summary>
-    public MainWindow Start(string? argument = null, string? picked = null, Func<string, Workspace>? open = null)
+    public MainWindow Start(string? argument = null, string? picked = null, Func<string, Workspace>? open = null,
+        Func<string, StorageProbeResult>? probe = null)
     {
         var window = new MainWindow
         {
-            DataContext = new MainViewModel(AppStatePath, argument, open),
+            DataContext = new MainViewModel(AppStatePath, argument, open, probe),
             PickWorkspaceFile = _ => Task.FromResult(picked),
         };
         _windows.Add(window);

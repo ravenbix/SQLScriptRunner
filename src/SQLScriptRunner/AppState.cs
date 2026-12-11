@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
@@ -10,6 +11,9 @@ public sealed class AppState
     public string? LastWorkspacePath { get; set; }
 
     public double LeftListWidth { get; set; } = 248;
+
+    /// <summary>The "Do not warn again" list of the storage warning: full paths of Workspace files.</summary>
+    public List<string> NoStorageWarningPaths { get; set => field = value ?? []; } = [];
 
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SQLScriptRunner", "state.json");
