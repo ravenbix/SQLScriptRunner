@@ -64,6 +64,10 @@ Thus each Script must be safe to run again.
 The app does not put a Script in a transaction.
 Transaction handling is the work of the Script author.
 
+### Force stop
+
+Force stop closes the connection and does not guarantee that the Batch stops on the server.
+
 ### Microsoft Entra ID
 
 - On macOS and Ubuntu, the app keeps the sign-in in memory only. Sign in one time for each app launch.
