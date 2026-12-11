@@ -295,6 +295,18 @@ public sealed class WorkspaceTests : IDisposable
         Assert.Equal(1000, reopened.HistoryRunCount);
     }
 
+    [Fact]
+    public void A_lower_history_Run_count_deletes_nothing_at_the_save()
+    {
+        using var workspace = Workspace.Create(WorkspacePath);
+        Execute(workspace, TwoRuns);
+
+        workspace.SaveSettings(defaultParallelism: 2, historyRunCount: 1);
+
+        Assert.Equal(2, Scalar(workspace, "SELECT count(*) FROM run"));
+        Assert.Equal(6, Scalar(workspace, "SELECT count(*) FROM run_script"));
+    }
+
     [Theory]
     [InlineData(0, 20)]
     [InlineData(2, 0)]
