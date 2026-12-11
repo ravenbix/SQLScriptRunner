@@ -26,10 +26,12 @@ public static class ScriptFileReader
     static ScriptFileReader() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     /// <summary>Reads a Script file: a BOM wins, then strict UTF-8, then the fallback code page of the Job.</summary>
-    public static ScriptText Read(string path, int fallbackCodePage)
-    {
-        var bytes = File.ReadAllBytes(path);
+    public static ScriptText Read(string path, int fallbackCodePage) =>
+        Decode(File.ReadAllBytes(path), fallbackCodePage);
 
+    /// <summary>Decodes the bytes of a Script file. Use it when the caller also needs the bytes, for the hash.</summary>
+    public static ScriptText Decode(byte[] bytes, int fallbackCodePage)
+    {
         foreach (var (bom, encoding) in Boms)
         {
             if (bytes.AsSpan().StartsWith(bom))
