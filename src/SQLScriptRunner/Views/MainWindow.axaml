@@ -2,6 +2,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:SQLScriptRunner.ViewModels"
         xmlns:c="using:SQLScriptRunner.Controls"
+        xmlns:v="using:SQLScriptRunner.Views"
+        xmlns:e="using:SQLScriptRunner.Engine"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="800"
@@ -257,13 +259,24 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <ListBox Classes="side" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}"
+                            <!-- Not available while the form has changes: the user saves or discards them first -->
+                            <ListBox Name="ConnectionList" Classes="side" ItemsSource="{Binding Connections.Items}"
+                                     SelectedItem="{Binding Connections.Selected}"
+                                     IsEnabled="{Binding !Connections.IsDirty}"
                                      IsVisible="{Binding #ConnectionsTab.IsChecked}">
                                 <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:FakeJob">
+                                    <DataTemplate x:DataType="e:Connection">
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Connection}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Classes="quiet mono" Text="{Binding Database}" />
+                                            <DockPanel>
+                                                <Path DockPanel.Dock="Right" Width="14" Height="13" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                      Stroke="{DynamicResource Quiet}" StrokeThickness="1.4" StrokeJoin="Round" StrokeLineCap="Round"
+                                                      Data="M 7 1 L 13 12 H 1 Z M 7 5 V 8.2 M 7 10 V 10.2"
+                                                      IsVisible="{Binding DisplayWarning}"
+                                                      ToolTip.Tip="Display warning is on for this Connection"
+                                                      AutomationProperties.Name="Display warning" />
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                            <TextBlock Classes="quiet mono" Text="{Binding Database}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -272,7 +285,8 @@
                         <Panel Grid.Row="1" Margin="10">
                             <Button Content="New Job" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                     IsVisible="{Binding #JobsTab.IsChecked}" />
-                            <Button Content="New Connection" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            <Button Name="NewConnectionCommand" Content="New Connection" Command="{Binding Connections.NewCommand}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                     IsVisible="{Binding #ConnectionsTab.IsChecked}" />
                         </Panel>
                     </Grid>
@@ -283,8 +297,9 @@
 
                     <DockPanel Grid.Column="2" Margin="0,0,10,10" IsVisible="{Binding !#SettingsTab.IsChecked}">
 
-                        <!-- Band: follows the selected Job. Dark red with Display warning. -->
+                        <!-- Band: follows the selected Job. Dark red with Display warning. The Connections view has its own band. -->
                         <Border Name="Band" Classes="band" Classes.warn="{Binding SelectedJob.DisplayWarning}"
+                                IsVisible="{Binding #JobsTab.IsChecked}"
                                 DockPanel.Dock="Top" Height="32" Margin="2,10,0,6" Padding="14,0" CornerRadius="10" ClipToBounds="True">
                             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                 <TextBlock Text="WARNING" FontWeight="SemiBold" Margin="0,0,9,0"
@@ -424,23 +439,7 @@
                                 </Border>
                             </DockPanel>
 
-                            <!-- Connections view: a form card with stock Fluent2 controls -->
-                            <Border Classes="card" Margin="2,4,0,0" Padding="24" MaxWidth="820" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                    IsVisible="{Binding #ConnectionsTab.IsChecked}">
-                                <StackPanel Spacing="10" Width="420">
-                                    <TextBlock Text="{Binding SelectedJob.Connection}" FontSize="22" FontWeight="SemiBold" />
-                                    <TextBlock Classes="quiet" Text="Server" />
-                                    <TextBox Text="{Binding SelectedJob.Server, Mode=OneWay}" FontFamily="{StaticResource Mono}" />
-                                    <TextBlock Classes="quiet" Text="Authentication" />
-                                    <ComboBox SelectedIndex="0" HorizontalAlignment="Stretch">
-                                        <ComboBoxItem Content="SQL Server login" />
-                                        <ComboBoxItem Content="Microsoft Entra ID" />
-                                    </ComboBox>
-                                    <CheckBox Content="Display warning" IsChecked="{Binding SelectedJob.DisplayWarning, Mode=OneWay}" />
-                                    <TextBlock Classes="quiet" FontSize="12" TextWrapping="Wrap"
-                                               Text="The band is dark red and the app asks for the database name before each Run." />
-                                </StackPanel>
-                            </Border>
+                            <v:ConnectionsView DataContext="{Binding Connections}" IsVisible="{Binding #ConnectionsTab.IsChecked}" />
                         </Panel>
                     </DockPanel>
 

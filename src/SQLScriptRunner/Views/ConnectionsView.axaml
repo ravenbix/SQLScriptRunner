@@ -1,0 +1,134 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SQLScriptRunner.ViewModels"
+             x:Class="SQLScriptRunner.Views.ConnectionsView"
+             x:DataType="vm:ConnectionsViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.label">
+            <Setter Property="Foreground" Value="{DynamicResource Quiet}" />
+            <Setter Property="Margin" Value="0,7,12,0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.help">
+            <Setter Property="Foreground" Value="{DynamicResource Quiet}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel>
+        <!-- Band: follows the selected Connection. The same place and size as the band of the Jobs view. -->
+        <Border Name="ConnectionBand" Classes="band" Classes.warn="{Binding Selected.DisplayWarning, FallbackValue=False}"
+                DockPanel.Dock="Top" Height="32" Margin="2,10,0,6" Padding="14,0" CornerRadius="10" ClipToBounds="True">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                        IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Text="WARNING" FontWeight="SemiBold" Margin="0,0,9,0"
+                           IsVisible="{Binding Selected.DisplayWarning, FallbackValue=False}" />
+                <TextBlock Classes="quiet" Text="Connection" />
+                <TextBlock Text="{Binding Selected.Name}" FontWeight="SemiBold" Margin="0,0,9,0" />
+                <TextBlock Classes="quiet" Text="Database" />
+                <TextBlock Classes="mono" Text="{Binding Selected.Database}" FontWeight="SemiBold" Margin="0,0,9,0"
+                           VerticalAlignment="Center" />
+                <TextBlock Classes="quiet" Text="Server" />
+                <TextBlock Classes="mono" Text="{Binding Selected.Server}" Margin="0,0,9,0" VerticalAlignment="Center" />
+                <TextBlock Classes="quiet" Text="{Binding BandAuthentication}" />
+                <TextBlock Classes="mono" Text="{Binding BandLogin}" VerticalAlignment="Center"
+                           IsVisible="{Binding BandLogin, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Panel>
+                <TextBlock Classes="quiet" Margin="16,12" Text="No Connection is selected. Use New Connection to make one."
+                           IsVisible="{Binding !IsEditing}" />
+
+                <Border Name="ConnectionForm" Classes="card" Margin="2,4,4,12" Padding="24" MaxWidth="720"
+                        HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding IsEditing}">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnDefinitions="160,*">
+                            <TextBlock Classes="label" Text="Name" />
+                            <TextBox Name="ConnectionName" Grid.Column="1" Text="{Binding Name}" AutomationProperties.Name="Name" />
+                        </Grid>
+                        <Grid ColumnDefinitions="160,*">
+                            <TextBlock Classes="label" Text="Server" />
+                            <TextBox Name="ConnectionServer" Grid.Column="1" Text="{Binding Server}"
+                                     FontFamily="{StaticResource Mono}" AutomationProperties.Name="Server" />
+                        </Grid>
+                        <Grid ColumnDefinitions="160,*">
+                            <TextBlock Classes="label" Text="Authentication" />
+                            <ComboBox Name="Authentication" Grid.Column="1" HorizontalAlignment="Stretch"
+                                      ItemsSource="{Binding AuthOptions}" SelectedItem="{Binding Authentication}"
+                                      AutomationProperties.Name="Authentication">
+                                <ComboBox.Styles>
+                                    <Style Selector="ComboBoxItem" x:DataType="vm:AuthOption">
+                                        <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
+                                    </Style>
+                                </ComboBox.Styles>
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AuthOption">
+                                        <TextBlock Text="{Binding Text}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Grid>
+                        <Grid ColumnDefinitions="160,*" IsVisible="{Binding HasLogin}">
+                            <TextBlock Classes="label" Text="{Binding LoginLabel}" />
+                            <TextBox Name="ConnectionLogin" Grid.Column="1" Text="{Binding Login}"
+                                     FontFamily="{StaticResource Mono}" AutomationProperties.Name="{Binding LoginLabel}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="160,*" IsVisible="{Binding HasPassword}">
+                            <TextBlock Classes="label" Text="Password status" />
+                            <TextBlock Name="PasswordStatus" Grid.Column="1" Text="Not saved" Margin="0,7,0,0" />
+                        </Grid>
+                        <Grid ColumnDefinitions="160,*">
+                            <TextBlock Classes="label" Text="Database" />
+                            <TextBox Name="ConnectionDatabase" Grid.Column="1" Text="{Binding Database}"
+                                     FontFamily="{StaticResource Mono}" AutomationProperties.Name="Database" />
+                        </Grid>
+                        <Grid ColumnDefinitions="160,*">
+                            <TextBlock Classes="label" Text="Display warning" />
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <CheckBox Name="DisplayWarning" IsChecked="{Binding DisplayWarning}">
+                                    <TextBlock TextWrapping="Wrap"
+                                               Text="Fill the band with dark red and ask for the database name before each Run" />
+                                </CheckBox>
+                                <TextBlock Name="DisplayWarningHelp" Classes="help"
+                                           Text="Set this for a database where a Run by mistake causes damage." />
+                            </StackPanel>
+                        </Grid>
+                        <Grid ColumnDefinitions="160,*">
+                            <TextBlock Classes="label" Text="Default parallelism" />
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBox Name="DefaultParallelism" Text="{Binding DefaultParallelism}" Width="120"
+                                         HorizontalAlignment="Left" AutomationProperties.Name="Default parallelism" />
+                                <TextBlock Classes="help" Text="{Binding DefaultParallelismHelp}" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid ColumnDefinitions="160,*">
+                            <TextBlock Classes="label" Text="Certificate" />
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <CheckBox Name="TrustServerCertificate" IsChecked="{Binding TrustServerCertificate}">
+                                    <TextBlock TextWrapping="Wrap" Text="Trust the server certificate" />
+                                </CheckBox>
+                                <TextBlock Name="TrustServerCertificateHelp" Classes="help"
+                                           Text="The app does not check the certificate of the server. Set this only for a server that you trust." />
+                            </StackPanel>
+                        </Grid>
+
+                        <DockPanel Margin="0,8,0,0">
+                            <Button Name="DeleteCommand" DockPanel.Dock="Right" Content="Delete" Command="{Binding DeleteCommand}"
+                                    ToolTip.Tip="{Binding DeleteTip}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Name="SaveCommand" Classes="accent" Content="Save" Command="{Binding SaveCommand}" />
+                                <Button Name="DiscardCommand" Content="Discard" Command="{Binding DiscardCommand}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock Classes="help" Text="Save or discard the changes before you select a different Connection."
+                                   IsVisible="{Binding IsDirty}" />
+                    </StackPanel>
+                </Border>
+            </Panel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

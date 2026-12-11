@@ -375,6 +375,7 @@ public sealed class AppStartTests : IDisposable
         var window = _folder.OpenShell();
         window.RequestedThemeVariant = theme == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light;
         window.FindControl<RadioButton>("ConnectionsTab")!.IsChecked = true;
+        ((MainViewModel)window.DataContext!).Connections!.NewCommand.Execute(null); // the form shows
         Dispatcher.UIThread.RunJobs();
 
         foreach (var control in new Control[]

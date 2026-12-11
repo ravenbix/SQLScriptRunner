@@ -63,6 +63,10 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial object? Dialog { get; set; }
 
+    /// <summary>The Connections view of the open Workspace.</summary>
+    [ObservableProperty]
+    public partial ConnectionsViewModel? Connections { get; private set; }
+
     public void OpenWorkspace(string path) => Open(path, _open, quietWhenLocked: false);
 
     public void NewWorkspace(string path) => Open(path, Workspace.Create, quietWhenLocked: false);
@@ -72,6 +76,7 @@ public partial class MainViewModel : ViewModelBase
     {
         State.LeftListWidth = leftListWidth;
         State.Save(_appStatePath);
+        Connections = null;
         Workspace?.Dispose();
         Workspace = null;
     }
@@ -111,6 +116,7 @@ public partial class MainViewModel : ViewModelBase
 
         Workspace?.Dispose();
         Workspace = workspace;
+        Connections = new ConnectionsViewModel(workspace, this);
         WorkspaceFileName = Path.GetFileName(path);
         State.LastWorkspacePath = Path.GetFullPath(path);
         State.Save(_appStatePath);
