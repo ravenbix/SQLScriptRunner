@@ -6,5 +6,6 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <ProjectReference Include="..\..\src\SQLScriptRunner.Engine\SQLScriptRunner.Engine.csproj" />
+    <ProjectReference Include="..\..\tools\ScriptGenerator\ScriptGenerator.csproj" />
   </ItemGroup>
 </Project>
