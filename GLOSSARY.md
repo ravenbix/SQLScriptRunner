@@ -12,6 +12,10 @@ Use these terms exactly. Do not introduce synonyms.
 | Job | A saved definition: a script folder, a connection, and settings. Can be run many times. |
 | Folder-by-folder mode | A Job setting. The Run completes all Scripts in one folder before it starts the next folder. |
 | Run | One execution of a job. Owns all "already ran" state. Locked to its target. |
+| Active Run | A Run that the app is working on now: Scripts are in flight or can still start. A Job has at most one. |
+| Unfinished | Run state: the Run is not active, and one or more of its Scripts are pending, failed or Interrupted. |
+| Completed | Run state: each Script is succeeded, Resolved manually or Skipped. |
+| Duplicate Job | A Job with the same script folder and the same Connection as a different Job in the Workspace. The app gives a warning and does not block. |
 | Script | One `.sql` file in a Job's script folder or its subfolders, identified by relative path plus content hash. |
 | Batch | One chunk of a script between `GO` separators. Sent to the server as one command. |
 | Splitter | The component that turns a script into batches. |
